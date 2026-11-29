@@ -6,6 +6,49 @@
 .glass{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);box-shadow:0 12px 40px #0003}.center{min-height:100vh;display:grid;place-items:center;padding:20px}.auth{width:min(420px,100%);padding:28px;border-radius:28px}.logo{font-size:35px;font-weight:750;letter-spacing:-2px}.logo span{color:var(--accent)}p{color:var(--muted)}input,textarea,button{font:inherit;color:inherit}input{width:100%;padding:14px 16px;margin:7px 0 12px;border:1px solid var(--line);border-radius:15px;background:#ffffff0b;outline:none}input:focus,textarea:focus{border-color:var(--accent)}button{border:0;border-radius:15px;padding:13px 17px;background:linear-gradient(135deg,#9b7cf2,#6d72d8);font-weight:650;cursor:pointer}button:disabled{opacity:.55;cursor:wait}button.secondary{background:#ffffff12;border:1px solid var(--line)}.switch{display:flex;gap:8px;margin:18px 0}.switch button{flex:1}.hidden{display:none!important}.small{font-size:12px;color:var(--muted)}.error{color:#ff9b9b;min-height:20px;font-size:13px}
 .app{height:100dvh;display:grid;grid-template-columns:270px 1fr;gap:14px;padding:14px}.side,.main{border-radius:25px;min-height:0}.side{padding:18px;display:flex;flex-direction:column;gap:14px}.sidehead{display:flex;align-items:center;justify-content:space-between;gap:8px}.chats{overflow:auto;display:flex;flex-direction:column;gap:6px}.chatitem{text-align:left;background:transparent;border:1px solid transparent;padding:11px;border-radius:12px;font-weight:400;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.chatitem.active,.chatitem:hover{background:#ffffff12;border-color:var(--line)}.main{display:flex;flex-direction:column;overflow:hidden}.top{padding:17px 22px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:10px}.top-actions{display:flex;gap:8px}.messages{flex:1;overflow:auto;padding:24px max(18px,calc((100% - 850px)/2));display:flex;flex-direction:column;gap:15px}.msg{max-width:85%;padding:14px 17px;border-radius:20px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}.user{align-self:flex-end;background:#8170d9}.assistant{align-self:flex-start;background:#ffffff12;border:1px solid var(--line)}.welcome{margin:auto;text-align:center;max-width:480px}.welcome h1{font-size:32px;letter-spacing:-1px}.composer{padding:14px max(18px,calc((100% - 850px)/2)) 20px;display:flex;gap:10px}.composer textarea{resize:vertical;min-height:52px;max-height:150px;flex:1;background:#ffffff0d;border:1px solid var(--line);border-radius:18px;padding:15px;outline:none}.drawer-close,.mobile-history{display:none}.scrim{display:none}
 @media(max-width:700px){.app{grid-template-columns:1fr;padding:8px}.side{display:flex;position:fixed;z-index:20;left:8px;top:8px;bottom:8px;width:min(320px,calc(100vw - 32px));border-radius:22px;transform:translateX(calc(-100% - 18px));transition:transform .24s ease;box-shadow:0 18px 60px #0008}.side.mobile-open{transform:translateX(0)}.scrim.visible{display:block;position:fixed;inset:0;background:#0008;backdrop-filter:blur(3px);z-index:19}.main{border-radius:20px}.messages{padding:18px 12px}.composer{padding:10px 12px 14px}.msg{max-width:94%}.top{padding:12px}.top .logo{font-size:26px}.mobile-history,.drawer-close{display:inline-flex;align-items:center;justify-content:center;min-width:42px;padding:10px}.top-title{display:flex;align-items:center;gap:10px;min-width:0}.top-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.top-actions{gap:6px}.top-actions button{padding:10px 12px}}
+
+/* moAI responsive/performance pass */
+.glass{backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 8px 26px #0002}
+body{overflow:hidden;overscroll-behavior:none}
+.app{height:var(--app-height,100dvh);min-height:0}
+.side,.main{min-width:0}
+.messages{overscroll-behavior:contain;scrollbar-gutter:stable}
+.composer textarea{min-width:0;font-size:16px;line-height:1.4}
+input{font-size:16px}
+button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+@media(max-width:700px){
+  body{min-height:0}
+  .app{height:var(--app-height,100dvh);padding:
+    max(6px,env(safe-area-inset-top))
+    max(6px,env(safe-area-inset-right))
+    max(6px,env(safe-area-inset-bottom))
+    max(6px,env(safe-area-inset-left));gap:0}
+  .glass{backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:0 5px 18px #0002}
+  .main{height:100%;min-height:0;border-radius:20px}
+  .top{min-height:58px;padding:8px 10px;gap:6px}
+  .top-title{flex:1}
+  .top-actions button{min-width:40px;min-height:40px;padding:8px}
+  .messages{min-height:0;padding:14px 12px;gap:12px;scroll-padding-bottom:16px}
+  .msg{max-width:92%;padding:12px 14px;border-radius:17px;font-size:15px}
+  .composer{flex:none;align-items:flex-end;gap:8px;padding:9px 10px max(10px,env(safe-area-inset-bottom))}
+  .composer textarea{min-height:46px;max-height:120px;padding:12px 13px;border-radius:16px}
+  #sendBtn{width:46px;height:46px;min-width:46px;padding:0;border-radius:15px;font-size:0;display:grid;place-items:center}
+  #sendBtn::after{content:"↑";font-size:24px;line-height:1}
+  .welcome h1{font-size:27px}
+  .welcome{padding:0 8px}
+  .side{top:max(6px,env(safe-area-inset-top));bottom:max(6px,env(safe-area-inset-bottom));left:max(6px,env(safe-area-inset-left));width:min(310px,calc(100vw - 28px));padding:15px}
+  .scrim.visible{inset:0}
+}
+@media(max-width:380px){
+  .top .logo{font-size:23px}
+  .top-actions{gap:4px}
+  .top-actions button{padding:7px;min-width:36px}
+  .messages{padding-left:9px;padding-right:9px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
+}
+
 </style></head><body>
 <div id="auth" class="center"><section class="auth glass"><div class="logo">mo<span>AI</span></div><p>Твой личный ИИ-помощник</p><div class="switch"><button id="loginTab" class="secondary" type="button" onclick="mode='login';tabs()">Войти</button><button id="regTab" class="secondary" type="button" onclick="mode='register';tabs()">Создать аккаунт</button></div><form id="authForm"><label for="username">Логин</label><input id="username" autocomplete="username" minlength="3" maxlength="24" required placeholder="Твой логин"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Минимум 8 символов"><button id="authBtn" style="width:100%" type="submit">Войти</button></form><div id="authError" class="error" role="alert"></div><div class="small">Логин: латинские буквы, цифры и _. Не используй пароль от других сервисов.</div></section></div>
 <div id="app" class="app hidden"><div id="scrim" class="scrim" onclick="toggleHistory(false)"></div><aside id="sidebar" class="side glass"><div class="sidehead"><div class="logo">mo<span>AI</span></div><button class="secondary" type="button" onclick="newChat()">＋ Новый чат</button><button class="secondary drawer-close" type="button" aria-label="Закрыть историю" onclick="toggleHistory(false)">✕</button></div><div class="small">ТВОИ ЧАТЫ</div><div id="chatList" class="chats"></div><div style="margin-top:auto"><div id="who" class="small"></div><button class="secondary" style="width:100%;margin-top:10px" type="button" onclick="logout()">Выйти</button></div></aside><main class="main glass"><header class="top"><div class="top-title"><button class="secondary mobile-history" type="button" aria-label="Открыть историю чатов" onclick="toggleHistory(true)">☰</button><b id="chatTitle">Новый чат</b></div><div class="top-actions"><button class="secondary" type="button" onclick="newChat()">＋</button><button class="secondary" type="button" onclick="logout()">Выйти</button></div></header><section id="messages" class="messages" aria-live="polite"><div class="welcome"><div class="logo">mo<span>AI</span></div><h1>С чего начнём?</h1><p>Задай вопрос — и начнём диалог.</p></div></section><form id="chatForm" class="composer"><textarea id="prompt" placeholder="Напиши сообщение..." rows="1" maxlength="8000"></textarea><button id="sendBtn" type="submit">Отправить</button></form></main></div>
@@ -23,5 +66,15 @@ function newChat(){currentChat=null;$('chatTitle').textContent='Новый ча�
 function addMsg(role,content){const welcome=$('messages').querySelector('.welcome');if(welcome)welcome.remove();const d=document.createElement('div');d.className='msg '+role;d.textContent=content;$('messages').append(d);$('messages').scrollTop=$('messages').scrollHeight}
 async function openChat(id){try{const d=await api('/api/chats/'+id);currentChat=id;$('chatTitle').textContent=d.chat.title;$('messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.content));toggleHistory(false);await loadChats()}catch(e){alert(e.message)}}
 async function send(e){e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;busy=true;$('sendBtn').disabled=true;$('prompt').value='';addMsg('user',message);const wait=document.createElement('div');wait.className='msg assistant';wait.textContent='Думаю…';$('messages').append(wait);try{const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:currentChat})});wait.remove();currentChat=d.chat_id;addMsg('assistant',d.answer);await loadChats()}catch(err){wait.textContent='Ошибка: '+err.message}finally{busy=false;$('sendBtn').disabled=false}}
+
+// Keep the app inside the actually visible iPhone viewport when the keyboard opens.
+(function syncVisibleViewport(){
+  const vv=window.visualViewport;
+  const update=()=>document.documentElement.style.setProperty('--app-height',
+    Math.max(240,(vv?vv.height:window.innerHeight))+'px');
+  update();
+  if(vv){vv.addEventListener('resize',update);vv.addEventListener('scroll',update);}
+  window.addEventListener('resize',update);
+})();
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});tabs();start();
 </script></body></html>
