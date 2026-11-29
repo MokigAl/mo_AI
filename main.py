@@ -10,6 +10,8 @@ from typing import Optional
 from urllib.parse import urlsplit
 
 import httpx
+import psycopg
+from psycopg.rows import dict_row
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -22,6 +24,7 @@ STATIC = ROOT / "static"
 DATA_DIR = Path(os.getenv("DATA_DIR", str(ROOT / "data")))
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DB_PATH = DATA_DIR / "moai.sqlite3"
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 
 MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
@@ -37,8 +40,34 @@ app = FastAPI(title="moAI")
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+class PostgresAdapter:
+    """Small adapter so the existing parameterized SQL works with psycopg."""
+
+    def __init__(self, connection):
+        self.connection = connection
+
+    def execute(self, query, params=()):
+        return self.connection.execute(query.replace("?", "%s"), params)
+
+    def executemany(self, query, params):
+        return self.connection.executemany(query.replace("?", "%s"), params)
+
+
 @contextmanager
 def db():
+    if DATABASE_URL:
+        con = psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=10)
+        adapter = PostgresAdapter(con)
+        try:
+            yield adapter
+            con.commit()
+        except Exception:
+            con.rollback()
+            raise
+        finally:
+            con.close()
+        return
+
     con = sqlite3.connect(DB_PATH, timeout=20)
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
@@ -55,46 +84,91 @@ def db():
 
 def init_db():
     with db() as con:
-        con.execute("PRAGMA journal_mode=WAL")
-        con.executescript("""
-        CREATE TABLE IF NOT EXISTS users (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          username TEXT NOT NULL COLLATE NOCASE UNIQUE,
-          password_hash TEXT NOT NULL,
-          created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS sessions (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          token_hash TEXT NOT NULL UNIQUE,
-          expires_at INTEGER NOT NULL,
-          created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS chats (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          title TEXT NOT NULL DEFAULT 'Новый чат',
-          created_at INTEGER NOT NULL,
-          updated_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS messages (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
-          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-          role TEXT NOT NULL CHECK(role IN ('user','assistant')),
-          content TEXT NOT NULL,
-          created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS auth_limits (
-          rate_key TEXT PRIMARY KEY,
-          window_started INTEGER NOT NULL,
-          attempts INTEGER NOT NULL
-        );
-        CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
-        CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
-        CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
-        CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
-        """)
+        if DATABASE_URL:
+            statements = [
+                """CREATE TABLE IF NOT EXISTS users (
+                    id BIGSERIAL PRIMARY KEY,
+                    username TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    created_at BIGINT NOT NULL
+                )""",
+                """CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
+                   ON users (LOWER(username))""",
+                """CREATE TABLE IF NOT EXISTS sessions (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    token_hash TEXT NOT NULL UNIQUE,
+                    expires_at BIGINT NOT NULL,
+                    created_at BIGINT NOT NULL
+                )""",
+                """CREATE TABLE IF NOT EXISTS chats (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    title TEXT NOT NULL DEFAULT 'Новый чат',
+                    created_at BIGINT NOT NULL,
+                    updated_at BIGINT NOT NULL
+                )""",
+                """CREATE TABLE IF NOT EXISTS messages (
+                    id BIGSERIAL PRIMARY KEY,
+                    chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+                    content TEXT NOT NULL,
+                    created_at BIGINT NOT NULL
+                )""",
+                """CREATE TABLE IF NOT EXISTS auth_limits (
+                    rate_key TEXT PRIMARY KEY,
+                    window_started BIGINT NOT NULL,
+                    attempts INTEGER NOT NULL
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash)",
+                "CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at)",
+                "CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at)",
+                "CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id)",
+            ]
+            for statement in statements:
+                con.execute(statement)
+        else:
+            con.execute("PRAGMA journal_mode=WAL")
+            con.executescript("""
+            CREATE TABLE IF NOT EXISTS users (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+              password_hash TEXT NOT NULL,
+              created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS sessions (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              token_hash TEXT NOT NULL UNIQUE,
+              expires_at INTEGER NOT NULL,
+              created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS chats (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              title TEXT NOT NULL DEFAULT 'Новый чат',
+              created_at INTEGER NOT NULL,
+              updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS messages (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+              content TEXT NOT NULL,
+              created_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS auth_limits (
+              rate_key TEXT PRIMARY KEY,
+              window_started INTEGER NOT NULL,
+              attempts INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+            CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
+            CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
+            CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
+            """)
         now = int(time.time())
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         con.execute("DELETE FROM auth_limits WHERE window_started < ?", (now - AUTH_WINDOW_SECONDS,))
@@ -239,12 +313,12 @@ def register(data: Credentials, request: Request, response: Response):
     try:
         with db() as con:
             cursor = con.execute(
-                "INSERT INTO users(username, password_hash, created_at) VALUES (?, ?, ?)",
+                "INSERT INTO users(username, password_hash, created_at) VALUES (?, ?, ?) RETURNING id",
                 (username, password_hash, int(time.time())),
             )
-            user_id = cursor.lastrowid
+            user_id = cursor.fetchone()["id"]
             raw_token = create_session_in_transaction(con, user_id)
-    except sqlite3.IntegrityError:
+    except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
     set_session_cookie(response, raw_token)
     return {"ok": True, "username": username}
@@ -261,7 +335,7 @@ def login(data: Credentials, request: Request, response: Response):
 
     with db() as con:
         row = con.execute(
-            "SELECT id, username, password_hash FROM users WHERE username = ?",
+            "SELECT id, username, password_hash FROM users WHERE LOWER(username) = LOWER(?)",
             (username,),
         ).fetchone()
     if row is None:
@@ -414,10 +488,10 @@ async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
         if data.chat_id is None:
             cursor = con.execute(
                 """INSERT INTO chats(user_id, title, created_at, updated_at)
-                   VALUES (?, ?, ?, ?)""",
+                   VALUES (?, ?, ?, ?) RETURNING id""",
                 (user["id"], message[:48], saved_at, saved_at),
             )
-            chat_id = cursor.lastrowid
+            chat_id = cursor.fetchone()["id"]
         else:
             chat_id = data.chat_id
             con.execute(
