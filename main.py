@@ -247,7 +247,6 @@ def register(data: Credentials, request: Request, response: Response):
     except sqlite3.IntegrityError:
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
     set_session_cookie(response, raw_token)
-    clear_rate_limit("register:" + ip)
     return {"ok": True, "username": username}
 
 
