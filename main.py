@@ -1,70 +1,451 @@
+import hashlib
 import os
+import re
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlsplit
+
 import httpx
-from fastapi import FastAPI, HTTPException, Header
+from argon2 import PasswordHasher
+from argon2.exceptions import VerificationError
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
-STATIC.mkdir(exist_ok=True)
+DATA_DIR = Path(os.getenv("DATA_DIR", str(ROOT / "data")))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "moai.sqlite3"
 
-app = FastAPI(title="MY AI Cloud")
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
-APP_PASSWORD = os.getenv("APP_PASSWORD", "")
 MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
-MODEL_NAME = os.getenv("MODEL_NAME", "llama-3.1-8b-instant")
+MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
+COOKIE_SECURE = os.getenv("COOKIE_SECURE", "true").lower() == "true"
+SESSION_DAYS = 14
+CHAT_RETENTION_DAYS = 30
+AUTH_WINDOW_SECONDS = 15 * 60
+AUTH_MAX_ATTEMPTS = 8
+password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
-class ChatRequest(BaseModel):
-    message: str
-    history: list[dict] = []
+app = FastAPI(title="moAI")
+app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
-def authorize(authorization: Optional[str]):
-    if not APP_PASSWORD:
-        raise HTTPException(503, "Администратор ещё не настроил APP_PASSWORD в Render.")
-    if authorization != f"Bearer {APP_PASSWORD}":
-        raise HTTPException(401, "Неверный пароль.")
+
+@contextmanager
+def db():
+    con = sqlite3.connect(DB_PATH, timeout=20)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys=ON")
+    con.execute("PRAGMA busy_timeout=20000")
+    try:
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
+
+
+def init_db():
+    with db() as con:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL COLLATE NOCASE UNIQUE,
+          password_hash TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS sessions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          token_hash TEXT NOT NULL UNIQUE,
+          expires_at INTEGER NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS chats (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          title TEXT NOT NULL DEFAULT 'Новый чат',
+          created_at INTEGER NOT NULL,
+          updated_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS messages (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+          user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+          role TEXT NOT NULL CHECK(role IN ('user','assistant')),
+          content TEXT NOT NULL,
+          created_at INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS auth_limits (
+          rate_key TEXT PRIMARY KEY,
+          window_started INTEGER NOT NULL,
+          attempts INTEGER NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
+        CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
+        CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
+        CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
+        """)
+        now = int(time.time())
+        con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
+        con.execute("DELETE FROM auth_limits WHERE window_started < ?", (now - AUTH_WINDOW_SECONDS,))
+        con.execute(
+            "DELETE FROM chats WHERE updated_at < ?",
+            (now - CHAT_RETENTION_DAYS * 86400,),
+        )
+
+
+init_db()
+
+
+class Credentials(BaseModel):
+    username: str = Field(min_length=3, max_length=24)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class ChatInput(BaseModel):
+    message: str = Field(min_length=1, max_length=8000)
+    chat_id: Optional[int] = None
+
+
+def token_digest(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def check_same_origin(request: Request):
+    """Reject browser requests initiated by another origin."""
+    origin = request.headers.get("origin")
+    if not origin:
+        raise HTTPException(status_code=403, detail="Запрос без Origin отклонён.")
+    parsed = urlsplit(origin)
+    host = request.headers.get("host", "").lower()
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip()
+    expected_scheme = forwarded_proto or request.url.scheme
+    if parsed.netloc.lower() != host or parsed.scheme.lower() != expected_scheme.lower():
+        raise HTTPException(status_code=403, detail="Запрос с другого сайта отклонён.")
+    if request.headers.get("sec-fetch-site", "").lower() == "cross-site":
+        raise HTTPException(status_code=403, detail="Межсайтовый запрос отклонён.")
+
+
+def client_ip(request: Request) -> str:
+    # Do not trust arbitrary X-Forwarded-For values supplied by clients.
+    return request.client.host if request.client else "unknown"
+
+
+def enforce_rate_limit(rate_key: str):
+    now = int(time.time())
+    with db() as con:
+        row = con.execute(
+            "SELECT window_started, attempts FROM auth_limits WHERE rate_key = ?",
+            (rate_key,),
+        ).fetchone()
+        if row is None or now - row["window_started"] >= AUTH_WINDOW_SECONDS:
+            con.execute(
+                """INSERT INTO auth_limits(rate_key, window_started, attempts)
+                   VALUES (?, ?, 1)
+                   ON CONFLICT(rate_key) DO UPDATE SET
+                     window_started=excluded.window_started, attempts=1""",
+                (rate_key, now),
+            )
+            return
+        if row["attempts"] >= AUTH_MAX_ATTEMPTS:
+            retry_after = max(1, AUTH_WINDOW_SECONDS - (now - row["window_started"]))
+            raise HTTPException(
+                status_code=429,
+                detail=f"Слишком много попыток. Попробуй снова через {retry_after // 60 + 1} мин.",
+                headers={"Retry-After": str(retry_after)},
+            )
+        con.execute(
+            "UPDATE auth_limits SET attempts = attempts + 1 WHERE rate_key = ?",
+            (rate_key,),
+        )
+
+
+def clear_rate_limit(rate_key: str):
+    with db() as con:
+        con.execute("DELETE FROM auth_limits WHERE rate_key = ?", (rate_key,))
+
+
+def current_user(request: Request):
+    token = request.cookies.get("moai_session")
+    if not token:
+        raise HTTPException(status_code=401, detail="Войди в аккаунт.")
+    with db() as con:
+        row = con.execute(
+            """SELECT u.id, u.username
+               FROM sessions s JOIN users u ON u.id = s.user_id
+               WHERE s.token_hash = ? AND s.expires_at > ?""",
+            (token_digest(token), int(time.time())),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Сессия истекла. Войди снова.")
+    return {"id": row["id"], "username": row["username"]}
+
+
+def create_session_in_transaction(con, user_id: int):
+    raw_token = secrets.token_urlsafe(36)
+    now = int(time.time())
+    con.execute(
+        """INSERT INTO sessions(user_id, token_hash, expires_at, created_at)
+           VALUES (?, ?, ?, ?)""",
+        (user_id, token_digest(raw_token), now + SESSION_DAYS * 86400, now),
+    )
+    return raw_token
+
+
+def set_session_cookie(response: Response, raw_token: str):
+    response.set_cookie(
+        key="moai_session",
+        value=raw_token,
+        max_age=SESSION_DAYS * 86400,
+        httponly=True,
+        secure=COOKIE_SECURE,
+        samesite="lax",
+        path="/",
+    )
+
 
 @app.get("/")
-async def home():
+def home():
     return FileResponse(STATIC / "index.html")
 
+
 @app.get("/api/status")
-async def status():
-    return {"ready": bool(APP_PASSWORD and MODEL_API_KEY), "model": MODEL_NAME}
+def status():
+    return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME}
+
+
+@app.post("/api/register")
+def register(data: Credentials, request: Request, response: Response):
+    check_same_origin(request)
+    ip = client_ip(request)
+    enforce_rate_limit("register:" + ip)
+    username = data.username.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
+        raise HTTPException(
+            status_code=400,
+            detail="Логин: 3–24 символа, только латинские буквы, цифры и _.",
+        )
+    password_hash = password_hasher.hash(data.password)
+    try:
+        with db() as con:
+            cursor = con.execute(
+                "INSERT INTO users(username, password_hash, created_at) VALUES (?, ?, ?)",
+                (username, password_hash, int(time.time())),
+            )
+            user_id = cursor.lastrowid
+            raw_token = create_session_in_transaction(con, user_id)
+    except sqlite3.IntegrityError:
+        raise HTTPException(status_code=409, detail="Этот логин уже занят.")
+    set_session_cookie(response, raw_token)
+    return {"ok": True, "username": username}
+
 
 @app.post("/api/login")
-async def login(data: dict):
-    if not APP_PASSWORD:
-        raise HTTPException(503, "Сначала настройте APP_PASSWORD в Render.")
-    if data.get("password") != APP_PASSWORD:
-        raise HTTPException(401, "Неверный пароль.")
+def login(data: Credentials, request: Request, response: Response):
+    check_same_origin(request)
+    username = data.username.strip()
+    ip_key = "login-ip:" + client_ip(request)
+    user_key = "login-user:" + hashlib.sha256(username.lower().encode("utf-8")).hexdigest()
+    enforce_rate_limit(ip_key)
+    enforce_rate_limit(user_key)
+
+    with db() as con:
+        row = con.execute(
+            "SELECT id, username, password_hash FROM users WHERE username = ?",
+            (username,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=401, detail="Неверный логин или пароль.")
+    try:
+        password_hasher.verify(row["password_hash"], data.password)
+    except VerificationError:
+        raise HTTPException(status_code=401, detail="Неверный логин или пароль.")
+
+    if password_hasher.check_needs_rehash(row["password_hash"]):
+        with db() as con:
+            con.execute(
+                "UPDATE users SET password_hash = ? WHERE id = ?",
+                (password_hasher.hash(data.password), row["id"]),
+            )
+    with db() as con:
+        raw_token = create_session_in_transaction(con, row["id"])
+    set_session_cookie(response, raw_token)
+    clear_rate_limit(user_key)
+    return {"ok": True, "username": row["username"]}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response, user=Depends(current_user)):
+    check_same_origin(request)
+    token = request.cookies.get("moai_session")
+    if token:
+        with db() as con:
+            con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_digest(token),))
+    response.delete_cookie(
+        key="moai_session", path="/", httponly=True,
+        secure=COOKIE_SECURE, samesite="lax",
+    )
     return {"ok": True}
 
+
+@app.get("/api/me")
+def me(user=Depends(current_user)):
+    return user
+
+
+@app.get("/api/chats")
+def list_chats(user=Depends(current_user)):
+    with db() as con:
+        rows = con.execute(
+            """SELECT id, title, created_at, updated_at FROM chats
+               WHERE user_id = ? ORDER BY updated_at DESC""",
+            (user["id"],),
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.get("/api/chats/{chat_id}")
+def get_chat(chat_id: int, user=Depends(current_user)):
+    with db() as con:
+        chat_row = con.execute(
+            "SELECT id, title FROM chats WHERE id = ? AND user_id = ?",
+            (chat_id, user["id"]),
+        ).fetchone()
+        if chat_row is None:
+            raise HTTPException(status_code=404, detail="Чат не найден.")
+        messages = con.execute(
+            """SELECT role, content, created_at FROM messages
+               WHERE chat_id = ? AND user_id = ? ORDER BY id""",
+            (chat_id, user["id"]),
+        ).fetchall()
+    return {"chat": dict(chat_row), "messages": [dict(message) for message in messages]}
+
+
+@app.delete("/api/chats/{chat_id}")
+def delete_chat(chat_id: int, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        result = con.execute(
+            "DELETE FROM chats WHERE id = ? AND user_id = ?",
+            (chat_id, user["id"]),
+        )
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Чат не найден.")
+    return {"ok": True}
+
+
 @app.post("/api/chat")
-async def chat(data: ChatRequest, authorization: Optional[str] = Header(default=None)):
-    authorize(authorization)
+async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    message = data.message.strip()
+    if not message:
+        raise HTTPException(status_code=422, detail="Сообщение не может быть пустым.")
     if not MODEL_API_KEY:
-        raise HTTPException(503, "Не настроен MODEL_API_KEY в Render.")
-    messages = [{"role": "system", "content": "Ты — MY AI, личный помощник. Отвечай по-русски, ясно и честно. Не утверждай, что выполнил действия, если не выполнил их."}]
-    for item in data.history[-16:]:
-        if item.get("role") in ("user", "assistant") and isinstance(item.get("content"), str):
-            messages.append({"role": item["role"], "content": item["content"][:8000]})
-    messages.append({"role": "user", "content": data.message[:8000]})
-    headers = {"Authorization": f"Bearer {MODEL_API_KEY}", "Content-Type": "application/json"}
-    payload = {"model": MODEL_NAME, "messages": messages, "temperature": 0.7}
+        raise HTTPException(
+            status_code=503,
+            detail="Модель не подключена. Проверь MODEL_API_KEY в Render.",
+        )
+
+    history = []
+    if data.chat_id is not None:
+        with db() as con:
+            owned_chat = con.execute(
+                "SELECT id FROM chats WHERE id = ? AND user_id = ?",
+                (data.chat_id, user["id"]),
+            ).fetchone()
+            if owned_chat is None:
+                raise HTTPException(status_code=404, detail="Чат не найден.")
+            history = con.execute(
+                """SELECT role, content FROM messages
+                   WHERE chat_id = ? AND user_id = ? ORDER BY id DESC LIMIT 16""",
+                (data.chat_id, user["id"]),
+            ).fetchall()
+        history = list(reversed(history))
+
+    messages = [{
+        "role": "system",
+        "content": (
+            "Ты — moAI, самостоятельный ИИ-помощник. Отвечай по-русски, "
+            "ясно и честно. Не утверждай, что выполнил действия, если не выполнил их."
+        ),
+    }]
+    messages.extend(
+        {"role": item["role"], "content": item["content"]} for item in history
+    )
+    messages.append({"role": "user", "content": message})
+
     try:
-        async with httpx.AsyncClient(timeout=60) as client:
-            response = await client.post(MODEL_BASE_URL.rstrip("/") + "/chat/completions", headers=headers, json=payload)
-            response.raise_for_status()
-            result = response.json()
-        answer = result["choices"][0]["message"]["content"]
-        return {"answer": answer}
-    except httpx.HTTPStatusError as e:
-        raise HTTPException(502, f"Ошибка модели: HTTP {e.response.status_code}. Проверь настройки модели и ключ.")
-    except Exception:
-        raise HTTPException(502, "Не удалось связаться с облачной моделью. Проверь настройки Render.")
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=15.0)) as client:
+            api_response = await client.post(
+                MODEL_BASE_URL.rstrip("/") + "/chat/completions",
+                headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
+                json={"model": MODEL_NAME, "messages": messages, "temperature": 0.7},
+            )
+            api_response.raise_for_status()
+            payload = api_response.json()
+            answer = payload["choices"][0]["message"]["content"]
+            if not isinstance(answer, str) or not answer.strip():
+                raise ValueError("Провайдер вернул пустой ответ.")
+            answer = answer.strip()
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Ошибка API модели: HTTP {exc.response.status_code}. Проверь ключ и модель.",
+        )
+    except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
+        raise HTTPException(
+            status_code=502,
+            detail="Не удалось получить корректный ответ от модели. Проверь настройки провайдера.",
+        )
+
+    # A new chat is created only after the model has returned a valid answer.
+    saved_at = int(time.time())
+    with db() as con:
+        if data.chat_id is None:
+            cursor = con.execute(
+                """INSERT INTO chats(user_id, title, created_at, updated_at)
+                   VALUES (?, ?, ?, ?)""",
+                (user["id"], message[:48], saved_at, saved_at),
+            )
+            chat_id = cursor.lastrowid
+        else:
+            chat_id = data.chat_id
+            con.execute(
+                "UPDATE chats SET updated_at = ? WHERE id = ? AND user_id = ?",
+                (saved_at, chat_id, user["id"]),
+            )
+        con.executemany(
+            """INSERT INTO messages(chat_id, user_id, role, content, created_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            [
+                (chat_id, user["id"], "user", message, saved_at),
+                (chat_id, user["id"], "assistant", answer, saved_at),
+            ],
+        )
+    return {"answer": answer, "chat_id": chat_id}
+
+
+@app.delete("/api/account")
+def delete_account(
+    request: Request,
+    response: Response,
+    user=Depends(current_user),
+):
+    check_same_origin(request)
+    with db() as con:
+        con.execute("DELETE FROM users WHERE id = ?", (user["id"],))
+    response.delete_cookie(
+        key="moai_session", path="/", httponly=True,
+        secure=COOKIE_SECURE, samesite="lax",
+    )
+    return {"ok": True}
