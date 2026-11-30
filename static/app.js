@@ -356,7 +356,14 @@ async function send(e){
   const query=($('chatSearch').value||'').trim();
   if(query.length>=2)searchChats();else loadChats().catch(error=>console.warn('Chat list refresh failed',error));
  }catch(error){
-  if(stillShowingRequest())wait.textContent='Ошибка: '+error.message;else waitWrap.remove();
+  if(stillShowingRequest()){
+   wait.className='msg system-error';
+   wait.textContent=error.message;
+   const label=document.createElement('div');label.className='system-error-label';label.textContent='СИСТЕМА moAI';waitWrap.insertBefore(label,wait);
+   const retry=document.createElement('button');retry.type='button';retry.className='secondary system-retry';retry.textContent='Повторить отправку';
+   retry.onclick=()=>{waitWrap.remove();if(userWrap)userWrap.remove();$('prompt').value=message;resizeComposer();$('chatForm').requestSubmit()};
+   waitWrap.append(retry);
+  }else waitWrap.remove();
   $('prompt').value=message;resizeComposer();
  }finally{busy=false;$('sendBtn').disabled=false}
 }
