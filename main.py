@@ -821,14 +821,18 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
             for row in conversation
         ]
         user_text = "\n".join(item["content"] for item in conversation if item["role"] == "user")
+        latest_user_message = next(
+            (item["content"] for item in reversed(conversation) if item["role"] == "user"),
+            "",
+        )
         forget_requested = bool(re.search(
             r"(забудь\s+(?:что|про|о|этот|эту)|удали\s+(?:это\s+)?из\s+памяти|не\s+запоминай|forget\s+(?:that|about)|remove\s+from\s+memory)",
-            user_text, re.IGNORECASE
+            latest_user_message, re.IGNORECASE
         ))
         # Explicit "remember this" requests get a deterministic fast path.
-        direct = re.search(r"(?:запомни|сохрани\\s+в\\s+памяти|не\\s+забывай)\\s*[:,]?\\s*(?:что\\s+)?(.+)", user_text, re.IGNORECASE)
+        direct = re.search(r"(?:запомни|сохрани\s+в\s+памяти|не\s+забывай)\s*[:,]?\s*(?:что\s+)?(.+)", latest_user_message, re.IGNORECASE)
         if direct:
-            fact = re.sub(r"\\s+", " ", direct.group(1)).strip(" .!?")
+            fact = re.sub(r"\s+", " ", direct.group(1)).strip(" .!?")
             unsafe = re.search(r"(парол|password|api.?key|токен|token|секретн(?:ый|ого) ключ)", fact, re.IGNORECASE)
             if fact and len(fact) <= 500 and not unsafe:
                 category = "project" if re.search(r"(проект|разрабатываю|создаю|делаю игру|приложени)", fact, re.IGNORECASE) else (
