@@ -347,7 +347,7 @@ async function api(url,opts={}){let r;try{r=await fetch(url,{...opts,credentials
 function tabs(){$('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;$('authBtn').textContent=mode==='register'?'Создать аккаунт':'Войти';$('password').autocomplete=mode==='register'?'new-password':'current-password';$('authError').textContent=''}
 async function authSubmit(e){e.preventDefault();$('authBtn').disabled=true;$('authError').textContent='';try{const data={username:$('username').value.trim(),password:$('password').value};await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});$('password').value='';await start()}catch(e){$('authError').textContent=e.message}finally{$('authBtn').disabled=false}}
 async function start(){try{const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Аккаунт: '+me.username;await Promise.all([loadSettings(),loadChats()]);if(userSettings.onboarding_completed===false)showOnboarding();}catch{$('auth').classList.remove('hidden');$('app').classList.add('hidden')}}
-async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}currentChat=null;userSettings={};allChats=[];$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
+async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}chatOpenToken++;currentChat=null;userSettings={};allChats=[];$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){$('sidebar').classList.toggle('mobile-open',open);$('scrim').classList.toggle('visible',open)}
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
@@ -464,7 +464,32 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
 }
 async function openChat(id){const token=++chatOpenToken;try{const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;$('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment));$('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats()}catch(e){if(token===chatOpenToken)alert(e.message)}}
 async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
-async function send(e){e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();addMsg('user',message);const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';const wait=document.createElement('div');wait.className='msg assistant';wait.setAttribute('aria-label',(userSettings.agent==='arina'?'Арина':userSettings.agent==='nikita'?'Никита':'Марк')+' печатает');wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;try{const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:currentChat})});waitWrap.remove();currentChat=d.chat_id;addMsg('assistant',d.answer,d.message_id);await loadChats()}catch(err){wait.textContent='Ошибка: '+err.message}finally{busy=false;$('sendBtn').disabled=false}}
+async function send(e){
+ e.preventDefault();
+ if(busy)return;
+ const message=$('prompt').value.trim();
+ if(!message)return;
+ const requestChatId=currentChat;
+ const requestOpenToken=chatOpenToken;
+ busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
+ addMsg('user',message);
+ const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
+ const wait=document.createElement('div');wait.className='msg assistant';
+ wait.setAttribute('aria-label',(userSettings.agent==='arina'?'Арина':userSettings.agent==='nikita'?'Никита':'Марк')+' печатает');
+ wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';
+ waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
+ const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
+ try{
+  const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:requestChatId})});
+  if(stillShowingRequest()){
+   waitWrap.remove();currentChat=d.chat_id;addMsg('assistant',d.answer,d.message_id);
+  }else waitWrap.remove();
+  if(($('chatSearch').value||'').trim().length>=2)await searchChats();else await loadChats();
+ }catch(err){
+  if(stillShowingRequest())wait.textContent='Ошибка: '+err.message;
+  else waitWrap.remove();
+ }finally{busy=false;$('sendBtn').disabled=false}
+}
 
 let memoryItems=[],editingMemoryId=null;
 const memoryLabels={preference:'Предпочтения',interest:'Интересы',goal:'Цели',project:'Проекты',context:'Контекст',other:'Другое'};
