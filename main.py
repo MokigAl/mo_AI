@@ -603,6 +603,28 @@ def init_db():
             if "message_id" not in feedback_columns:
                 con.execute("ALTER TABLE feedback ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE")
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
+        # One-time product migration: make Anna the default agent for existing accounts.
+        con.execute(
+            "CREATE TABLE IF NOT EXISTS app_migrations (version TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)"
+        )
+        migration = con.execute(
+            "INSERT INTO app_migrations(version, applied_at) VALUES (?, ?) "
+            "ON CONFLICT(version) DO NOTHING RETURNING version",
+            ("anna-mark-agents-v1", int(time.time())),
+        ).fetchone()
+        if migration:
+            users = con.execute("SELECT id, preferences_json FROM users").fetchall()
+            for account in users:
+                try:
+                    account_preferences = json.loads(account["preferences_json"] or "{}")
+                except (TypeError, ValueError):
+                    account_preferences = {}
+                account_preferences["agent"] = "anna"
+                con.execute(
+                    "UPDATE users SET preferences_json = ? WHERE id = ?",
+                    (json.dumps(account_preferences, ensure_ascii=False), account["id"]),
+                )
+
         # Separate any legacy mixed-agent conversations without losing messages.
         legacy_chats = con.execute(
             "SELECT id, user_id, title, created_at, updated_at FROM chats ORDER BY id"
