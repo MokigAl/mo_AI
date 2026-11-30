@@ -349,6 +349,10 @@ def test_frontend_api_handles_proxy_html_errors_without_exposing_markup():
     assert "Сервер moAI временно недоступен (502)." in frontend
     assert "isHtmlError" in frontend
     assert "raw.slice(0,180)" not in frontend
+    glass = (root / "static" / "liquid-glass.css").read_text(encoding="utf-8")
+    assert ".side{position:fixed!important}" in glass
+    assert ".top{position:sticky!important;top:0}" in glass
+    assert "padding-bottom:78px" not in glass
 
 
 def test_health_endpoint_checks_database(client):
