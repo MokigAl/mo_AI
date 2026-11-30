@@ -52,3 +52,6 @@
 .msg img{display:block;max-width:min(100%,560px);max-height:420px;object-fit:contain;border-radius:16px;margin:10px 0}
 .msg .shared-video{display:block;width:min(100%,620px);max-height:420px;border-radius:16px;margin:10px 0;background:#000}
 .msg .shared-audio{display:block;width:min(100%,460px);max-width:100%;margin:10px 0}
+
+/* Native app viewport and safe-area refinements. */
+html,body{overscroll-behavior:none;-webkit-tap-highlight-color:transparent}body{padding:0}.app{min-height:0}.composer{padding-bottom:max(9px,env(safe-area-inset-bottom))}@media(max-width:760px){.top{padding-top:env(safe-area-inset-top);height:calc(56px + env(safe-area-inset-top));flex-shrink:0}.side{padding-top:max(16px,env(safe-area-inset-top))}.messages{scroll-padding-bottom:24px}.composer{margin-bottom:max(8px,env(safe-area-inset-bottom));touch-action:pan-y}.composer textarea{font-size:16px;max-height:34dvh}.memory-overlay,.memory-edit-overlay,.settings-overlay,.onboarding-overlay{padding:max(12px,env(safe-area-inset-top)) 12px max(12px,env(safe-area-inset-bottom))}}
