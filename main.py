@@ -148,6 +148,13 @@ async def request_model_completion(client, messages, model, agent="mark"):
     response = await client.post(endpoint, headers=headers, json=body)
     provider_host = (urlsplit(base_url).hostname or "").lower()
 
+    # Gemini's OpenAI-compatible endpoint can reject image payloads on a model/API mismatch.
+    has_image_input = any(
+        isinstance(item.get("content"), list)
+        and any(isinstance(part, dict) and part.get("type") == "image_url" for part in item["content"])
+        for item in messages
+    )
+
     # Retry Gemini transient errors twice before switching to the configured Z.AI backup.
     if agent == "anna" and provider_host == "generativelanguage.googleapis.com":
         for attempt in range(2):
@@ -156,8 +163,10 @@ async def request_model_completion(client, messages, model, agent="mark"):
             await asyncio.sleep(retry_delay(response, attempt))
             response = await client.post(endpoint, headers=headers, json=body)
 
-        if is_transient_provider_error(response) and ANNA_ZAI_API_KEY:
-            print("Gemini remains temporarily unavailable; falling back to configured Z.AI provider.")
+        media_rejection = has_image_input and getattr(response, "status_code", None) in {400, 404, 415, 422}
+        if (is_transient_provider_error(response) or media_rejection) and ANNA_ZAI_API_KEY:
+            reason = "media compatibility rejection" if media_rejection else "temporary unavailability"
+            print(f"Gemini returned {reason}; falling back to configured Z.AI provider.")
             base_url, api_key, model = ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL
             endpoint, headers, body = request_parts(base_url, api_key, model)
             provider_host = (urlsplit(base_url).hostname or "").lower()
