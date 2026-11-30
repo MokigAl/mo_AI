@@ -365,7 +365,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
     assert '/static/app.css?v=19' in page.text
-    assert '/static/app.js?v=29' in page.text
+    assert '/static/app.js?v=30' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -564,7 +564,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=29" in index_html
+    assert "/static/app.js?v=30" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -1137,7 +1137,7 @@ def test_liquid_glass_experience_assets_are_served(client):
     assert page.status_code == 200
     assert "/static/app-experience.css?v=1" in page.text
     assert "/static/app-experience.js?v=2" in page.text
-    assert "/static/app.js?v=29" in page.text
+    assert "/static/app.js?v=30" in page.text
     for asset in ("/static/app-experience.css", "/static/app-experience.js"):
         response = client.get(asset)
         assert response.status_code == 200
@@ -1152,3 +1152,19 @@ def test_release_notes_overlay_is_removed(client):
     assert app_script.status_code == 200
     assert "showReleaseNotes" not in app_script.text
     assert "finishReleaseNotes" not in app_script.text
+
+
+def test_social_messenger_is_the_only_ai_entry_point(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "/static/app.js?v=30" in page.text
+    assert "/static/social.js?v=4" in page.text
+    social = client.get("/static/social.js").text
+    assert "data-agent-new" in social
+    assert "data-agent-existing" in social
+    assert "social-messenger-thread" in social
+    assert "window.moAIMessenger.open(agent,chatId)" in social
+    assert "closeSocial();if(typeof window.newChat" not in social
+    app_script = client.get("/static/app.js").text
+    assert "window.moAIMessenger" in app_script
+    assert "AI conversation engine is available only through the Social messenger" in app_script
