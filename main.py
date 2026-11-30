@@ -14,7 +14,7 @@ import psycopg
 from psycopg.rows import dict_row
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -90,6 +90,7 @@ def init_db():
                     id BIGSERIAL PRIMARY KEY,
                     username TEXT NOT NULL,
                     password_hash TEXT NOT NULL,
+                    memory_enabled BOOLEAN NOT NULL DEFAULT TRUE,
                     created_at BIGINT NOT NULL
                 )""",
                 """CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
@@ -139,6 +140,7 @@ def init_db():
             ]
             for statement in statements:
                 con.execute(statement)
+            con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
             con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
         else:
@@ -148,6 +150,7 @@ def init_db():
               id INTEGER PRIMARY KEY AUTOINCREMENT,
               username TEXT NOT NULL COLLATE NOCASE UNIQUE,
               password_hash TEXT NOT NULL,
+              memory_enabled INTEGER NOT NULL DEFAULT 1,
               created_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sessions (
@@ -191,6 +194,9 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
             CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
             """)
+            user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
+            if "memory_enabled" not in user_columns:
+                con.execute("ALTER TABLE users ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1")
             feedback_columns = {row["name"] for row in con.execute("PRAGMA table_info(feedback)").fetchall()}
             if "message_id" not in feedback_columns:
                 con.execute("ALTER TABLE feedback ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE")
@@ -219,8 +225,8 @@ class ChatInput(BaseModel):
 class ChatTitle(BaseModel):
     title: str = Field(min_length=1, max_length=80)
 
-class MemoryInput(BaseModel):
-    content: str = Field(min_length=1, max_length=500)
+class MemorySettings(BaseModel):
+    enabled: bool
 
 class FeedbackInput(BaseModel):
     rating: int = Field(ge=-1, le=1)
@@ -293,14 +299,14 @@ def current_user(request: Request):
         raise HTTPException(status_code=401, detail="Войди в аккаунт.")
     with db() as con:
         row = con.execute(
-            """SELECT u.id, u.username
+            """SELECT u.id, u.username, u.memory_enabled
                FROM sessions s JOIN users u ON u.id = s.user_id
                WHERE s.token_hash = ? AND s.expires_at > ?""",
             (token_digest(token), int(time.time())),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="Сессия истекла. Войди снова.")
-    return {"id": row["id"], "username": row["username"]}
+    return {"id": row["id"], "username": row["username"], "memory_enabled": bool(row["memory_enabled"])}
 
 
 def create_session_in_transaction(con, user_id: int):
@@ -478,8 +484,56 @@ def delete_chat(chat_id: int, request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
+async def extract_memory(user_id: int, user_message: str, assistant_answer: str):
+    """Extract and reconcile durable user facts after a reply."""
+    try:
+        with db() as con:
+            enabled = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
+            if enabled is None or not enabled["memory_enabled"]:
+                return
+            existing = con.execute("SELECT content FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT 30", (user_id,)).fetchall()
+        import json
+        prompt = (
+            "Ты — модуль долговременной памяти moAI. Объедини текущую память с новыми сведениями из диалога. "
+            "Сохраняй только устойчивые полезные факты о пользователе: предпочтения, цели, долгосрочные проекты, ограничения. "
+            "Не сохраняй разовые вопросы, догадки, пароли, ключи, финансовые или медицинские секреты, интимные данные "
+            "и сведения о третьих лицах. Не выводи чувствительные характеристики. Учитывай явные просьбы забыть факт. "
+            "Убирай устаревшие и противоречивые формулировки. Верни максимум 30 коротких самостоятельных фактов. "
+            "Если сохранять нечего — пустой список. Ответь только JSON-массивом строк.\n\n"
+            f"ТЕКУЩАЯ ПАМЯТЬ: {json.dumps([r['content'] for r in existing], ensure_ascii=False)}\n"
+            f"СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: {user_message[:4000]}\nОТВЕТ moAI: {assistant_answer[:4000]}"
+        )
+        async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=10.0)) as client:
+            response = await client.post(
+                MODEL_BASE_URL.rstrip("/") + "/chat/completions",
+                headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
+                json={"model": MODEL_NAME, "messages":[
+                    {"role":"system","content":"Возвращай только валидный JSON."},
+                    {"role":"user","content":prompt}
+                ],"temperature":0.1},
+            )
+            response.raise_for_status()
+            raw = response.json()["choices"][0]["message"]["content"].strip()
+        raw = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", raw, flags=re.IGNORECASE)
+        facts = json.loads(raw)
+        if not isinstance(facts, list) or not all(isinstance(x, str) for x in facts):
+            return
+        cleaned = [re.sub(r"\s+", " ", x).strip() for x in facts[:30]]
+        cleaned = [x for x in cleaned if x and len(x) <= 500]
+        with db() as con:
+            enabled = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
+            if enabled is None or not enabled["memory_enabled"]:
+                return
+            con.execute("DELETE FROM memories WHERE user_id = ?", (user_id,))
+            now = int(time.time())
+            con.executemany("INSERT INTO memories(user_id, content, created_at, updated_at) VALUES (?, ?, ?, ?)",
+                            [(user_id, x, now, now) for x in cleaned])
+    except Exception:
+        return
+
+
 @app.post("/api/chat")
-async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
+async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user)):
     check_same_origin(request)
     message = data.message.strip()
     if not message:
@@ -506,11 +560,22 @@ async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
             ).fetchall()
         history = list(reversed(history))
 
+    memory_context = ""
+    if user.get("memory_enabled"):
+        with db() as con:
+            saved_facts = con.execute(
+                "SELECT content FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT 30",
+                (user["id"],),
+            ).fetchall()
+        if saved_facts:
+            memory_context = "\n\nПолезные сведения о пользователе (учитывай, когда уместно; если устарели — уточни):\n" + "\n".join("- " + item["content"] for item in saved_facts)
+
     messages = [{
         "role": "system",
         "content": (
             "Ты — moAI, самостоятельный ИИ-помощник. Отвечай по-русски, "
             "ясно и честно. Не утверждай, что выполнил действия, если не выполнил их."
+            + memory_context
         ),
     }]
     messages.extend(
@@ -569,6 +634,8 @@ async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
             (chat_id, user["id"], "assistant", answer, saved_at),
         ).fetchone()
         message_id = assistant_row["id"]
+    if user.get("memory_enabled"):
+        background_tasks.add_task(extract_memory, user["id"], message, answer)
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id}
 
 
@@ -576,21 +643,15 @@ async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
 def list_memory(user=Depends(current_user)):
     with db() as con:
         rows = con.execute("SELECT id, content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC", (user["id"],)).fetchall()
-    return [dict(row) for row in rows]
+    return {"enabled": bool(user.get("memory_enabled")), "items": [dict(row) for row in rows]}
 
 
-@app.post("/api/memory")
-def add_memory(data: MemoryInput, request: Request, user=Depends(current_user)):
+@app.patch("/api/memory/settings")
+def update_memory_settings(data: MemorySettings, request: Request, user=Depends(current_user)):
     check_same_origin(request)
-    content = data.content.strip()
-    if not content:
-        raise HTTPException(status_code=422, detail="Память не может быть пустой.")
-    now = int(time.time())
     with db() as con:
-        cursor = con.execute("INSERT INTO memories(user_id, content, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
-                             (user["id"], content, now, now))
-        memory_id = cursor.fetchone()["id"]
-    return {"id": memory_id, "content": content}
+        con.execute("UPDATE users SET memory_enabled = ? WHERE id = ?", (bool(data.enabled), user["id"]))
+    return {"ok": True, "enabled": data.enabled}
 
 
 @app.delete("/api/memory/{memory_id}")
