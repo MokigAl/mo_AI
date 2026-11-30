@@ -1,0 +1,37 @@
+name: moAI checks
+
+on:
+  push:
+    branches: [main, moai-accounts-v1]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Compile Python
+        run: python -m compileall -q main.py tests
+      - name: Check frontend JavaScript syntax
+        run: |
+          test -s static/app.js
+          node --check static/app.js
+          python - <<'PY'
+          from pathlib import Path
+          html = Path('static/index.html').read_text(encoding='utf-8')
+          css = Path('static/app.css').read_text(encoding='utf-8')
+          if '/static/app.js?v=' not in html or '/static/app.css?v=' not in html:
+              raise SystemExit('Frontend assets are not linked from the app shell')
+          if '<style>' in html or '<script>' in html:
+              raise SystemExit('Inline frontend assets should stay split out')
+          if 'prefers-reduced-motion:reduce' not in css:
+              raise SystemExit('Reduced-motion support is missing')
+          PY
+      - name: Run regression tests
+        run: pytest -q

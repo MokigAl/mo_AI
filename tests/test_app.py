@@ -1,0 +1,559 @@
+import sys
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+import main
+import pytest
+from fastapi.testclient import TestClient
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(main, "DB_PATH", tmp_path / "test.sqlite3")
+    monkeypatch.setattr(main, "COOKIE_SECURE", False)
+    monkeypatch.setattr(main, "MODEL_API_KEY", "")
+    main.init_db()
+    with TestClient(main.app) as test_client:
+        yield test_client
+
+
+def same_origin():
+    return {"Origin": "http://testserver"}
+
+
+def test_register_creates_authenticated_session(client):
+    response = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "test_user", "password": "strong-password-123"},
+    )
+    assert response.status_code == 200
+    assert response.json()["username"] == "test_user"
+    assert client.get("/api/me").json()["username"] == "test_user"
+
+
+def test_cross_origin_logout_is_rejected(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "csrf_user", "password": "strong-password-123"},
+    )
+    response = client.post("/api/logout")
+    assert response.status_code == 403
+    assert client.get("/api/me").status_code == 200
+
+
+def test_login_is_rate_limited(client):
+    for _ in range(main.AUTH_MAX_ATTEMPTS):
+        response = client.post(
+            "/api/login",
+            headers=same_origin(),
+            json={"username": "missing_user", "password": "wrong-password"},
+        )
+        assert response.status_code == 401
+    blocked = client.post(
+        "/api/login",
+        headers=same_origin(),
+        json={"username": "missing_user", "password": "wrong-password"},
+    )
+    assert blocked.status_code == 429
+    assert blocked.headers.get("retry-after")
+
+
+def test_failed_model_call_does_not_create_empty_chat(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "chat_user", "password": "strong-password-123"},
+    )
+    response = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Привет"},
+    )
+    assert response.status_code == 503
+    assert client.get("/api/chats").json() == []
+
+
+def test_chat_is_private_to_its_owner(client):
+    first = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "owner_user", "password": "strong-password-123"},
+    )
+    assert first.status_code == 200
+    with main.db() as con:
+        now = int(time.time())
+        cursor = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?)",
+            (1, "Private chat", now, now),
+        )
+        chat_id = cursor.lastrowid
+
+    second = TestClient(main.app)
+    try:
+        second.post(
+            "/api/register",
+            headers=same_origin(),
+            json={"username": "other_user", "password": "strong-password-123"},
+        )
+        assert second.get(f"/api/chats/{chat_id}").status_code == 404
+    finally:
+        second.close()
+
+
+
+def test_memory_queue_is_persistent_and_processable(client, monkeypatch):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "memory_user", "password": "strong-password-123"},
+    )
+    with main.db() as con:
+        now = int(time.time())
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Memory test", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at) VALUES (?, ?, 'pending', 0, ?)",
+            (1, chat_id, now),
+        )
+
+    async def successful_extraction(user_id, queued_chat_id):
+        assert user_id == 1
+        assert queued_chat_id == chat_id
+        return True
+
+    monkeypatch.setattr(main, "extract_memory", successful_extraction)
+
+    import asyncio
+    asyncio.run(main.process_memory_queue())
+
+    with main.db() as con:
+        assert con.execute("SELECT COUNT(*) AS n FROM memory_jobs").fetchone()["n"] == 0
+
+
+def test_memory_retrieval_prioritizes_relevant_facts():
+    now = int(time.time())
+    rows = [
+        {"category": "project", "content": "Пользователь разрабатывает игру на Unity", "importance": 4, "updated_at": now},
+        {"category": "preference", "content": "Пользователь любит фиолетовый цвет", "importance": 5, "updated_at": now},
+        {"category": "context", "content": "Пользователь живёт в Саранске", "importance": 3, "updated_at": now},
+    ]
+    selected = main.select_relevant_memories(rows, "Помоги продолжить разработку игры на Unity", limit=2)
+    assert selected[0]["content"] == "Пользователь разрабатывает игру на Unity"
+
+def test_rate_limit_counts_atomically_and_resets_after_window(client, monkeypatch):
+    clock = [1_000]
+    monkeypatch.setattr(main.time, "time", lambda: clock[0])
+
+    for _ in range(3):
+        main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+
+    with pytest.raises(main.HTTPException) as blocked:
+        main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+    assert blocked.value.status_code == 429
+    assert blocked.value.headers["Retry-After"] == "60"
+
+    clock[0] += 61
+    main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+
+def test_logout_revokes_the_current_session(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "logout_user", "password": "strong-password-123"},
+    )
+    response = client.post("/api/logout", headers=same_origin())
+    assert response.status_code == 200
+    assert client.get("/api/me").status_code == 401
+
+
+def test_personalization_settings_are_validated_and_persisted(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "settings_user", "password": "strong-password-123"},
+    )
+    updated = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "arina", "theme": "light", "response_length": "concise"},
+    )
+    assert updated.status_code == 200
+    settings = client.get("/api/settings").json()
+    assert settings["agent"] == "arina"
+    assert settings["theme"] == "light"
+    assert settings["response_length"] == "concise"
+
+    invalid = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "unknown-agent"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_chat_history_pagination_returns_latest_then_older_messages(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "history_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "History", now, now),
+        ).fetchone()["id"]
+        for index in range(45):
+            con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
+                (chat_id, 1, f"message-{index}", now + index),
+            )
+
+    latest = client.get(f"/api/chats/{chat_id}?limit=20").json()
+    assert [item["content"] for item in latest["messages"]] == [f"message-{index}" for index in range(25, 45)]
+    assert latest["has_more"] is True
+
+    older = client.get(
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
+    ).json()
+    assert [item["content"] for item in older["messages"]] == [f"message-{index}" for index in range(5, 25)]
+
+
+def test_feedback_is_single_choice_per_assistant_message(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "feedback_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Feedback", now, now),
+        ).fetchone()["id"]
+        message_id = con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'assistant', ?, ?) RETURNING id",
+            (chat_id, 1, "A test answer", now),
+        ).fetchone()["id"]
+
+    payload = {"rating": 1, "chat_id": chat_id, "message_id": message_id}
+    first = client.post("/api/feedback", headers=same_origin(), json=payload)
+    second = client.post("/api/feedback", headers=same_origin(), json={**payload, "rating": -1})
+    assert first.status_code == 200
+    assert second.status_code == 409
+
+def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_history", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Agent history", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
+            (chat_id, 1, "Code answer", "nikita", now),
+        )
+        for index in range(20):
+            con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
+                (chat_id, 1, f"later-{index}", now + index + 1),
+            )
+
+    latest = client.get(f"/api/chats/{chat_id}?limit=20").json()
+    assert latest["has_more"] is True
+    older = client.get(
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
+    ).json()
+    assert older["messages"][0]["agent"] == "nikita"
+
+def test_retention_cleanup_removes_old_chats_but_keeps_personal_memory(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "retention_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    old_time = now - main.CHAT_RETENTION_DAYS * 86400 - 1
+    with main.db() as con:
+        old_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Expired chat", old_time, old_time),
+        ).fetchone()["id"]
+        fresh_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Fresh chat", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO memories(user_id, category, content, importance, created_at, updated_at) VALUES (?, 'preference', ?, 5, ?, ?)",
+            (1, "Любит фиолетовый цвет", old_time, old_time),
+        )
+        con.execute(
+            "INSERT INTO sessions(user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)",
+            (1, main.token_digest("expired-session"), now - 1, old_time),
+        )
+
+    main.cleanup_expired_records(now)
+
+    visible_chats = {item["id"] for item in client.get("/api/chats").json()}
+    assert old_chat not in visible_chats
+    assert fresh_chat in visible_chats
+    assert client.get("/api/memory").json()["items"][0]["content"] == "Любит фиолетовый цвет"
+    with main.db() as con:
+        assert con.execute(
+            "SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?",
+            (main.token_digest("expired-session"),),
+        ).fetchone()["n"] == 0
+
+def test_public_search_rejects_private_and_malformed_urls():
+    for url in (
+        "http://127.0.0.1",
+        "http://10.0.0.1",
+        "http://localhost",
+        "http://[::1]",
+        "file:///etc/passwd",
+        "http://[malformed",
+    ):
+        assert main.is_public_web_url(url) is False
+    assert main.resolve_search_url("http://[malformed") == ""
+
+
+def test_weather_location_parser_handles_common_russian_phrasing():
+    assert main.extract_weather_location("Какая погода в Москве сегодня?") == "Москва"
+    assert main.extract_weather_location("Погода в Саранске") == "Саранск"
+    assert main.extract_weather_location("Какая погода?") == ""
+
+def test_automatic_memory_rejects_sensitive_candidates():
+    assert main.is_sensitive_memory_candidate("Мой пароль")
+    assert main.is_sensitive_memory_candidate("My password: password-123")
+    assert main.is_sensitive_memory_candidate("У меня астма")
+    assert main.is_sensitive_memory_candidate("Мой email: user@example.com")
+    assert main.is_sensitive_memory_candidate("Мой номер +7 999 123-45-67")
+    assert not main.is_sensitive_memory_candidate("Пользователь любит фиолетовый цвет")
+
+
+def test_frontend_is_split_into_cacheable_assets(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert '/static/app.css?v=6' in page.text
+    assert '/static/app.js?v=6' in page.text
+    assert "<style>" not in page.text
+    assert "<script>" not in page.text
+
+    stylesheet = client.get("/static/app.css")
+    script = client.get("/static/app.js")
+    assert stylesheet.status_code == 200
+    assert script.status_code == 200
+    assert "--accent:#a18cf4" in stylesheet.text
+    assert "async function send" in script.text
+    assert "75000" in script.text
+
+def test_liquid_glass_agent_palettes_are_present():
+    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    css = css_path.read_text(encoding="utf-8")
+    assert ":root[data-agent=arina]" in css
+    assert ":root[data-agent=nikita]" in css
+    assert ":root[data-agent=mark]" in css
+    assert "prefers-reduced-motion:reduce" in css
+
+def test_ios_keyboard_and_header_stability_rules():
+    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    js_path = Path(__file__).resolve().parents[1] / "static" / "app.js"
+    css = css_path.read_text(encoding="utf-8")
+    js = js_path.read_text(encoding="utf-8")
+    assert "input,textarea,select{font-size:16px!important}" in css
+    assert ".agent-menu{position:fixed" in css
+    assert "position:sticky;top:0;z-index:25" in css
+    assert "requestAnimationFrame" in js
+    assert "Math.abs(height-lastHeight)>=24" in js
+    assert "}else{\n    window.addEventListener('resize',update,{passive:true});\n  }" in js
+
+
+
+def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "split_agents", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Old shared chat", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'user', ?, 'mark', ?)",
+            (chat_id, 1, "Hello Mark", now),
+        )
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, 'arina', ?)",
+            (chat_id, 1, "Hello from Arina", now + 1),
+        )
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'user', ?, 'arina', ?)",
+            (chat_id, 1, "Arina follow-up", now + 2),
+        )
+
+    main.init_db()
+
+    chats = client.get("/api/chats").json()
+    assert len(chats) == 2
+    assert {chat["agent"] for chat in chats} == {"mark", "arina"}
+    for chat in chats:
+        detail = client.get(f"/api/chats/{chat['id']}").json()
+        assert detail["chat"]["agent"] == chat["agent"]
+        assert all(message["agent"] == chat["agent"] for message in detail["messages"])
+    all_contents = {
+        message["content"]
+        for chat in chats
+        for message in client.get(f"/api/chats/{chat['id']}").json()["messages"]
+    }
+    assert all_contents == {"Hello Mark", "Hello from Arina", "Arina follow-up"}
+
+
+def test_export_endpoint_is_removed(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "no_export", "password": "strong-password-123"},
+    )
+    assert client.get("/api/export").status_code == 404
+
+
+def test_agent_chat_frontend_isolated_and_export_free():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "exportData" not in app_js
+    assert "Экспорт данных" not in index_html
+    assert "agent:requestAgent" in app_js
+    assert "chat-group" in app_js
+
+
+
+def test_groq_tool_choice_failure_is_detected():
+    class FakeResponse:
+        def json(self):
+            return {"error": {
+                "code": "tool_use_failed",
+                "message": "Tool choice is none, but model called a tool",
+            }}
+
+    assert main.is_groq_tool_choice_error(FakeResponse())
+
+
+def test_groq_fallback_is_limited_to_groq_endpoint(monkeypatch):
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile")
+    assert main.groq_fallback_model("openai/gpt-oss-20b") == "llama-3.3-70b-versatile"
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://example.com/v1")
+    assert main.groq_fallback_model("openai/gpt-oss-20b") == ""
+
+
+def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile")
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError("Fallback response should be successful")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append(json)
+            if len(self.calls) == 1:
+                return FakeResponse(400, {"error": {
+                    "code": "tool_use_failed",
+                    "message": "Tool choice is none, but model called a tool",
+                }})
+            return FakeResponse(200, {"choices": [{"message": {"content": "Готово"}}]})
+
+    fake = FakeClient()
+    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b", "arina"))
+    assert payload["choices"][0]["message"]["content"] == "Готово"
+    assert used_model == "llama-3.3-70b-versatile"
+    assert len(fake.calls) == 2
+    assert fake.calls[0]["tool_choice"] == "none"
+    assert fake.calls[0]["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in fake.calls[1]
+
+
+def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_learning", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        mark_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, 'mark') RETURNING id",
+            (1, "Mark", now, now),
+        ).fetchone()["id"]
+        arina_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, 'arina') RETURNING id",
+            (1, "Arina", now, now),
+        ).fetchone()["id"]
+        for chat_id, agent, prompt, answer, rating in (
+            (mark_chat, "mark", "Объясни просто", "Слишком сложно", -1),
+            (arina_chat, "arina", "Сравни варианты", "Сравнение с плюсами и минусами", 1),
+        ):
+            user_id = con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'user', ?, ?, ?) RETURNING id",
+                (chat_id, prompt, agent, now),
+            ).fetchone()["id"]
+            answer_id = con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'assistant', ?, ?, ?) RETURNING id",
+                (chat_id, answer, agent, now + 1),
+            ).fetchone()["id"]
+            con.execute(
+                "INSERT INTO feedback(user_id, chat_id, message_id, rating, note, created_at) VALUES (1, ?, ?, ?, '', ?)",
+                (chat_id, answer_id, rating, now + 2),
+            )
+
+    mark_context = main.get_agent_feedback_context(1, "mark")
+    arina_context = main.get_agent_feedback_context(1, "arina")
+    assert "ответ не помог" in mark_context
+    assert "Слишком сложно" in mark_context
+    assert "Сравнение с плюсами" not in mark_context
+    assert "полезный ответ" in arina_context
+    assert "Объясни просто" not in arina_context
+
+
+def test_agent_replies_can_render_safe_video_and_audio_media():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "shared-video" in app_js
+    assert "shared-audio" in app_js
+    assert "safeUrl(u)" in app_js
+    assert "mp4|webm|mov|m4v|ogv" in app_js
+    assert "mp3|m4a|aac|wav|ogg|flac" in app_js
+    assert "/static/app.js?v=6" in index_html
+    backend = (root / "main.py").read_text(encoding="utf-8")
+    assert "reasoning_effort" in backend
+    assert "get_agent_feedback_context" in backend
