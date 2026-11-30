@@ -26,3 +26,32 @@
 .social-agent-avatar{width:44px;height:44px;border-radius:15px;display:grid;place-items:center;font-size:20px;font-weight:800;background:var(--tint);color:var(--accent);flex:none}.social-agent-avatar.mark{background:rgba(60,160,190,.15);color:#64b7d0}
 @media(max-width:600px){.social-app-header{height:58px;padding:0 17px}.social-main{padding:22px 13px 30px}.social-bottom-nav{height:calc(66px + env(safe-area-inset-bottom))}.social-agent-cards article{flex-wrap:wrap}.social-agent-cards article .social-action{margin-left:auto}}
 @media(prefers-reduced-motion:reduce){.social-app-shell *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* Mobile social-first cleanup: one navigation system, one viewport, fewer expensive effects. */
+body.social-first-active{overflow:hidden!important}
+#app.social-first-mode>.main>.top,
+#app.social-first-mode>.side,
+#app.social-first-mode~#liquidGlassDock,
+body.social-first-active #liquidGlassDock,
+body.social-first-active #socialOpen,
+body.social-first-active .experience-export{display:none!important}
+#app.social-first-mode>.main{visibility:visible!important;pointer-events:none!important}
+#app.social-first-mode #moaiSocialScreen{visibility:visible!important;pointer-events:auto!important}
+#moaiSocialScreen{inset:0!important;height:100dvh!important;height:100svh!important;overflow-x:hidden!important;overscroll-behavior:contain!important}
+.social-app-shell{min-height:100%;padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
+.social-app-header{padding-top:env(safe-area-inset-top)!important;height:calc(58px + env(safe-area-inset-top))!important}
+.social-main{width:min(100%,760px);box-sizing:border-box}
+.social-main *{min-width:0}
+.social-card{backdrop-filter:none!important;-webkit-backdrop-filter:none!important;box-shadow:0 6px 22px rgba(0,0,0,.10)!important}
+.social-app-header,.social-bottom-nav{backdrop-filter:blur(14px)!important;-webkit-backdrop-filter:blur(14px)!important}
+.social-bottom-nav{bottom:0!important;padding-bottom:calc(7px + env(safe-area-inset-bottom))!important}
+.social-bottom-nav button{overflow:hidden!important}
+.social-agent-cards article{min-width:0}
+@media(max-width:600px){
+ .social-main{padding:18px 12px 24px!important}
+ .social-page-heading{margin-bottom:15px}
+ .social-card{padding:14px;border-radius:17px}
+ .social-bottom-nav{height:calc(64px + env(safe-area-inset-bottom))!important}
+}
+@media(prefers-reduced-motion:reduce){.social-app-shell *{animation:none!important;transition:none!important}}
