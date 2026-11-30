@@ -172,8 +172,8 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   const d=document.createElement('div');
   d.className='msg '+role;
   if(role==='assistant'){
-    const agent=(messageAgent||userSettings.agent||'mark');
-    const identity={mark:['М','Марк'],arina:['А','Арина'],nikita:['Н','Никита'],anna:['✦','Анна']}[agent]||['М','Марк'];
+    const agent=(messageAgent||userSettings.agent||'anna');
+    const identity={mark:['М','Марк'],anna:['✦','Анна']}[agent]||['✦','Анна'];
     const meta=document.createElement('div');meta.className='assistant-meta';
     const avatar=document.createElement('span');avatar.className='assistant-avatar';avatar.textContent=identity[0];
     const label=document.createElement('span');label.textContent=identity[1];
@@ -274,7 +274,7 @@ function compressImage(file){
 async function handleImageSelection(event){
  const files=[...(event.target.files||[])];event.target.value='';
  if(!files.length)return;
- if(!['anna','nikita'].includes(userSettings.agent||'mark')){alert('Работа с фото доступна только Никите и Анне.');return}
+ if((userSettings.agent||'anna')!=='anna'){alert('Фото и видео доступны только Анне.');return}
  if(selectedImages.length+files.length>3){alert('За один запрос можно добавить не больше 3 фото.');return}
  const button=event.target.id==='cameraInput'?$('photoCameraBtn'):$('photoGalleryBtn');
  button.disabled=true;
@@ -316,8 +316,8 @@ async function handleVideoSelection(event){
 
 async function send(e){
  e.preventDefault();if(busy)return;
- const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'mark';
- if(!['anna','nikita'].includes(requestAgent)&&selectedImages.length){alert('Работа с фото доступна только Никите и Анне.');return}
+ const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
+ if(requestAgent!=='anna'&&selectedImages.length){alert('Фото и видео доступны только Анне.');return}
  if(!message&&!selectedImages.length)return;
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
@@ -326,7 +326,7 @@ async function send(e){
  addMsg('user',finalMessage+(requestImages.length?'  📷 '+requestImages.length+' фото':''));
  const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
  const wait=document.createElement('div');wait.className='msg assistant';
- const agentName={arina:'Арина',nikita:'Никита',anna:'Анна',mark:'Марк'}[requestAgent];
+ const agentName={anna:'Анна',mark:'Марк'}[requestAgent]||'Анна';
  wait.setAttribute('aria-label',agentName+' печатает');
  wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';
  waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
