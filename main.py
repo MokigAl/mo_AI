@@ -437,6 +437,7 @@ def init_db():
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences_json TEXT NOT NULL DEFAULT '{}'")
             con.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
+            con.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS importance SMALLINT NOT NULL DEFAULT 3")
             con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
@@ -514,6 +515,9 @@ def init_db():
             message_columns = {row["name"] for row in con.execute("PRAGMA table_info(messages)").fetchall()}
             if "agent" not in message_columns:
                 con.execute("ALTER TABLE messages ADD COLUMN agent TEXT NOT NULL DEFAULT 'mark'")
+            chat_columns = {row["name"] for row in con.execute("PRAGMA table_info(chats)").fetchall()}
+            if "agent" not in chat_columns:
+                con.execute("ALTER TABLE chats ADD COLUMN agent TEXT NOT NULL DEFAULT 'mark'")
             memory_columns = {row["name"] for row in con.execute("PRAGMA table_info(memories)").fetchall()}
             if "category" not in memory_columns:
                 con.execute("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'other'")
@@ -523,6 +527,39 @@ def init_db():
             if "message_id" not in feedback_columns:
                 con.execute("ALTER TABLE feedback ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE")
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
+        # Separate any legacy mixed-agent conversations without losing messages.
+        legacy_chats = con.execute(
+            "SELECT id, user_id, title, created_at, updated_at FROM chats ORDER BY id"
+        ).fetchall()
+        for legacy_chat in legacy_chats:
+            rows = con.execute(
+                "SELECT id, agent FROM messages WHERE chat_id = ? ORDER BY id",
+                (legacy_chat["id"],),
+            ).fetchall()
+            grouped = {}
+            for row in rows:
+                key = row["agent"] if row["agent"] in {"mark", "arina", "nikita"} else "mark"
+                grouped.setdefault(key, []).append(row["id"])
+            if not grouped:
+                continue
+            agents = list(grouped)
+            primary_agent = agents[0]
+            con.execute("UPDATE chats SET agent = ? WHERE id = ?", (primary_agent, legacy_chat["id"]))
+            for other_agent in agents[1:]:
+                cursor = con.execute(
+                    """INSERT INTO chats(user_id, title, created_at, updated_at, agent)
+                       VALUES (?, ?, ?, ?, ?) RETURNING id""",
+                    (legacy_chat["user_id"], legacy_chat["title"], legacy_chat["created_at"],
+                     legacy_chat["updated_at"], other_agent),
+                )
+                new_chat_id = cursor.fetchone()["id"]
+                for message_id in grouped[other_agent]:
+                    con.execute("UPDATE feedback SET chat_id = ? WHERE message_id = ?", (new_chat_id, message_id))
+                con.execute(
+                    "UPDATE messages SET chat_id = ? WHERE chat_id = ? AND agent = ?",
+                    (new_chat_id, legacy_chat["id"], other_agent),
+                )
+        con.execute("CREATE INDEX IF NOT EXISTS idx_chats_user_agent_updated ON chats(user_id, agent, updated_at)")
         now = int(time.time())
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         con.execute("DELETE FROM auth_limits WHERE window_started < ?", (now - AUTH_WINDOW_SECONDS,))
@@ -558,6 +595,7 @@ class Credentials(BaseModel):
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
     chat_id: Optional[int] = None
+    agent: Optional[str] = Field(default=None, max_length=16)
 
 class ChatTitle(BaseModel):
     title: str = Field(min_length=1, max_length=80)
@@ -856,7 +894,7 @@ def search_chats(q: str, user=Depends(current_user)):
     pattern = "%" + query.lower() + "%"
     with db() as con:
         rows = con.execute(
-            """SELECT DISTINCT c.id, c.title, c.created_at, c.updated_at
+            """SELECT DISTINCT c.id, c.title, c.agent, c.created_at, c.updated_at
                FROM chats c
                LEFT JOIN messages m ON m.chat_id = c.id AND m.user_id = c.user_id
                WHERE c.user_id = ? AND (LOWER(c.title) LIKE ? OR LOWER(m.content) LIKE ?)
@@ -870,7 +908,7 @@ def search_chats(q: str, user=Depends(current_user)):
 def list_chats(user=Depends(current_user)):
     with db() as con:
         rows = con.execute(
-            """SELECT id, title, created_at, updated_at FROM chats
+            """SELECT id, title, agent, created_at, updated_at FROM chats
                WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100""",
             (user["id"],),
         ).fetchall()
@@ -886,7 +924,7 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
         raise HTTPException(status_code=422, detail="Некорректный курсор истории.")
     with db() as con:
         chat_row = con.execute(
-            "SELECT id, title FROM chats WHERE id = ? AND user_id = ?",
+            "SELECT id, title, agent FROM chats WHERE id = ? AND user_id = ?",
             (chat_id, user["id"]),
         ).fetchone()
         if chat_row is None:
@@ -1244,15 +1282,26 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         max_attempts=CHAT_MAX_ATTEMPTS,
     )
 
+    preferences = dict(DEFAULT_PERSONALIZATION)
+    preferences.update(user.get("preferences") or {})
+    agent = data.agent or preferences.get("agent", "mark")
+    if agent not in {"mark", "arina", "nikita"}:
+        raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
+
     history = []
     if data.chat_id is not None:
         with db() as con:
             owned_chat = con.execute(
-                "SELECT id FROM chats WHERE id = ? AND user_id = ?",
+                "SELECT id, agent FROM chats WHERE id = ? AND user_id = ?",
                 (data.chat_id, user["id"]),
             ).fetchone()
             if owned_chat is None:
                 raise HTTPException(status_code=404, detail="Чат не найден.")
+            requested_agent = data.agent or (user.get("preferences") or {}).get("agent", "mark")
+            if requested_agent not in {"mark", "arina", "nikita"}:
+                raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
+            if owned_chat["agent"] != requested_agent:
+                raise HTTPException(status_code=409, detail="Этот чат принадлежит другому ИИ-агенту. Открой отдельный чат.")
             history = con.execute(
                 """SELECT role, content FROM messages
                    WHERE chat_id = ? AND user_id = ? ORDER BY id DESC LIMIT 16""",
@@ -1260,8 +1309,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             ).fetchall()
         history = list(reversed(history))
 
-    preferences = dict(DEFAULT_PERSONALIZATION)
-    preferences.update(user.get("preferences") or {})
+    preferences["agent"] = agent
     if preferences.get("response_style") not in {"friendly", "professional", "creative"}:
         preferences["response_style"] = "friendly"
     if preferences.get("response_length") not in {"concise", "balanced", "detailed"}:
@@ -1372,7 +1420,6 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         messages[0]["content"] += "\n\nАктуальные интернет-запросы отключены в настройках пользователя. Не запускай поиск и объясни, что его можно включить в настройках."
     elif should_search_web(message) and not preferences["web_search_enabled"]:
         messages[0]["content"] += "\n\nВеб-поиск отключён в настройках пользователя. Не запускай его; при необходимости сообщи, что его можно включить в настройках."
-    agent = preferences.get("agent", "mark")
     agent_prompts = {
         "mark": (
             "\n\nТВОЯ РОЛЬ: Ты Марк — обычный универсальный ассистент moAI. "
@@ -1467,9 +1514,9 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     with db() as con:
         if data.chat_id is None:
             cursor = con.execute(
-                """INSERT INTO chats(user_id, title, created_at, updated_at)
-                   VALUES (?, ?, ?, ?) RETURNING id""",
-                (user["id"], message[:48], saved_at, saved_at),
+                """INSERT INTO chats(user_id, title, created_at, updated_at, agent)
+                   VALUES (?, ?, ?, ?, ?) RETURNING id""",
+                (user["id"], message[:48], saved_at, saved_at, agent),
             )
             chat_id = cursor.fetchone()["id"]
         else:
@@ -1564,15 +1611,6 @@ def save_feedback(data: FeedbackInput, request: Request, user=Depends(current_us
         except (sqlite3.IntegrityError, psycopg.IntegrityError):
             raise HTTPException(status_code=409, detail="Этот ответ уже оценён.")
     return {"ok": True}
-
-
-@app.get("/api/export")
-def export_data(user=Depends(current_user)):
-    with db() as con:
-        chats = con.execute("SELECT id, title, created_at, updated_at FROM chats WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
-        messages = con.execute("SELECT chat_id, role, content, agent, created_at FROM messages WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
-        memories = con.execute("SELECT content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
-    return {"username": user["username"], "chats": [dict(x) for x in chats], "messages": [dict(x) for x in messages], "memory": [dict(x) for x in memories]}
 
 
 @app.delete("/api/account")
