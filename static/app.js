@@ -28,7 +28,7 @@ function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(docu
 function applyAgentUI(){const a=userSettings.agent||'mark',data={mark:['Марк','Обычный','М'],arina:['Арина','Pro','А'],nikita:['Никита','Code','Н']}[a]||['Марк','Обычный','М'];document.documentElement.dataset.agent=a;$('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';document.querySelectorAll('[data-agent]').forEach(b=>b.classList.toggle('active',b.dataset.agent===a));const welcome=$('messages').querySelector('.welcome');if(welcome){welcome.querySelector('.welcome-mark').textContent=data[2];welcome.querySelector('h1').textContent='Привет! Я '+data[0]+'.';welcome.querySelector('p').textContent='Твой '+data[1]+' ИИ-ассистент от moAI. С чего начнём?'}}
 function toggleAgentMenu(){const menu=$('agentMenu');menu.classList.toggle('hidden');$('agentBadge').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))}
 async function activateAgentChat(agent){
- chatOpenToken++;currentChat=null;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
+ chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;currentChat=null;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
  $('chatSearch').value='';allChats=[];baseChats=[];
  userSettings.agent=agent;applyAgentUI();$('messages').replaceChildren();
  $('chatTitle').textContent='Новый чат';$('messages').scrollTop=0;
