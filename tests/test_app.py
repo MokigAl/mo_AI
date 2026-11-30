@@ -763,6 +763,47 @@ def test_anna_completion_uses_only_the_private_moai_endpoint(monkeypatch):
     assert len(fake.calls) == 1
 
 
+def test_anna_uses_groq_free_multimodal_model_when_private_server_is_absent(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_GROQ_API_KEY", "anna-groq-test-key")
+    monkeypatch.setattr(main, "ANNA_GROQ_MODEL", "qwen/qwen3.8-27b")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Ответ бесплатной модели"}}]}
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append((url, headers, json))
+            return FakeResponse()
+
+    fake = FakeClient()
+    payload, used_model = asyncio.run(
+        main.request_model_completion(
+            fake,
+            [{"role": "user", "content": [{"type": "text", "text": "Что на фото?"}]}],
+            "unused-default",
+            "anna",
+        )
+    )
+    url, headers, body = fake.calls[0]
+    assert url == "https://api.groq.com/openai/v1/chat/completions"
+    assert headers["Authorization"] == "Bearer anna-groq-test-key"
+    assert body["model"] == "qwen/qwen3.8-27b"
+    assert body["reasoning_effort"] == "medium"
+    assert used_model == "qwen/qwen3.8-27b"
+    assert payload["choices"][0]["message"]["content"] == "Ответ бесплатной модели"
+
+
 def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client, monkeypatch):
     client.post(
         "/api/register",
