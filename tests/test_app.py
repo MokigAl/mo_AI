@@ -1152,3 +1152,19 @@ def test_release_notes_overlay_is_removed(client):
     assert app_script.status_code == 200
     assert "showReleaseNotes" not in app_script.text
     assert "finishReleaseNotes" not in app_script.text
+
+
+def test_social_messenger_is_the_only_ai_entry_point(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "/static/app.js?v=30" in page.text
+    assert "/static/social.js?v=4" in page.text
+    social = client.get("/static/social.js").text
+    assert "data-agent-new" in social
+    assert "data-agent-existing" in social
+    assert "social-messenger-thread" in social
+    assert "window.moAIMessenger.open(agent,chatId)" in social
+    assert "closeSocial();if(typeof window.newChat" not in social
+    app_script = client.get("/static/app.js").text
+    assert "window.moAIMessenger" in app_script
+    assert "AI conversation engine is available only through the Social messenger" in app_script
