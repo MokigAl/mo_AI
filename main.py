@@ -1604,18 +1604,18 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                 raise ValueError("Провайдер вернул пустой ответ.")
             answer = answer.strip()
             if agent == "anna":
-                product_match = re.search(r"(?im)^\\s*ПОИСК_ТОВАРА:\\s*(.+?)\\s*$", answer)
-                similar_match = re.search(r"(?im)^\\s*ПОИСК_ПОХОЖИХ_ФОТО:\\s*(.+?)\\s*$", answer)
+                product_match = re.search(r"(?im)^\s*ПОИСК_ТОВАРА:\s*(.+?)\s*$", answer)
+                similar_match = re.search(r"(?im)^\s*ПОИСК_ПОХОЖИХ_ФОТО:\s*(.+?)\s*$", answer)
                 if product_match:
                     query = product_match.group(1).strip()[:140]
                     answer = answer[:product_match.start()] + answer[product_match.end():]
                     encoded = quote(query)
-                    answer += "\\n\\n**Поиск товара на маркетплейсах**\\n- [Wildberries](https://www.wildberries.ru/catalog/0/search.aspx?search=" + encoded + ")\\n- [Ozon](https://www.ozon.ru/search/?text=" + encoded + ")\\n- [Яндекс Маркет](https://market.yandex.ru/search?text=" + encoded + ")"
+                    answer += "\n\n**Поиск товара на маркетплейсах**\n- [Wildberries](https://www.wildberries.ru/catalog/0/search.aspx?search=" + encoded + ")\n- [Ozon](https://www.ozon.ru/search/?text=" + encoded + ")\n- [Яндекс Маркет](https://market.yandex.ru/search?text=" + encoded + ")"
                 if similar_match:
                     query = similar_match.group(1).strip()[:180]
                     answer = answer[:similar_match.start()] + answer[similar_match.end():]
                     encoded = quote(query)
-                    answer += "\\n\\n**Поиск похожих изображений по описанию**\\n- [Google Картинки](https://www.google.com/search?tbm=isch&q=" + encoded + ")\\n- [Яндекс Картинки](https://yandex.com/images/search?text=" + encoded + ")\\n\\nЭто поиск по описанию, не обратный поиск по загруженному файлу."
+                    answer += "\n\n**Поиск похожих изображений по описанию**\n- [Google Картинки](https://www.google.com/search?tbm=isch&q=" + encoded + ")\n- [Яндекс Картинки](https://yandex.com/images/search?text=" + encoded + ")\n\nЭто поиск по описанию, не обратный поиск по загруженному файлу."
         print(
             f"moAI timing: preparation={model_started - request_started:.2f}s; "
             f"model={time.monotonic() - model_started:.2f}s; "
