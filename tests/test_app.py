@@ -1051,7 +1051,7 @@ def test_unverified_account_is_blocked_from_app_api(client):
     response = client.post(
         "/api/register", headers=same_origin(),
         json={"username":"pending_user","password":"strong-password-123","email":"pending@example.com",
-              "turnstile_token":"test-token","personal_data_consent":True},
+              "turnstile_token":"test-token"},
     )
     assert response.status_code == 200
     assert client.get("/api/me").json()["email_verified"] is False
