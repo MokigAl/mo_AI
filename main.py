@@ -1229,6 +1229,7 @@ def select_relevant_memories(rows, query: str, limit: int = 35):
 @app.post("/api/chat")
 async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user)):
     check_same_origin(request)
+    request_started = time.monotonic()
     message = data.message.strip()
     if not message:
         raise HTTPException(status_code=422, detail="Сообщение не может быть пустым.")
@@ -1404,6 +1405,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     )
     messages.append({"role": "user", "content": message})
 
+    model_started = time.monotonic()
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
             api_response = await client.post(
@@ -1421,6 +1423,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Провайдер вернул пустой ответ.")
             answer = answer.strip()
+        print(
+            f"moAI timing: preparation={model_started - request_started:.2f}s; "
+            f"model={time.monotonic() - model_started:.2f}s; "
+            f"total={time.monotonic() - request_started:.2f}s; agent={agent}"
+        )
     except httpx.HTTPStatusError as exc:
         # Keep the provider's actual validation message: HTTP 400 is often a
         # model/parameter/payload issue, not necessarily an invalid API key.
