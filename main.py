@@ -394,6 +394,7 @@ def init_db():
                     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     role TEXT NOT NULL CHECK(role IN ('user','assistant')),
                     content TEXT NOT NULL,
+                    agent TEXT NOT NULL DEFAULT 'mark',
                     created_at BIGINT NOT NULL
                 )""",
                 """CREATE TABLE IF NOT EXISTS auth_limits (
@@ -429,6 +430,7 @@ def init_db():
                 con.execute(statement)
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences_json TEXT NOT NULL DEFAULT '{}'")
+            con.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS importance SMALLINT NOT NULL DEFAULT 3")
             con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
@@ -464,6 +466,7 @@ def init_db():
               user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
               role TEXT NOT NULL CHECK(role IN ('user','assistant')),
               content TEXT NOT NULL,
+              agent TEXT NOT NULL DEFAULT 'mark',
               created_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS auth_limits (
@@ -502,6 +505,9 @@ def init_db():
                 con.execute("ALTER TABLE users ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1")
             if "preferences_json" not in user_columns:
                 con.execute("ALTER TABLE users ADD COLUMN preferences_json TEXT NOT NULL DEFAULT '{}'")
+            message_columns = {row["name"] for row in con.execute("PRAGMA table_info(messages)").fetchall()}
+            if "agent" not in message_columns:
+                con.execute("ALTER TABLE messages ADD COLUMN agent TEXT NOT NULL DEFAULT 'mark'")
             memory_columns = {row["name"] for row in con.execute("PRAGMA table_info(memories)").fetchall()}
             if "category" not in memory_columns:
                 con.execute("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'other'")
@@ -866,7 +872,7 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
             raise HTTPException(status_code=404, detail="Чат не найден.")
         if before is None:
             rows = con.execute(
-                """SELECT m.id, m.role, m.content, m.created_at, f.rating AS feedback_rating
+                """SELECT m.id, m.role, m.content, m.agent, m.created_at, f.rating AS feedback_rating
                    FROM messages m
                    LEFT JOIN feedback f ON f.message_id = m.id AND f.user_id = m.user_id
                    WHERE m.chat_id = ? AND m.user_id = ?
@@ -1423,14 +1429,14 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                 (saved_at, chat_id, user["id"]),
             )
         con.execute(
-            """INSERT INTO messages(chat_id, user_id, role, content, created_at)
-               VALUES (?, ?, ?, ?, ?)""",
-            (chat_id, user["id"], "user", message, saved_at),
+            """INSERT INTO messages(chat_id, user_id, role, content, created_at, agent)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (chat_id, user["id"], "user", message, saved_at, agent),
         )
         assistant_row = con.execute(
-            """INSERT INTO messages(chat_id, user_id, role, content, created_at)
-               VALUES (?, ?, ?, ?, ?) RETURNING id""",
-            (chat_id, user["id"], "assistant", answer, saved_at),
+            """INSERT INTO messages(chat_id, user_id, role, content, created_at, agent)
+               VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
+            (chat_id, user["id"], "assistant", answer, saved_at, agent),
         ).fetchone()
         message_id = assistant_row["id"]
         if user.get("memory_enabled"):
@@ -1439,7 +1445,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                    VALUES (?, ?, 'pending', 0, ?)""",
                 (user["id"], chat_id, saved_at),
             )
-    return {"answer": answer, "chat_id": chat_id, "message_id": message_id}
+    return {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent}
 
 
 @app.get("/api/memory")
@@ -1514,7 +1520,7 @@ def save_feedback(data: FeedbackInput, request: Request, user=Depends(current_us
 def export_data(user=Depends(current_user)):
     with db() as con:
         chats = con.execute("SELECT id, title, created_at, updated_at FROM chats WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
-        messages = con.execute("SELECT chat_id, role, content, created_at FROM messages WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
+        messages = con.execute("SELECT chat_id, role, content, agent, created_at FROM messages WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
         memories = con.execute("SELECT content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
     return {"username": user["username"], "chats": [dict(x) for x in chats], "messages": [dict(x) for x in messages], "memory": [dict(x) for x in memories]}
 
