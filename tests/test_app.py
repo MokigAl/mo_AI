@@ -247,3 +247,23 @@ def test_feedback_is_single_choice_per_assistant_message(client):
     second = client.post("/api/feedback", headers=same_origin(), json={**payload, "rating": -1})
     assert first.status_code == 200
     assert second.status_code == 409
+
+def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_history", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Agent history", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
+            (chat_id, 1, "Code answer", "nikita", now),
+        )
+
+    history = client.get(f"/api/chats/{chat_id}").json()
+    assert history["messages"][0]["agent"] == "nikita"
