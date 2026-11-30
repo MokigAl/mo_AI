@@ -614,7 +614,7 @@ def init_db():
             ).fetchall()
             grouped = {}
             for row in rows:
-                key = row["agent"] if row["agent"] in {"mark", "arina", "nikita", "anna"} else "mark"
+                key = "anna" if row["agent"] in {"arina", "nikita"} else row["agent"] if row["agent"] in {"mark", "anna"} else "mark"
                 grouped.setdefault(key, []).append(row["id"])
             if not grouped:
                 continue
