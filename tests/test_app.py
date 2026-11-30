@@ -384,8 +384,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=13' in page.text
-    assert '/static/app.js?v=15' in page.text
+    assert '/static/app.css?v=14' in page.text
+    assert '/static/app.js?v=16' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -593,7 +593,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=15" in index_html
+    assert "/static/app.js?v=16" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -1064,3 +1064,33 @@ def test_anna_falls_back_to_zai_when_gemini_rejects_image_payload(monkeypatch):
     assert fake.calls[1][2]["model"] == "glm-4.6v-flash"
     assert used_model == "glm-4.6v-flash"
     assert payload["choices"][0]["message"]["content"] == "Разбор изображения"
+
+
+def test_agent_picker_has_one_media_button_and_clear_provider_learning_truth():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    css = (root / "static" / "app-refresh.css").read_text(encoding="utf-8")
+    backend = (root / "main.py").read_text(encoding="utf-8")
+
+    assert 'id="photoAttachBtn"' in html
+    assert 'id="photoCameraBtn"' not in html
+    assert 'id="photoGalleryBtn"' not in html
+    assert 'id="mediaMenu"' in html
+    assert "function toggleMediaMenu" in app_js
+    assert ".composer .agent-picker-button{display:grid!important" in css
+    assert ".agent-option-status" in css
+    assert "def provider_disclosure(agent: str)" in backend
+    assert "не говори, что moAI совсем не учится" in backend
+    assert "закрытой базы данных OpenAI" in backend
+
+
+def test_provider_disclosure_explains_gpt_oss_hosting_without_claiming_openai_database(monkeypatch):
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_NAME", "openai/gpt-oss-20b")
+
+    disclosure = main.provider_disclosure("mark")
+
+    assert "gpt-oss" in disclosure
+    assert "инфраструктуру Groq" in disclosure
+    assert "закрытой базы данных OpenAI" in disclosure

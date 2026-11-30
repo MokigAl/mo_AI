@@ -164,3 +164,40 @@ button{transition:background .12s,border-color .12s}
 .system-error-label{font-size:10px;font-weight:750;letter-spacing:.08em;color:var(--muted);margin:0 0 5px}
 .msg.system-error{width:auto;max-width:min(100%,620px);padding:11px 13px;border:1px solid rgba(220,120,130,.32);border-radius:13px;background:rgba(220,120,130,.08);color:var(--fg);font-size:13px;line-height:1.5}
 .system-retry{margin-top:7px;min-height:34px;padding:6px 11px;font-size:12px;border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+
+/* One compact media action; camera and gallery live inside its popover. */
+.media-picker{position:relative;display:none;flex:0 0 42px;width:42px;min-width:42px}
+:root[data-agent=anna] .composer .media-picker{display:block}
+.composer #photoAttachBtn{display:grid!important;place-items:center;width:42px!important;min-width:42px!important;max-width:42px!important;height:42px;min-height:42px;padding:0!important;border-radius:13px}
+.composer #photoAttachBtn .icon-svg{width:20px;height:20px}
+.media-menu{position:absolute;left:0;bottom:calc(100% + 10px);z-index:100;width:220px;padding:7px;display:grid;gap:4px;border:1px solid var(--line);border-radius:16px;background:var(--panel);box-shadow:var(--shadow)}
+.media-menu button{display:flex;align-items:center;gap:10px;min-height:44px;padding:9px 11px;text-align:left;background:transparent;border:0;border-radius:11px;color:var(--fg);font-size:13px}
+.media-menu button:hover{background:var(--tint)}
+.media-menu-icon{width:24px;height:24px;display:grid;place-items:center;border-radius:8px;background:var(--tint);color:var(--accent);font-size:17px}
+.composer .agent-picker{flex:0 0 42px!important;width:42px!important;min-width:42px!important;max-width:42px!important}
+.composer .agent-picker-button{display:grid!important;place-items:center;width:42px!important;min-width:42px!important;max-width:42px!important;height:42px;min-height:42px;padding:0!important;border-radius:13px}
+.composer .agent-picker-button .icon-svg{width:20px;height:20px}
+.composer .agent-menu{width:min(290px,calc(100vw - 28px));padding:8px;border-radius:17px;gap:5px}
+.composer .agent-menu button{position:relative;display:grid;grid-template-columns:1fr auto;align-items:center;gap:3px 8px;min-height:66px;padding:11px 12px;border:1px solid transparent;border-radius:12px;text-align:left}
+.composer .agent-menu button.active{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.agent-option-title{font-size:14px;font-weight:700;color:var(--fg)}
+.composer .agent-menu small{grid-column:1/-1;display:block;margin:0;font-size:12px;line-height:1.4;color:var(--muted)}
+.agent-option-status{display:none;grid-column:2;grid-row:1;align-self:center;padding:4px 7px;border-radius:999px;background:var(--tint);color:var(--accent);font-size:10px;font-weight:700}
+.composer .agent-menu button.active .agent-option-status{display:inline-flex}
+@media(max-width:760px){
+ .composer{grid-template-columns:repeat(5,40px)!important;justify-content:space-between}
+ .composer .media-picker{grid-column:1;grid-row:2}
+ .composer .agent-picker{grid-column:2!important;grid-row:2;width:42px!important}
+ .composer #videoBtn{grid-column:3;grid-row:2}
+ .composer #voiceBtn{grid-column:4;grid-row:2}
+ .composer #sendBtn{grid-column:5;grid-row:2}
+ .composer .agent-picker-button{width:42px!important;max-width:42px!important;min-width:42px!important}
+ .composer .agent-menu{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 116px);top:auto;width:auto;max-width:none;max-height:min(58vh,360px);overflow:auto;z-index:120}
+ .media-menu{position:fixed;left:12px;right:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 116px);top:auto;width:min(240px,calc(100vw - 24px));z-index:120}
+}
+@media(max-width:360px){
+ .composer{grid-template-columns:repeat(5,36px)!important;gap:4px;padding:6px}
+ .composer .media-picker,.composer .agent-picker{width:36px!important;min-width:36px!important;max-width:36px!important;flex-basis:36px!important}
+ .composer #photoAttachBtn,.composer .agent-picker-button{width:36px!important;min-width:36px!important;max-width:36px!important;height:38px}
+ .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{width:36px;height:38px;min-width:36px;min-height:38px}
+}

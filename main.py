@@ -59,6 +59,39 @@ def anna_provider_config():
     return "", "", ""
 
 
+def provider_disclosure(agent: str) -> str:
+    """Describe the configured inference provider without implying it owns moAI or its data."""
+    if agent == "anna":
+        base_url, _, model = anna_provider_config()
+    else:
+        base_url, model = MODEL_BASE_URL, MODEL_NAME
+    host = (urlsplit(base_url).hostname or "").lower() if base_url else ""
+    if not host:
+        return "Провайдер генерации сейчас не настроен."
+    if host == "generativelanguage.googleapis.com":
+        provider = f"Google Gemini (модель {model})"
+        fallback = " При временной ошибке может использоваться резервный провайдер Z.AI." if ANNA_ZAI_API_KEY else ""
+    elif host == "api.z.ai":
+        provider = f"Z.AI (модель {model})"
+        fallback = ""
+    elif host == "api.groq.com" and model.lower().startswith("openai/gpt-oss"):
+        provider = f"открытая модель gpt-oss от OpenAI ({model}), запущенная через инфраструктуру Groq"
+        fallback = ""
+    elif host == "api.groq.com":
+        provider = f"Groq (модель {model})"
+        fallback = ""
+    else:
+        provider = f"подключённый inference-сервер {host} (модель {model})"
+        fallback = ""
+    return (
+        "ТЕКУЩАЯ ТЕХНИЧЕСКАЯ ОСНОВА: для генерации сейчас настроен провайдер "
+        + provider + "." + fallback
+        + " moAI — отдельное приложение и программная экосистема. Не говори, что получаешь ответы "
+        "из закрытой базы данных OpenAI или напрямую из чужих чатов: запрос обрабатывается настроенной моделью. "
+        "Не называй moAI полностью независимой от поставщиков моделей, пока inference не перенесён на собственную инфраструктуру."
+    )
+
+
 def is_groq_tool_choice_error(response):
     """Recognize Groq's GPT-OSS tool-call failure when no tools were supplied."""
     try:
@@ -1661,7 +1694,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "История чатов автоматически очищается по сроку хранения, заданному сервером; персональная память хранится отдельно, пока пользователь её не удалит или не отключит/очистит согласно настройкам. "
             "Не обещай абсолютную конфиденциальность, сквозное шифрование или конкретные сроки, если они не подтверждены конфигурацией. "
             "Если пользователь спрашивает, что именно хранится, объясни разницу между аккаунтом, чатами и памятью. "
-            "Не утверждай, что память автоматически обучает или переобучает модель: она добавляет сохранённый контекст к будущим ответам."
+            "Не утверждай, что память автоматически меняет веса нейросети. При этом не говори, что moAI совсем не учится: система адаптирует будущие ответы с помощью сохранённой персональной памяти и явных оценок пользователя. "
+            "Точно различай два процесса: память и обратная связь меняют контекст и стиль ответов; переобучение весов модели на новых данных сейчас автоматически не выполняется. "
+            "Если спрашивают, учишься ли ты, объясни это коротко и честно: ты можешь запоминать разрешённые полезные сведения и учитывать оценки, но сама базовая модель пока не переобучается после каждого диалога. "
+            "Не утверждай, что получаешь факты из базы данных OpenAI. Не выдумывай источник обучающих данных базовой модели. "
+            + provider_disclosure(agent)
             + personalization_context
             + learning_context
             + memory_context
