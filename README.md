@@ -17,11 +17,13 @@
 ## Переменные окружения
 - `MODEL_API_KEY`, `MODEL_BASE_URL`, `MODEL_NAME` — конфигурация модели Марка.
 - `MOAI_MODEL_BASE_URL`, `MOAI_MODEL_NAME`, `MOAI_MODEL_API_KEY` — приватный OpenAI-compatible endpoint собственной модели moAI для Анны. Если он настроен полностью, используется в первую очередь.
-- `ANNA_ZAI_API_KEY` — отдельный API-ключ Z.AI для Анны, используется только если собственный сервер moAI не настроен.
+- `ANNA_GEMINI_API_KEY` — отдельный API-ключ Google Gemini для Анны; используется после собственного сервера moAI и перед резервным Z.AI.
+- `ANNA_GEMINI_MODEL` — модель Gemini; по умолчанию `gemini-2.5-flash` (текст и изображения).
+- `ANNA_ZAI_API_KEY` — отдельный резервный API-ключ Z.AI для Анны, если собственный сервер и Gemini не настроены.
 - `ANNA_ZAI_MODEL` — модель Z.AI для Анны; по умолчанию `glm-4.6v-flash` (поддерживает изображения).
 - `COOKIE_SECURE=true` — включено для HTTPS на Render. Для локального HTTP-развёртывания можно временно задать `false`.
 
-Ключ Анны не берётся из `MODEL_API_KEY` и не должен публиковаться в GitHub или чате. Для Render добавь `ANNA_ZAI_API_KEY` в Environment Variables. Анна предпочитает собственный сервер moAI, затем использует отдельно настроенный Z.AI. Архитектура собственной модели описана в [docs/OWN_MODEL_ROADMAP.md](docs/OWN_MODEL_ROADMAP.md).
+Ключ Анны не берётся из `MODEL_API_KEY` и не должен публиковаться в GitHub или чате. Для Render добавь `ANNA_GEMINI_API_KEY` в Environment Variables. Анна предпочитает собственный сервер moAI, затем Gemini, затем отдельно настроенный Z.AI. Архитектура собственной модели описана в [docs/OWN_MODEL_ROADMAP.md](docs/OWN_MODEL_ROADMAP.md).
 
 ## Локальный запуск
 ```bash
