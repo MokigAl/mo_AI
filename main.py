@@ -50,7 +50,7 @@ class PostgresAdapter:
         return self.connection.execute(query.replace("?", "%s"), params)
 
     def executemany(self, query, params):
-        return self.connection.executemany(query.replace("?", "%s"), params)
+        return self.connection.cursor().executemany(query.replace("?", "%s"), params)
 
 
 @contextmanager
