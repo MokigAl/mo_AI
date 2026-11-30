@@ -373,6 +373,16 @@ CHAT_WINDOW_SECONDS = 60
 CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
+CAPACITOR_ALLOWED_ORIGINS = {
+    item.strip().lower().rstrip("/")
+    for item in os.getenv(
+        "CAPACITOR_ALLOWED_ORIGINS",
+        "capacitor://localhost,https://localhost,http://localhost",
+    ).split(",")
+    if item.strip()
+}
+
+
 app = FastAPI(title="moAI")
 app.add_middleware(
     CORSMiddleware,
@@ -693,16 +703,6 @@ class FeedbackInput(BaseModel):
 
 def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
-
-
-CAPACITOR_ALLOWED_ORIGINS = {
-    item.strip().lower().rstrip("/")
-    for item in os.getenv(
-        "CAPACITOR_ALLOWED_ORIGINS",
-        "capacitor://localhost,https://localhost,http://localhost",
-    ).split(",")
-    if item.strip()
-}
 
 
 def is_capacitor_origin(origin: Optional[str]) -> bool:
