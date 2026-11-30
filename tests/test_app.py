@@ -14,8 +14,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(main, "COOKIE_SECURE", False)
     monkeypatch.setattr(main, "MODEL_API_KEY", "")
-    monkeypatch.setattr(main, "verify_turnstile", lambda token, ip: None)
-    monkeypatch.setattr(main, "send_email_code", lambda address, code: setattr(main, "_TEST_EMAIL_CODE", code))
+    monkeypatch.setattr(main, "verify_turnstile", lambda token, expected_action="register": None)
     main.init_db()
     with TestClient(main.app) as test_client:
         yield test_client
@@ -32,17 +31,9 @@ def register_account(client, username):
         json={
             "username": username,
             "password": "strong-password-123",
-            "email": "shared@example.com",
             "turnstile_token": "test-token",
                     },
     )
-    if response.status_code == 200:
-        verified = client.post(
-            "/api/email/verify",
-            headers=same_origin(),
-            json={"code": main._TEST_EMAIL_CODE},
-        )
-        assert verified.status_code == 200, verified.text
     return response
 
 
@@ -356,7 +347,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
     assert '/static/app.css?v=18' in page.text
-    assert '/static/app.js?v=21' in page.text
+    assert '/static/app.js?v=22' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -554,7 +545,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=21" in index_html
+    assert "/static/app.js?v=22" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -1029,16 +1020,9 @@ def test_provider_disclosure_explains_gpt_oss_hosting_without_claiming_openai_da
     assert "закрытой базы данных OpenAI" in disclosure
 
 
-def test_email_accounts_are_limited_to_three_and_can_switch(client):
-    assert register_account(client, "account_one").status_code == 200
-    assert register_account(client, "account_two").status_code == 200
-    assert register_account(client, "account_three").status_code == 200
-    blocked = client.post(
-        "/api/register", headers=same_origin(),
-        json={"username":"account_four","password":"strong-password-123","email":"shared@example.com",
-              "turnstile_token":"test-token"},
-    )
-    assert blocked.status_code == 409
+def test_multiple_accounts_can_be_created_and_switched_without_email(client):
+    for username in ("account_one", "account_two", "account_three", "account_four"):
+        assert register_account(client, username).status_code == 200
     switched = client.post(
         "/api/accounts/switch", headers=same_origin(),
         json={"username":"account_one","password":"strong-password-123"},
@@ -1047,17 +1031,10 @@ def test_email_accounts_are_limited_to_three_and_can_switch(client):
     assert client.get("/api/me").json()["username"] == "account_one"
 
 
-def test_unverified_account_is_blocked_from_app_api(client):
-    response = client.post(
-        "/api/register", headers=same_origin(),
-        json={"username":"pending_user","password":"strong-password-123","email":"pending@example.com",
-              "turnstile_token":"test-token"},
-    )
+def test_new_account_is_usable_immediately_without_email_verification(client):
+    response = register_account(client, "instant_user")
     assert response.status_code == 200
-    assert client.get("/api/me").json()["email_verified"] is False
-    blocked = client.get("/api/chats")
-    assert blocked.status_code == 403
-    assert client.post("/api/email/verify", headers=same_origin(), json={"code":main._TEST_EMAIL_CODE}).status_code == 200
+    assert client.get("/api/me").json()["username"] == "instant_user"
     assert client.get("/api/chats").status_code == 200
 
 
@@ -1119,8 +1096,7 @@ def test_personal_data_consent_is_removed_from_registration_and_email_gate(clien
     assert "gateConsent" not in page.text
     assert "/personal-data-consent" not in page.text
     assert client.get("/personal-data-consent").status_code == 404
-    registration = client.post("/api/register", headers=same_origin(),
-        json={"username":"no_consent_user","password":"strong-password-123","email":"no-consent@example.com","turnstile_token":"test-token"})
+    registration = register_account(client, "no_consent_user")
     assert registration.status_code == 200
 
 
@@ -1128,25 +1104,10 @@ def test_turnstile_rejects_expired_or_reused_token_with_actionable_message(monke
     class FakeResponse:
         def raise_for_status(self): pass
         def json(self): return {"success":False,"error-codes":["timeout-or-duplicate"]}
+    monkeypatch.setattr(main,"TURNSTILE_SITE_KEY","test-site-key")
     monkeypatch.setattr(main,"TURNSTILE_SECRET_KEY","test-secret")
+    monkeypatch.setattr(main,"TURNSTILE_ALLOWED_HOSTNAMES",{"testserver"})
     monkeypatch.setattr(main.httpx,"post",lambda *args,**kwargs: FakeResponse())
     with pytest.raises(main.HTTPException) as exc: main.verify_turnstile("single-use-token")
     assert exc.value.status_code == 400
     assert "Обнови проверку" in exc.value.detail
-
-
-def test_send_email_code_supports_implicit_tls_465(monkeypatch):
-    calls=[]
-    class FakeSMTPSSL:
-        def __init__(self,host,port,timeout,context): calls.append(("connect",host,port,timeout,context is not None))
-        def __enter__(self): return self
-        def __exit__(self,*args): return False
-        def ehlo(self): calls.append(("ehlo",))
-        def login(self,user,password): calls.append(("login",user,password))
-        def send_message(self,message): calls.append(("send",message["To"]))
-    monkeypatch.setattr(main,"SMTP_HOST","smtp.example.com");monkeypatch.setattr(main,"SMTP_PORT",465)
-    monkeypatch.setattr(main,"SMTP_USER","sender@example.com");monkeypatch.setattr(main,"SMTP_PASSWORD","secret")
-    monkeypatch.setattr(main,"SMTP_FROM","sender@example.com");monkeypatch.setattr(main.smtplib,"SMTP_SSL",FakeSMTPSSL)
-    main.send_email_code("recipient@example.com","012345")
-    assert ("connect","smtp.example.com",465,15,True) in calls
-    assert ("send","recipient@example.com") in calls
