@@ -27,7 +27,7 @@ function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d=
 function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
 function applyAgentUI(){
  const a=userSettings.agent||'mark';
- const data={mark:['Марк','Обычный','М'],arina:['Арина','Pro','А'],nikita:['Никита','Code','Н'],anna:['Анна','Vision','✦']}[a]||['Марк','Обычный','М'];
+ const data={mark:['Марк','I уровень','М'],arina:['Арина','II уровень','А'],nikita:['Никита','III уровень','Н'],anna:['Анна','IV уровень','✦']}[a]||['Марк','Обычный','М'];
  document.documentElement.dataset.agent=a;
  $('agentBadge').dataset.agent=a;
  $('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';
