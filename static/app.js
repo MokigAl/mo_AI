@@ -159,7 +159,7 @@ function setSettingsTab(tab){const selected=['profile','personalization','memory
 function updateAgentDescription(){const descriptions={anna:'Главный агент moAI · Самый мощный универсальный помощник. Глубокий анализ, математика, программирование, исследования, фото и видео. До 15 запросов в день.',mark:'Обычный помощник · Короткие ответы на повседневные вопросы. Без дневного лимита.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
-const RELEASE_VERSION='3.2.0';
+const RELEASE_VERSION='3.3.0';
 const onboardingSteps=[
  ['Добро пожаловать в moAI','Твой личный ИИ-помощник. Здесь можно задавать вопросы, придумывать идеи, учиться, планировать и создавать проекты.'],
  ['Твои чаты','Все диалоги сохраняются в боковой панели. Создавай новый чат, возвращайся к прошлым и ищи сообщения по всей истории.'],
