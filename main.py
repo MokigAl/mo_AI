@@ -1280,10 +1280,33 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                 raise ValueError("Провайдер вернул пустой ответ.")
             answer = answer.strip()
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(
-            status_code=502,
-            detail=f"Ошибка API модели: HTTP {exc.response.status_code}. Проверь ключ и модель.",
+        # Keep the provider's actual validation message: HTTP 400 is often a
+        # model/parameter/payload issue, not necessarily an invalid API key.
+        provider_message = ""
+        try:
+            error_payload = exc.response.json()
+            error_object = error_payload.get("error", {}) if isinstance(error_payload, dict) else {}
+            if isinstance(error_object, dict):
+                provider_message = str(error_object.get("message") or error_object.get("code") or "")
+            elif error_object:
+                provider_message = str(error_object)
+            if not provider_message and isinstance(error_payload, dict):
+                provider_message = str(error_payload.get("message") or "")
+        except (ValueError, TypeError):
+            provider_message = ""
+        if not provider_message:
+            provider_message = re.sub(r"\\s+", " ", exc.response.text).strip()[:500]
+        provider_message = provider_message[:500]
+        print(
+            f"Model provider rejected request: HTTP {exc.response.status_code}; "
+            f"model={MODEL_NAME}; detail={provider_message[:1000]}"
         )
+        detail = f"Ошибка API модели: HTTP {exc.response.status_code}."
+        if provider_message:
+            detail += f" Причина от провайдера: {provider_message}"
+        else:
+            detail += " Подробности смотри в Render Logs."
+        raise HTTPException(status_code=502, detail=detail)
     except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError):
         raise HTTPException(
             status_code=502,
