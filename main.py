@@ -643,6 +643,8 @@ def init_db():
             agents = list(grouped)
             primary_agent = agents[0]
             con.execute("UPDATE chats SET agent = ? WHERE id = ?", (primary_agent, legacy_chat["id"]))
+            for message_id in grouped[primary_agent]:
+                con.execute("UPDATE messages SET agent = ? WHERE id = ?", (primary_agent, message_id))
             for other_agent in agents[1:]:
                 cursor = con.execute(
                     """INSERT INTO chats(user_id, title, created_at, updated_at, agent)
@@ -653,10 +655,10 @@ def init_db():
                 new_chat_id = cursor.fetchone()["id"]
                 for message_id in grouped[other_agent]:
                     con.execute("UPDATE feedback SET chat_id = ? WHERE message_id = ?", (new_chat_id, message_id))
-                con.execute(
-                    "UPDATE messages SET chat_id = ? WHERE chat_id = ? AND agent = ?",
-                    (new_chat_id, legacy_chat["id"], other_agent),
-                )
+                    con.execute(
+                        "UPDATE messages SET chat_id = ?, agent = ? WHERE id = ?",
+                        (new_chat_id, other_agent, message_id),
+                    )
         con.execute("CREATE INDEX IF NOT EXISTS idx_chats_user_agent_updated ON chats(user_id, agent, updated_at)")
         now = int(time.time())
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
