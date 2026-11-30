@@ -49,6 +49,41 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
   *,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}
 }
 
+
+/* moAI visual refresh: restrained glass, clear hierarchy, lightweight motion */
+:root{--panel:rgba(24,25,40,.76);--line:rgba(255,255,255,.105);--accent:#a78bfa;--accent-soft:rgba(167,139,250,.16)}
+body{background:radial-gradient(ellipse at 12% 0%,rgba(124,82,196,.20),transparent 38%),radial-gradient(ellipse at 92% 88%,rgba(64,112,166,.14),transparent 34%),#0b0c13}
+.glass{background:rgba(20,21,34,.78);border:1px solid rgba(255,255,255,.10);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);box-shadow:0 10px 32px rgba(0,0,0,.20)}
+.auth{border-radius:26px;padding:32px}
+.logo{letter-spacing:-1.8px}
+.side{background:rgba(18,19,30,.88)}
+.main{background:rgba(18,19,30,.70)}
+.top{background:rgba(255,255,255,.018);border-bottom-color:rgba(255,255,255,.08)}
+.chatitem{transition:background .16s ease,border-color .16s ease,transform .16s ease}
+.chatitem:hover{transform:translateX(2px)}
+button{transition:transform .16s ease,filter .16s ease,background .16s ease,border-color .16s ease}
+button:not(:disabled):active{transform:scale(.97)}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid rgba(167,139,250,.72);outline-offset:2px}
+.composer{background:linear-gradient(180deg,transparent,rgba(8,9,15,.20))}
+.composer textarea{resize:none;max-height:160px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.10);transition:border-color .18s ease,background .18s ease}
+.composer textarea:focus{background:rgba(255,255,255,.065);border-color:rgba(167,139,250,.55)}
+.msg{box-shadow:0 4px 16px rgba(0,0,0,.10)}
+.user{background:linear-gradient(135deg,#8069d7,#6558b8);border:1px solid rgba(255,255,255,.10)}
+.assistant{background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.085)}
+.msg-enter{animation:messageIn .22s cubic-bezier(.2,.75,.25,1) both}
+@keyframes messageIn{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1;transform:translateY(0) scale(1)}}
+.msg-tools{padding-left:3px;gap:7px}
+.msg-tools button{border-radius:11px;background:rgba(255,255,255,.045);border-color:rgba(255,255,255,.09);color:#c8c4d7}
+.msg-tools button:hover:not(:disabled){background:rgba(167,139,250,.13);border-color:rgba(167,139,250,.35)}
+.msg-tools button.selected{background:rgba(167,139,250,.20);border-color:rgba(167,139,250,.55);color:#e6dcff}
+.msg-tools button:disabled{opacity:.42;cursor:default}
+.msg-tools button.selected:disabled{opacity:1}
+.chatrow{animation:fadeIn .16s ease both}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.welcome{animation:welcomeIn .35s ease both}
+@keyframes welcomeIn{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:700px){.glass{backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}.side{background:rgba(17,18,29,.97)}.messages{scroll-behavior:smooth}.msg-enter{animation-duration:.18s}}
+@media(prefers-reduced-motion:reduce){.msg-enter,.chatrow,.welcome{animation:none!important}button,.chatitem{transition:none!important}}
 </style></head><body>
 <div id="auth" class="center"><section class="auth glass"><div class="logo">mo<span>AI</span></div><p>Твой личный ИИ-помощник</p><div class="switch"><button id="loginTab" class="secondary" type="button" onclick="mode='login';tabs()">Войти</button><button id="regTab" class="secondary" type="button" onclick="mode='register';tabs()">Создать аккаунт</button></div><form id="authForm"><label for="username">Логин</label><input id="username" autocomplete="username" minlength="3" maxlength="24" required placeholder="Твой логин"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Минимум 8 символов"><button id="authBtn" style="width:100%" type="submit">Войти</button></form><div id="authError" class="error" role="alert"></div><div class="small">Логин: латинские буквы, цифры и _. Не используй пароль от других сервисов.</div></section></div>
 <div id="app" class="app hidden"><div id="scrim" class="scrim" onclick="toggleHistory(false)"></div><aside id="sidebar" class="side glass"><div class="sidehead"><div class="logo">mo<span>AI</span></div><button class="secondary" type="button" onclick="newChat()">＋ Новый чат</button><button class="secondary drawer-close" type="button" aria-label="Закрыть историю" onclick="toggleHistory(false)">✕</button></div><div class="small">ТВОИ ЧАТЫ</div><input id="chatSearch" class="chat-search" placeholder="Поиск по чатам…" aria-label="Поиск по чатам"><div id="chatList" class="chats"></div><div style="margin-top:auto"><div id="who" class="small"></div><div class="utility"><button class="secondary" type="button" onclick="showMemory()">Память</button><button class="secondary" type="button" onclick="exportData()">Экспорт</button></div><button class="secondary" style="width:100%;margin-top:10px" type="button" onclick="logout()">Выйти</button></div></aside><main class="main glass"><header class="top"><div class="top-title"><button class="secondary mobile-history" type="button" aria-label="Открыть историю чатов" onclick="toggleHistory(true)">☰</button><b id="chatTitle">Новый чат</b></div><div class="top-actions"><button class="secondary" type="button" onclick="newChat()">＋</button><button class="secondary" type="button" onclick="logout()">Выйти</button></div></header><section id="messages" class="messages" aria-live="polite"><div class="welcome"><div class="logo">mo<span>AI</span></div><h1>С чего начнём?</h1><p>Задай вопрос — и начнём диалог.</p></div></section><form id="chatForm" class="composer"><textarea id="prompt" placeholder="Напиши сообщение..." rows="1" maxlength="8000"></textarea><button id="sendBtn" type="submit">Отправить</button></form></main></div>
@@ -66,9 +101,50 @@ function renderChats(){const q=($('chatSearch')?.value||'').trim().toLowerCase()
 async function renameChat(id,title){const next=prompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){alert(e.message)}}
 async function removeChat(id){if(!confirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){alert(e.message)}}
 function newChat(){currentChat=null;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="logo">mo<span>AI</span></div><h1>С чего начнём?</h1><p>Задай вопрос — и начнём диалог.</p></div>';toggleHistory(false);loadChats()}
-function addMsg(role,content){const welcome=$('messages').querySelector('.welcome');if(welcome)welcome.remove();const wrap=document.createElement('div');const d=document.createElement('div');d.className='msg '+role;d.textContent=content;wrap.append(d);if(role==='assistant'){const tools=document.createElement('div');tools.className='msg-tools';for(const [label,rating] of [['Полезно 👍',1],['Не помогло 👎',-1]]){const b=document.createElement('button');b.className='secondary';b.textContent=label;b.onclick=async()=>{try{await api('/api/feedback',{method:'POST',body:JSON.stringify({rating,chat_id:currentChat})});b.textContent='Оценка отправлена';b.disabled=true}catch(e){alert(e.message)}};tools.append(b)}wrap.append(tools)}$('messages').append(wrap);$('messages').scrollTop=$('messages').scrollHeight}
-async function openChat(id){try{const d=await api('/api/chats/'+id);currentChat=id;$('chatTitle').textContent=d.chat.title;$('messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.content));toggleHistory(false);await loadChats()}catch(e){alert(e.message)}}
-async function send(e){e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;busy=true;$('sendBtn').disabled=true;$('prompt').value='';addMsg('user',message);const wait=document.createElement('div');wait.className='msg assistant';wait.textContent='Думаю…';$('messages').append(wait);try{const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:currentChat})});wait.remove();currentChat=d.chat_id;addMsg('assistant',d.answer);await loadChats()}catch(err){wait.textContent='Ошибка: '+err.message}finally{busy=false;$('sendBtn').disabled=false}}
+function addMsg(role,content,messageId=null,existingRating=null){
+  const welcome=$('messages').querySelector('.welcome');
+  if(welcome)welcome.remove();
+  const wrap=document.createElement('div');
+  wrap.className='message-wrap msg-enter';
+  const d=document.createElement('div');
+  d.className='msg '+role;
+  d.textContent=content;
+  wrap.append(d);
+  if(role==='assistant'){
+    const tools=document.createElement('div');
+    tools.className='msg-tools';
+    const choices=[];
+    for(const [label,rating] of [['Полезно 👍',1],['Не помогло 👎',-1]]){
+      const b=document.createElement('button');
+      b.type='button';
+      b.className='secondary';
+      b.textContent=label;
+      b.setAttribute('aria-pressed','false');
+      if(existingRating!==null){b.disabled=true;if(existingRating===rating){b.classList.add('selected');b.textContent=rating===1?'Оценено 👍':'Оценено 👎';b.setAttribute('aria-pressed','true');}}
+      b.onclick=async()=>{
+        if(choices.some(x=>x.disabled))return;
+        choices.forEach(x=>x.disabled=true);
+        b.classList.add('selected');
+        b.setAttribute('aria-pressed','true');
+        b.textContent=rating===1?'Спасибо за оценку 👍':'Спасибо за отзыв 👎';
+        try{
+          await api('/api/feedback',{method:'POST',body:JSON.stringify({rating,chat_id:currentChat,message_id:messageId})});
+        }catch(e){
+          choices.forEach(x=>{x.disabled=false;x.classList.remove('selected');x.setAttribute('aria-pressed','false')});
+          b.textContent=label;
+          alert(e.message);
+        }
+      };
+      choices.push(b);
+      tools.append(b);
+    }
+    wrap.append(tools);
+  }
+  $('messages').append(wrap);
+  $('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+async function openChat(id){try{const d=await api('/api/chats/'+id);currentChat=id;$('chatTitle').textContent=d.chat.title;$('messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating));toggleHistory(false);await loadChats()}catch(e){alert(e.message)}}
+async function send(e){e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;busy=true;$('sendBtn').disabled=true;$('prompt').value='';addMsg('user',message);const wait=document.createElement('div');wait.className='msg assistant';wait.textContent='Думаю…';$('messages').append(wait);try{const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:currentChat})});wait.remove();currentChat=d.chat_id;addMsg('assistant',d.answer,d.message_id);await loadChats()}catch(err){wait.textContent='Ошибка: '+err.message}finally{busy=false;$('sendBtn').disabled=false}}
 
 async function showMemory(){try{const rows=await api('/api/memory');const current=rows.map(x=>'• '+x.content).join('\\n')||'Пока пусто';const choice=prompt('ТВОЯ ПАМЯТЬ\\n'+current+'\\n\\nВведи новую заметку, чтобы добавить её:', '');if(choice&&choice.trim()){await api('/api/memory',{method:'POST',body:JSON.stringify({content:choice.trim()})});alert('Запись добавлена.')}else if(rows.length&&confirm('Удалить первую запись памяти?')){await api('/api/memory/'+rows[0].id,{method:'DELETE'});alert('Запись удалена.')}}catch(e){alert(e.message)}}
 async function exportData(){try{const data=await api('/api/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='moAI-export.json';a.click();URL.revokeObjectURL(url)}catch(e){alert(e.message)}}

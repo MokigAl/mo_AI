@@ -127,7 +127,9 @@ def init_db():
                 )""",
                 """CREATE TABLE IF NOT EXISTS feedback (
                     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    chat_id BIGINT REFERENCES chats(id) ON DELETE SET NULL, rating SMALLINT NOT NULL CHECK(rating IN (-1,1)),
+                    chat_id BIGINT REFERENCES chats(id) ON DELETE SET NULL,
+                    message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE,
+                    rating SMALLINT NOT NULL CHECK(rating IN (-1,1)),
                     note TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL
                 )""",
                 "CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash)",
@@ -137,6 +139,8 @@ def init_db():
             ]
             for statement in statements:
                 con.execute(statement)
+            con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
+            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
         else:
             con.execute("PRAGMA journal_mode=WAL")
             con.executescript("""
@@ -179,7 +183,7 @@ def init_db():
             );
             CREATE TABLE IF NOT EXISTS feedback (
               id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-              chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL, rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
+              chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL, message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE, rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
               note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
             );
             CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
@@ -187,6 +191,10 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
             CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
             """)
+            feedback_columns = {row["name"] for row in con.execute("PRAGMA table_info(feedback)").fetchall()}
+            if "message_id" not in feedback_columns:
+                con.execute("ALTER TABLE feedback ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE")
+            con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
         now = int(time.time())
         con.execute("DELETE FROM sessions WHERE expires_at <= ?", (now,))
         con.execute("DELETE FROM auth_limits WHERE window_started < ?", (now - AUTH_WINDOW_SECONDS,))
@@ -218,6 +226,7 @@ class FeedbackInput(BaseModel):
     rating: int = Field(ge=-1, le=1)
     note: str = Field(default="", max_length=500)
     chat_id: Optional[int] = None
+    message_id: int = Field(gt=0)
 
 
 def token_digest(token: str) -> str:
@@ -434,8 +443,9 @@ def get_chat(chat_id: int, user=Depends(current_user)):
         if chat_row is None:
             raise HTTPException(status_code=404, detail="Чат не найден.")
         messages = con.execute(
-            """SELECT role, content, created_at FROM messages
-               WHERE chat_id = ? AND user_id = ? ORDER BY id""",
+            """SELECT m.id, m.role, m.content, m.created_at,
+                      (SELECT f.rating FROM feedback f WHERE f.message_id = m.id AND f.user_id = m.user_id LIMIT 1) AS feedback_rating
+               FROM messages m WHERE m.chat_id = ? AND m.user_id = ? ORDER BY m.id""",
             (chat_id, user["id"]),
         ).fetchall()
     return {"chat": dict(chat_row), "messages": [dict(message) for message in messages]}
@@ -548,15 +558,18 @@ async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
                 "UPDATE chats SET updated_at = ? WHERE id = ? AND user_id = ?",
                 (saved_at, chat_id, user["id"]),
             )
-        con.executemany(
+        con.execute(
             """INSERT INTO messages(chat_id, user_id, role, content, created_at)
                VALUES (?, ?, ?, ?, ?)""",
-            [
-                (chat_id, user["id"], "user", message, saved_at),
-                (chat_id, user["id"], "assistant", answer, saved_at),
-            ],
+            (chat_id, user["id"], "user", message, saved_at),
         )
-    return {"answer": answer, "chat_id": chat_id}
+        assistant_row = con.execute(
+            """INSERT INTO messages(chat_id, user_id, role, content, created_at)
+               VALUES (?, ?, ?, ?, ?) RETURNING id""",
+            (chat_id, user["id"], "assistant", answer, saved_at),
+        ).fetchone()
+        message_id = assistant_row["id"]
+    return {"answer": answer, "chat_id": chat_id, "message_id": message_id}
 
 
 @app.get("/api/memory")
@@ -596,12 +609,21 @@ def save_feedback(data: FeedbackInput, request: Request, user=Depends(current_us
     if data.rating not in (-1, 1):
         raise HTTPException(status_code=422, detail="Оценка должна быть +1 или -1.")
     with db() as con:
-        if data.chat_id is not None:
-            owned = con.execute("SELECT id FROM chats WHERE id = ? AND user_id = ?", (data.chat_id, user["id"])).fetchone()
-            if owned is None:
-                raise HTTPException(status_code=404, detail="Чат не найден.")
-        con.execute("INSERT INTO feedback(user_id, chat_id, rating, note, created_at) VALUES (?, ?, ?, ?, ?)",
-                    (user["id"], data.chat_id, data.rating, data.note.strip(), int(time.time())))
+        message = con.execute(
+            "SELECT id, chat_id FROM messages WHERE id = ? AND user_id = ? AND role = 'assistant'",
+            (data.message_id, user["id"]),
+        ).fetchone()
+        if message is None:
+            raise HTTPException(status_code=404, detail="Ответ для оценки не найден.")
+        if data.chat_id is not None and message["chat_id"] != data.chat_id:
+            raise HTTPException(status_code=400, detail="Ответ не относится к этому чату.")
+        try:
+            con.execute(
+                "INSERT INTO feedback(user_id, chat_id, message_id, rating, note, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                (user["id"], message["chat_id"], data.message_id, data.rating, data.note.strip(), int(time.time())),
+            )
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
+            raise HTTPException(status_code=409, detail="Этот ответ уже оценён.")
     return {"ok": True}
 
 
