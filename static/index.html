@@ -176,6 +176,24 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px soli
     <div class="memory-edit-actions"><button class="secondary" type="button" onclick="closeMemoryEdit()">Отмена</button><button type="submit">Сохранить</button></div>
   </form>
 </div>
+<div id="settingsOverlay" class="settings-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" onclick="if(event.target===this)closeSettings()">
+  <form class="settings-panel" onsubmit="saveSettings(event)">
+    <header class="settings-head"><div><h2 id="settingsTitle">Персонализация moAI</h2><p class="small">Настройки сохраняются в аккаунте и доступны после входа с другого устройства.</p></div><button class="secondary" type="button" onclick="closeSettings()">✕</button></header>
+    <div class="settings-grid">
+      <div class="settings-field"><label for="settingNickname">Как к тебе обращаться</label><input id="settingNickname" maxlength="40" placeholder="Имя или ник"></div>
+      <div class="settings-field"><label for="settingAbout">Кратко о тебе</label><input id="settingAbout" maxlength="1000" placeholder="Интересы, занятия, цели"></div>
+      <div class="settings-field"><label for="settingStyle">Стиль ответов</label><select id="settingStyle"><option value="friendly">Дружелюбный</option><option value="professional">Профессиональный</option><option value="creative">Творческий</option></select></div>
+      <div class="settings-field"><label for="settingLength">Длина ответов</label><select id="settingLength"><option value="concise">Кратко</option><option value="balanced">Сбалансированно</option><option value="detailed">Подробно</option></select></div>
+      <div class="settings-field full"><label for="settingInstructions">Мои инструкции для moAI</label><textarea id="settingInstructions" maxlength="2000" placeholder="Например: объясняй простыми словами, сначала давай лучший вариант, учитывай мой уровень знаний..."></textarea></div>
+    </div>
+    <div class="settings-checks">
+      <label class="settings-check"><input id="settingEmojis" type="checkbox"> Эмодзи в ответах</label>
+      <label class="settings-check"><input id="settingProactive" type="checkbox"> Полезные инициативные предложения</label>
+      <label class="settings-check"><input id="settingWeb" type="checkbox"> Веб-поиск и актуальная информация</label>
+    </div>
+    <div class="settings-actions"><span id="settingsStatus" class="settings-status">Изменения применятся к следующим ответам.</span><button type="submit">Сохранить настройки</button></div>
+  </form>
+</div>
 <script>
 let mode='login',currentChat=null,busy=false,allChats=[];
 const $=id=>document.getElementById(id);
