@@ -198,12 +198,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 
 /* Anna — rainbow visual assistant and image-first composer */
-:root[data-agent=anna]{--accent:#a18cf4;--tint:rgba(161,140,244,.14)}
-:root[data-agent=anna] .agent-picker-button{border-color:transparent;background:linear-gradient(var(--solid),var(--solid)) padding-box,linear-gradient(110deg,#ff6b9d,#ffb86b,#f4e76e,#76d7a4,#65b9ff,#b38cff) border-box;color:var(--fg)}
-:root[data-agent=anna] .agent-picker-button{border:1px solid transparent}
-:root[data-agent=anna] .agent-picker-button::first-letter{background:linear-gradient(90deg,#ff6b9d,#ffb86b,#f4e76e,#76d7a4,#65b9ff,#b38cff);background-clip:text;color:transparent}
-:root[data-agent=anna] .chat-group-title[data-agent=anna]{background:linear-gradient(90deg,#ff6b9d,#ffb86b,#d9ca50,#69c99b,#65b9ff,#b38cff);background-clip:text;color:transparent}
-:root[data-agent=anna] .assistant-avatar{background:linear-gradient(135deg,#ff6b9d,#ffb86b,#f4e76e,#76d7a4,#65b9ff,#b38cff);color:#171321}
+:root[data-agent=anna]{--accent:#8d79c7;--tint:rgba(141,121,199,.16)}
+:root[data-agent=anna] .agent-picker-button{border:1px solid rgba(141,121,199,.42);background:linear-gradient(135deg,rgba(115,91,170,.20),rgba(92,105,158,.13));color:var(--fg)}
+:root[data-agent=anna] .chat-group-title[data-agent=anna]{color:#a998db}
+:root[data-agent=anna] .assistant-avatar{background:linear-gradient(135deg,#7966b0,#596b9c);color:#fff}
+:root[data-agent=anna] .agent-badge{background:linear-gradient(110deg,rgba(121,102,176,.20),rgba(89,107,156,.16));color:#b6a8e4;border-color:rgba(141,121,199,.32)}
 .photo-action{display:none!important;flex:none;border:1px solid var(--line);border-radius:14px;background:var(--tint);color:var(--accent)}
 :root[data-agent=anna] .photo-action{display:grid!important}
 :root[data-agent=anna] #voiceBtn{display:none}
@@ -214,11 +213,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .image-preview-item img{width:100%;height:100%;object-fit:cover}
 .image-remove{position:absolute;top:3px;right:3px;width:23px;height:23px;min-width:23px!important;height:23px!important;border:0;border-radius:50%;background:rgba(10,10,16,.76);color:white;font-size:17px;line-height:1}
 :root[data-agent=anna] .composer{border-color:rgba(161,140,244,.35);box-shadow:0 0 0 1px rgba(161,140,244,.08),var(--shadow)}
-:root[data-agent=anna] #sendBtn{background:linear-gradient(135deg,#ff6b9d,#ffb86b,#e5d85d,#76d7a4,#65b9ff,#b38cff);color:#171321;border:0}
-:root[data-agent=anna] #sendBtn .icon-svg{stroke:#171321}
+:root[data-agent=anna] #sendBtn{background:linear-gradient(135deg,#7966b0,#596b9c);color:#fff;border:0}
+:root[data-agent=anna] #sendBtn .icon-svg{stroke:#fff}
 @media(max-width:520px){
  .image-preview{width:calc(100% - 22px)}
  .image-preview-item{width:60px;height:60px}
  :root[data-agent=anna] .composer{gap:5px}
  :root[data-agent=anna] .composer .photo-action{min-width:36px;width:36px;height:39px}
 }
+
+/* Agent switcher lives beside the message composer. */
+.composer .agent-picker{position:relative;flex:0 0 auto;align-self:center}
+.composer .agent-picker-button{min-height:40px;padding:7px 10px;font-size:12px;max-width:122px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.composer .agent-menu{position:absolute;left:0;right:auto;top:auto;bottom:calc(100% + 10px);width:min(245px,calc(100vw - 32px));z-index:45}
+.composer .agent-menu button{min-height:48px}
+.composer .agent-menu small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.composer .photo-action{display:none!important}
+:root[data-agent=anna] .composer .photo-action{display:grid!important}
+:root[data-agent=nikita] .composer #photoGalleryBtn{display:grid!important}
+:root[data-agent=anna] .composer{border-color:rgba(141,121,199,.38);box-shadow:0 0 0 1px rgba(141,121,199,.08),var(--shadow)}
+@media(max-width:520px){.composer .agent-picker-button{max-width:105px;padding:6px 7px;font-size:11px}.composer .agent-menu{left:0;right:auto}}
