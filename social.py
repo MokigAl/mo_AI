@@ -153,6 +153,40 @@ def unfollow_user(username: str, request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
+
+class FollowDecision(BaseModel):
+    action: str = Field(pattern="^(accept|reject)$")
+
+
+@router.patch("/follow-requests/{username}")
+def decide_follow_request(username: str, data: FollowDecision, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        follower = con.execute("SELECT id FROM users WHERE LOWER(username)=LOWER(?)", (username,)).fetchone()
+        if follower is None:
+            raise HTTPException(status_code=404, detail="Пользователь не найден.")
+        result = con.execute("""UPDATE social_follows SET status=?,updated_at=?
+            WHERE follower_id=? AND following_id=? AND status='pending'""",
+            ("accepted" if data.action == "accept" else "rejected", int(time.time()), follower["id"], user["id"]))
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Запрос на подписку не найден.")
+        if data.action == "reject":
+            con.execute("DELETE FROM social_follows WHERE follower_id=? AND following_id=?",
+                (follower["id"], user["id"]))
+    return {"ok": True, "status": "accepted" if data.action == "accept" else "rejected"}
+
+
+@router.get("/follow-requests")
+def list_follow_requests(user=Depends(current_user)):
+    with db() as con:
+        rows = con.execute("""SELECT u.username,sp.display_name,sp.avatar_url,f.created_at
+            FROM social_follows f JOIN users u ON u.id=f.follower_id
+            JOIN social_profiles sp ON sp.user_id=u.id
+            WHERE f.following_id=? AND f.status='pending' ORDER BY f.created_at DESC LIMIT 100""",
+            (user["id"],)).fetchall()
+    return [{"username":r["username"],"display_name":r["display_name"] or r["username"],
+             "avatar_url":r["avatar_url"],"created_at":r["created_at"]} for r in rows]
+
 @router.post("/posts")
 def create_post(data: PostCreate, request: Request, user=Depends(current_user)):
     check_same_origin(request)
