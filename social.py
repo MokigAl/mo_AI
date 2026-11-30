@@ -39,6 +39,33 @@ def init_social_db():
             updated_at BIGINT NOT NULL,
             deleted_at BIGINT
         )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS social_post_reactions (
+            post_id BIGINT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+            user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            reaction TEXT NOT NULL CHECK(reaction IN ('like','love','laugh','wow','sad')),
+            created_at BIGINT NOT NULL,
+            updated_at BIGINT NOT NULL,
+            PRIMARY KEY(post_id,user_id)
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS social_comments (
+            id BIGSERIAL PRIMARY KEY,
+            post_id BIGINT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+            author_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            body TEXT NOT NULL,
+            created_at BIGINT NOT NULL,
+            updated_at BIGINT NOT NULL,
+            deleted_at BIGINT
+        )""") if DATABASE_URL else con.execute("""CREATE TABLE IF NOT EXISTS social_comments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            post_id BIGINT NOT NULL REFERENCES social_posts(id) ON DELETE CASCADE,
+            author_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            body TEXT NOT NULL,
+            created_at BIGINT NOT NULL,
+            updated_at BIGINT NOT NULL,
+            deleted_at BIGINT
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_social_reactions_post ON social_post_reactions(post_id)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_social_comments_post ON social_comments(post_id, created_at, id)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_social_posts_created ON social_posts(created_at DESC, id DESC)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_social_follows_target ON social_follows(following_id, status)")
         con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
@@ -209,7 +236,10 @@ def get_feed(limit: int = 20, before: int = 0, user=Depends(current_user)):
     limit = max(1, min(limit, 50))
     with db() as con:
         rows = con.execute("""SELECT p.id,p.body,p.created_at,p.author_id,
-            u.username,sp.display_name,sp.avatar_url
+            u.username,sp.display_name,sp.avatar_url,
+            (SELECT COUNT(*) FROM social_post_reactions r WHERE r.post_id=p.id) AS reactions_count,
+            (SELECT COUNT(*) FROM social_comments c WHERE c.post_id=p.id AND c.deleted_at IS NULL) AS comments_count,
+            (SELECT r.reaction FROM social_post_reactions r WHERE r.post_id=p.id AND r.user_id=?) AS my_reaction
             FROM social_posts p
             JOIN users u ON u.id=p.author_id
             JOIN social_profiles sp ON sp.user_id=u.id
@@ -217,7 +247,95 @@ def get_feed(limit: int = 20, before: int = 0, user=Depends(current_user)):
               AND (p.author_id=? OR sp.is_private=FALSE OR EXISTS(
                 SELECT 1 FROM social_follows f WHERE f.follower_id=? AND f.following_id=p.author_id AND f.status='accepted'))
             ORDER BY p.id DESC LIMIT ?""",
-            (before if before > 0 else 9223372036854775807, user["id"], user["id"], limit)).fetchall()
+            (user["id"], before if before > 0 else 9223372036854775807, user["id"], user["id"], limit)).fetchall()
     return [{"id":r["id"],"body":r["body"],"created_at":r["created_at"],
+             "reactions_count":r["reactions_count"],"comments_count":r["comments_count"],
+             "my_reaction":r["my_reaction"],
              "author":{"username":r["username"],"display_name":r["display_name"] or r["username"],
                        "avatar_url":r["avatar_url"]}} for r in rows]
+
+
+class ReactionCreate(BaseModel):
+    reaction: str = Field(pattern="^(like|love|laugh|wow|sad)$")
+
+
+class CommentCreate(BaseModel):
+    body: str = Field(min_length=1, max_length=1000)
+
+
+def _visible_post(con, post_id, user_id):
+    row = con.execute("""SELECT p.id,p.author_id,sp.is_private FROM social_posts p
+        JOIN social_profiles sp ON sp.user_id=p.author_id
+        WHERE p.id=? AND p.deleted_at IS NULL
+          AND (p.author_id=? OR sp.is_private=FALSE OR EXISTS(
+            SELECT 1 FROM social_follows f WHERE f.follower_id=? AND f.following_id=p.author_id AND f.status='accepted'))""",
+        (post_id,user_id,user_id)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Публикация не найдена.")
+    return row
+
+
+@router.put("/posts/{post_id}/reaction")
+def set_post_reaction(post_id: int, data: ReactionCreate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    now=int(time.time())
+    with db() as con:
+        _visible_post(con,post_id,user["id"])
+        con.execute("""INSERT INTO social_post_reactions(post_id,user_id,reaction,created_at,updated_at)
+            VALUES(?,?,?,?,?) ON CONFLICT(post_id,user_id) DO UPDATE SET
+            reaction=excluded.reaction,updated_at=excluded.updated_at""",
+            (post_id,user["id"],data.reaction,now,now))
+        count=con.execute("SELECT COUNT(*) AS n FROM social_post_reactions WHERE post_id=?",(post_id,)).fetchone()["n"]
+    return {"ok":True,"reaction":data.reaction,"reactions_count":count}
+
+
+@router.delete("/posts/{post_id}/reaction")
+def remove_post_reaction(post_id: int, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        _visible_post(con,post_id,user["id"])
+        con.execute("DELETE FROM social_post_reactions WHERE post_id=? AND user_id=?",(post_id,user["id"]))
+        count=con.execute("SELECT COUNT(*) AS n FROM social_post_reactions WHERE post_id=?",(post_id,)).fetchone()["n"]
+    return {"ok":True,"reactions_count":count}
+
+
+@router.get("/posts/{post_id}/comments")
+def get_post_comments(post_id: int, limit: int = 50, before: int = 0, user=Depends(current_user)):
+    limit=max(1,min(limit,100))
+    with db() as con:
+        _visible_post(con,post_id,user["id"])
+        rows=con.execute("""SELECT c.id,c.body,c.created_at,c.author_id,u.username,
+            sp.display_name,sp.avatar_url FROM social_comments c
+            JOIN users u ON u.id=c.author_id JOIN social_profiles sp ON sp.user_id=u.id
+            WHERE c.post_id=? AND c.deleted_at IS NULL AND (?=0 OR c.id<?)
+            ORDER BY c.id ASC LIMIT ?""",(post_id,before,before,limit)).fetchall()
+    return [{"id":r["id"],"body":r["body"],"created_at":r["created_at"],
+        "author":{"username":r["username"],"display_name":r["display_name"] or r["username"],
+                  "avatar_url":r["avatar_url"]}} for r in rows]
+
+
+@router.post("/posts/{post_id}/comments")
+def create_post_comment(post_id: int, data: CommentCreate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    body=data.body.strip()
+    if not body:
+        raise HTTPException(status_code=422,detail="Комментарий не может быть пустым.")
+    now=int(time.time())
+    with db() as con:
+        _visible_post(con,post_id,user["id"])
+        cur=con.execute("""INSERT INTO social_comments(post_id,author_id,body,created_at,updated_at)
+            VALUES(?,?,?,?,?) RETURNING id""",(post_id,user["id"],body,now,now))
+        comment_id=cur.fetchone()["id"]
+    return {"ok":True,"id":comment_id,"body":body,"created_at":now}
+
+
+@router.delete("/comments/{comment_id}")
+def delete_post_comment(comment_id: int, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        cur=con.execute("""UPDATE social_comments SET deleted_at=?,updated_at=?
+            WHERE id=? AND author_id=? AND deleted_at IS NULL""",
+            (int(time.time()),int(time.time()),comment_id,user["id"]))
+        if cur.rowcount==0:
+            raise HTTPException(status_code=404,detail="Комментарий не найден.")
+    return {"ok":True}
