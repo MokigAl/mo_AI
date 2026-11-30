@@ -1007,6 +1007,33 @@ def current_user(request: Request):
     return {"id": row["id"], "username": row["username"], "memory_enabled": bool(row["memory_enabled"]), "preferences": preferences}
 
 
+@app.middleware("http")
+async def require_verified_email(request: Request, call_next):
+    path = request.url.path
+    allowed = path == "/" or path.startswith("/static/") or path in {
+        "/api/status", "/api/public-config", "/api/register", "/api/login",
+        "/api/logout", "/api/me", "/api/email/start", "/api/email/verify",
+        "/privacy", "/personal-data-consent", "/terms",
+    }
+    if path.startswith("/api/") and not allowed:
+        token = request.cookies.get("moai_session")
+        if token:
+            try:
+                with db() as con:
+                    account = con.execute(
+                        "SELECT u.email_verified_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
+                        (token_digest(token), int(time.time())),
+                    ).fetchone()
+                if account is not None and account["email_verified_at"] is None:
+                    return Response(
+                        content=json.dumps({"detail": "Подтверди почту, чтобы продолжить."}, ensure_ascii=False),
+                        status_code=403, media_type="application/json",
+                    )
+            except Exception:
+                pass
+    return await call_next(request)
+
+
 def create_session_in_transaction(con, user_id: int):
     raw_token = secrets.token_urlsafe(36)
     now = int(time.time())
@@ -1033,6 +1060,26 @@ def set_session_cookie(response: Response, raw_token: str):
 @app.get("/")
 def home():
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/api/public-config")
+def public_config():
+    return {"turnstile_site_key": TURNSTILE_SITE_KEY}
+
+
+@app.get("/privacy")
+def privacy_policy():
+    return FileResponse(STATIC / "privacy.html")
+
+
+@app.get("/personal-data-consent")
+def personal_data_consent():
+    return FileResponse(STATIC / "personal-data-consent.html")
+
+
+@app.get("/terms")
+def terms():
+    return FileResponse(STATIC / "terms.html")
 
 
 @app.get("/api/status")
