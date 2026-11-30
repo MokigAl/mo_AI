@@ -98,14 +98,20 @@ class PageTextParser(HTMLParser):
 
 
 def resolve_search_url(url):
+    if not isinstance(url, str) or not url:
+        return ""
     if url.startswith("//"):
         url = "https:" + url
-    parsed = urlsplit(url)
-    if parsed.hostname and parsed.hostname.endswith("duckduckgo.com") and parsed.path == "/l/":
-        target = parse_qs(parsed.query).get("uddg", [""])[0]
-        if target:
-            return target
-    return url
+    try:
+        parsed = urlsplit(url)
+        if parsed.hostname and parsed.hostname.endswith("duckduckgo.com") and parsed.path == "/l/":
+            target = parse_qs(parsed.query).get("uddg", [""])[0]
+            if target:
+                return target
+        return url
+    except (TypeError, ValueError):
+        # Search results and redirect targets are untrusted input.
+        return ""
 
 
 def is_public_web_url(url):
@@ -310,6 +316,8 @@ SESSION_DAYS = 14
 CHAT_RETENTION_DAYS = 30
 AUTH_WINDOW_SECONDS = 15 * 60
 AUTH_MAX_ATTEMPTS = 8
+CHAT_WINDOW_SECONDS = 60
+CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
 app = FastAPI(title="moAI")
@@ -392,6 +400,7 @@ def init_db():
                     user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     role TEXT NOT NULL CHECK(role IN ('user','assistant')),
                     content TEXT NOT NULL,
+                    agent TEXT NOT NULL DEFAULT 'mark',
                     created_at BIGINT NOT NULL
                 )""",
                 """CREATE TABLE IF NOT EXISTS auth_limits (
@@ -427,6 +436,7 @@ def init_db():
                 con.execute(statement)
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences_json TEXT NOT NULL DEFAULT '{}'")
+            con.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS importance SMALLINT NOT NULL DEFAULT 3")
             con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
@@ -462,6 +472,7 @@ def init_db():
               user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
               role TEXT NOT NULL CHECK(role IN ('user','assistant')),
               content TEXT NOT NULL,
+              agent TEXT NOT NULL DEFAULT 'mark',
               created_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS auth_limits (
@@ -500,6 +511,9 @@ def init_db():
                 con.execute("ALTER TABLE users ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1")
             if "preferences_json" not in user_columns:
                 con.execute("ALTER TABLE users ADD COLUMN preferences_json TEXT NOT NULL DEFAULT '{}'")
+            message_columns = {row["name"] for row in con.execute("PRAGMA table_info(messages)").fetchall()}
+            if "agent" not in message_columns:
+                con.execute("ALTER TABLE messages ADD COLUMN agent TEXT NOT NULL DEFAULT 'mark'")
             memory_columns = {row["name"] for row in con.execute("PRAGMA table_info(memories)").fetchall()}
             if "category" not in memory_columns:
                 con.execute("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'other'")
@@ -515,6 +529,21 @@ def init_db():
         con.execute(
             "DELETE FROM chats WHERE updated_at < ?",
             (now - CHAT_RETENTION_DAYS * 86400,),
+        )
+
+
+def cleanup_expired_records(now: Optional[int] = None):
+    """Enforce retention continuously, not only when the server starts."""
+    current_time = int(now if now is not None else time.time())
+    with db() as con:
+        con.execute("DELETE FROM sessions WHERE expires_at <= ?", (current_time,))
+        con.execute(
+            "DELETE FROM auth_limits WHERE window_started < ?",
+            (current_time - AUTH_WINDOW_SECONDS,),
+        )
+        con.execute(
+            "DELETE FROM chats WHERE updated_at < ?",
+            (current_time - CHAT_RETENTION_DAYS * 86400,),
         )
 
 
@@ -588,33 +617,36 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def enforce_rate_limit(rate_key: str):
+def enforce_rate_limit(
+    rate_key: str,
+    window_seconds: int = AUTH_WINDOW_SECONDS,
+    max_attempts: int = AUTH_MAX_ATTEMPTS,
+):
+    """Atomically count requests across workers using the shared database."""
     now = int(time.time())
     with db() as con:
         row = con.execute(
-            "SELECT window_started, attempts FROM auth_limits WHERE rate_key = ?",
-            (rate_key,),
+            """INSERT INTO auth_limits(rate_key, window_started, attempts)
+               VALUES (?, ?, 1)
+               ON CONFLICT(rate_key) DO UPDATE SET
+                 window_started = CASE
+                   WHEN ? - auth_limits.window_started >= ? THEN ?
+                   ELSE auth_limits.window_started
+                 END,
+                 attempts = CASE
+                   WHEN ? - auth_limits.window_started >= ? THEN 1
+                   ELSE auth_limits.attempts + 1
+                 END
+               RETURNING window_started, attempts""",
+            (rate_key, now, now, window_seconds, now, now, window_seconds),
         ).fetchone()
-        if row is None or now - row["window_started"] >= AUTH_WINDOW_SECONDS:
-            con.execute(
-                """INSERT INTO auth_limits(rate_key, window_started, attempts)
-                   VALUES (?, ?, 1)
-                   ON CONFLICT(rate_key) DO UPDATE SET
-                     window_started=excluded.window_started, attempts=1""",
-                (rate_key, now),
-            )
-            return
-        if row["attempts"] >= AUTH_MAX_ATTEMPTS:
-            retry_after = max(1, AUTH_WINDOW_SECONDS - (now - row["window_started"]))
+        if row["attempts"] > max_attempts:
+            retry_after = max(1, window_seconds - (now - row["window_started"]))
             raise HTTPException(
                 status_code=429,
-                detail=f"Слишком много попыток. Попробуй снова через {retry_after // 60 + 1} мин.",
+                detail=f"Слишком много запросов. Попробуй снова через {retry_after} сек.",
                 headers={"Retry-After": str(retry_after)},
             )
-        con.execute(
-            "UPDATE auth_limits SET attempts = attempts + 1 WHERE rate_key = ?",
-            (rate_key,),
-        )
 
 
 def clear_rate_limit(rate_key: str):
@@ -861,7 +893,7 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
             raise HTTPException(status_code=404, detail="Чат не найден.")
         if before is None:
             rows = con.execute(
-                """SELECT m.id, m.role, m.content, m.created_at, f.rating AS feedback_rating
+                """SELECT m.id, m.role, m.content, m.agent, m.created_at, f.rating AS feedback_rating
                    FROM messages m
                    LEFT JOIN feedback f ON f.message_id = m.id AND f.user_id = m.user_id
                    WHERE m.chat_id = ? AND m.user_id = ?
@@ -870,7 +902,7 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
             ).fetchall()
         else:
             rows = con.execute(
-                """SELECT m.id, m.role, m.content, m.created_at, f.rating AS feedback_rating
+                """SELECT m.id, m.role, m.content, m.agent, m.created_at, f.rating AS feedback_rating
                    FROM messages m
                    LEFT JOIN feedback f ON f.message_id = m.id AND f.user_id = m.user_id
                    WHERE m.chat_id = ? AND m.user_id = ? AND m.id < ?
@@ -957,8 +989,7 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
         direct = re.search(r"(?:запомни|сохрани\s+в\s+памяти|не\s+забывай)\s*[:,]?\s*(?:что\s+)?(.+)", latest_user_message, re.IGNORECASE)
         if direct:
             fact = re.sub(r"\s+", " ", direct.group(1)).strip(" .!?")
-            unsafe = re.search(r"(парол|password|api.?key|токен|token|секретн(?:ый|ого) ключ)", fact, re.IGNORECASE)
-            if fact and len(fact) <= 500 and not unsafe:
+            if fact and len(fact) <= 500 and not is_sensitive_memory_candidate(fact):
                 category = "project" if re.search(r"(проект|разрабатываю|создаю|делаю игру|приложени)", fact, re.IGNORECASE) else (
                     "goal" if re.search(r"(хочу|цель|планирую|мечтаю)", fact, re.IGNORECASE) else (
                         "preference" if re.search(r"(люблю|нравится|предпочитаю|не люблю)", fact, re.IGNORECASE) else "context"
@@ -1042,7 +1073,12 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
                     importance = max(1, min(5, int(item.get("importance", 3))))
                 except (TypeError, ValueError):
                     importance = 3
-                if not content or len(content) > 500 or category not in allowed_categories:
+                if (
+                    not content
+                    or len(content) > 500
+                    or category not in allowed_categories
+                    or is_sensitive_memory_candidate(content)
+                ):
                     continue
                 memory_id = item.get("id")
                 if isinstance(memory_id, int) and memory_id in existing_ids:
@@ -1116,12 +1152,18 @@ async def process_memory_queue(max_jobs: int = 5):
 
 
 async def memory_worker():
+    last_maintenance = 0
     while True:
         try:
+            now = int(time.time())
+            if now - last_maintenance >= 3600:
+                cleanup_expired_records(now)
+                last_maintenance = now
             await process_memory_queue(10)
         except asyncio.CancelledError:
             raise
         except Exception:
+            # Maintenance or memory extraction must never stop the worker loop.
             pass
         await asyncio.sleep(5)
 
@@ -1147,6 +1189,18 @@ async def stop_memory_worker():
             pass
         _memory_worker_task = None
 
+
+def is_sensitive_memory_candidate(content: str) -> bool:
+    """Deterministic privacy guard in addition to the model's memory instructions."""
+    value = str(content or "")
+    patterns = (
+        r"(?i)\b(?:password|парол\w*|api.?key|токен|token|bearer|secret|секретн(?:ый|ого) ключ)\b",
+        r"(?i)\b(?:диагноз|болезн|астм|лекарств|медицинск|лечение|симптом|психотерап|депресс|тревожн(?:ое|ость))\w*",
+        r"(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b",
+        r"(?<!\w)(?:\+?\d[\d\s().-]{8,}\d)(?!\w)",
+        r"(?i)\b(?:домашний адрес|адрес проживания|номер паспорта|паспортные данные|номер карты|банковская карта)\b",
+    )
+    return any(re.search(pattern, value) for pattern in patterns)
 
 def select_relevant_memories(rows, query: str, limit: int = 35):
     """Rank facts by query relevance, importance and recency instead of taking newest 50."""
@@ -1183,6 +1237,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             status_code=503,
             detail="Модель не подключена. Проверь MODEL_API_KEY в Render.",
         )
+    enforce_rate_limit(
+        f"chat:{user['id']}",
+        window_seconds=CHAT_WINDOW_SECONDS,
+        max_attempts=CHAT_MAX_ATTEMPTS,
+    )
 
     history = []
     if data.chat_id is not None:
@@ -1413,14 +1472,14 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                 (saved_at, chat_id, user["id"]),
             )
         con.execute(
-            """INSERT INTO messages(chat_id, user_id, role, content, created_at)
-               VALUES (?, ?, ?, ?, ?)""",
-            (chat_id, user["id"], "user", message, saved_at),
+            """INSERT INTO messages(chat_id, user_id, role, content, created_at, agent)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            (chat_id, user["id"], "user", message, saved_at, agent),
         )
         assistant_row = con.execute(
-            """INSERT INTO messages(chat_id, user_id, role, content, created_at)
-               VALUES (?, ?, ?, ?, ?) RETURNING id""",
-            (chat_id, user["id"], "assistant", answer, saved_at),
+            """INSERT INTO messages(chat_id, user_id, role, content, created_at, agent)
+               VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
+            (chat_id, user["id"], "assistant", answer, saved_at, agent),
         ).fetchone()
         message_id = assistant_row["id"]
         if user.get("memory_enabled"):
@@ -1429,7 +1488,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                    VALUES (?, ?, 'pending', 0, ?)""",
                 (user["id"], chat_id, saved_at),
             )
-    return {"answer": answer, "chat_id": chat_id, "message_id": message_id}
+    return {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent}
 
 
 @app.get("/api/memory")
@@ -1504,7 +1563,7 @@ def save_feedback(data: FeedbackInput, request: Request, user=Depends(current_us
 def export_data(user=Depends(current_user)):
     with db() as con:
         chats = con.execute("SELECT id, title, created_at, updated_at FROM chats WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
-        messages = con.execute("SELECT chat_id, role, content, created_at FROM messages WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
+        messages = con.execute("SELECT chat_id, role, content, agent, created_at FROM messages WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
         memories = con.execute("SELECT content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
     return {"username": user["username"], "chats": [dict(x) for x in chats], "messages": [dict(x) for x in messages], "memory": [dict(x) for x in memories]}
 

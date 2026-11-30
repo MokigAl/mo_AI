@@ -145,3 +145,198 @@ def test_memory_retrieval_prioritizes_relevant_facts():
     ]
     selected = main.select_relevant_memories(rows, "Помоги продолжить разработку игры на Unity", limit=2)
     assert selected[0]["content"] == "Пользователь разрабатывает игру на Unity"
+
+def test_rate_limit_counts_atomically_and_resets_after_window(client, monkeypatch):
+    clock = [1_000]
+    monkeypatch.setattr(main.time, "time", lambda: clock[0])
+
+    for _ in range(3):
+        main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+
+    with pytest.raises(main.HTTPException) as blocked:
+        main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+    assert blocked.value.status_code == 429
+    assert blocked.value.headers["Retry-After"] == "60"
+
+    clock[0] += 61
+    main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+
+def test_logout_revokes_the_current_session(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "logout_user", "password": "strong-password-123"},
+    )
+    response = client.post("/api/logout", headers=same_origin())
+    assert response.status_code == 200
+    assert client.get("/api/me").status_code == 401
+
+
+def test_personalization_settings_are_validated_and_persisted(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "settings_user", "password": "strong-password-123"},
+    )
+    updated = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "arina", "theme": "light", "response_length": "concise"},
+    )
+    assert updated.status_code == 200
+    settings = client.get("/api/settings").json()
+    assert settings["agent"] == "arina"
+    assert settings["theme"] == "light"
+    assert settings["response_length"] == "concise"
+
+    invalid = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "unknown-agent"},
+    )
+    assert invalid.status_code == 422
+
+
+def test_chat_history_pagination_returns_latest_then_older_messages(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "history_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "History", now, now),
+        ).fetchone()["id"]
+        for index in range(45):
+            con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
+                (chat_id, 1, f"message-{index}", now + index),
+            )
+
+    latest = client.get(f"/api/chats/{chat_id}?limit=20").json()
+    assert [item["content"] for item in latest["messages"]] == [f"message-{index}" for index in range(25, 45)]
+    assert latest["has_more"] is True
+
+    older = client.get(
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
+    ).json()
+    assert [item["content"] for item in older["messages"]] == [f"message-{index}" for index in range(5, 25)]
+
+
+def test_feedback_is_single_choice_per_assistant_message(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "feedback_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Feedback", now, now),
+        ).fetchone()["id"]
+        message_id = con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'assistant', ?, ?) RETURNING id",
+            (chat_id, 1, "A test answer", now),
+        ).fetchone()["id"]
+
+    payload = {"rating": 1, "chat_id": chat_id, "message_id": message_id}
+    first = client.post("/api/feedback", headers=same_origin(), json=payload)
+    second = client.post("/api/feedback", headers=same_origin(), json={**payload, "rating": -1})
+    assert first.status_code == 200
+    assert second.status_code == 409
+
+def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_history", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Agent history", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
+            (chat_id, 1, "Code answer", "nikita", now),
+        )
+        for index in range(20):
+            con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
+                (chat_id, 1, f"later-{index}", now + index + 1),
+            )
+
+    latest = client.get(f"/api/chats/{chat_id}?limit=20").json()
+    assert latest["has_more"] is True
+    older = client.get(
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
+    ).json()
+    assert older["messages"][0]["agent"] == "nikita"
+
+def test_retention_cleanup_removes_old_chats_but_keeps_personal_memory(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "retention_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    old_time = now - main.CHAT_RETENTION_DAYS * 86400 - 1
+    with main.db() as con:
+        old_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Expired chat", old_time, old_time),
+        ).fetchone()["id"]
+        fresh_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Fresh chat", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO memories(user_id, category, content, importance, created_at, updated_at) VALUES (?, 'preference', ?, 5, ?, ?)",
+            (1, "Любит фиолетовый цвет", old_time, old_time),
+        )
+        con.execute(
+            "INSERT INTO sessions(user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)",
+            (1, main.token_digest("expired-session"), now - 1, old_time),
+        )
+
+    main.cleanup_expired_records(now)
+
+    visible_chats = {item["id"] for item in client.get("/api/chats").json()}
+    assert old_chat not in visible_chats
+    assert fresh_chat in visible_chats
+    assert client.get("/api/memory").json()["items"][0]["content"] == "Любит фиолетовый цвет"
+    with main.db() as con:
+        assert con.execute(
+            "SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?",
+            (main.token_digest("expired-session"),),
+        ).fetchone()["n"] == 0
+
+def test_public_search_rejects_private_and_malformed_urls():
+    for url in (
+        "http://127.0.0.1",
+        "http://10.0.0.1",
+        "http://localhost",
+        "http://[::1]",
+        "file:///etc/passwd",
+        "http://[malformed",
+    ):
+        assert main.is_public_web_url(url) is False
+    assert main.resolve_search_url("http://[malformed") == ""
+
+
+def test_weather_location_parser_handles_common_russian_phrasing():
+    assert main.extract_weather_location("Какая погода в Москве сегодня?") == "Москва"
+    assert main.extract_weather_location("Погода в Саранске") == "Саранск"
+    assert main.extract_weather_location("Какая погода?") == ""
+
+def test_automatic_memory_rejects_sensitive_candidates():
+    assert main.is_sensitive_memory_candidate("Мой пароль")
+    assert main.is_sensitive_memory_candidate("My password: password-123")
+    assert main.is_sensitive_memory_candidate("У меня астма")
+    assert main.is_sensitive_memory_candidate("Мой email: user@example.com")
+    assert main.is_sensitive_memory_candidate("Мой номер +7 999 123-45-67")
+    assert not main.is_sensitive_memory_candidate("Пользователь любит фиолетовый цвет")
