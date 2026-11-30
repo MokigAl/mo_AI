@@ -37,7 +37,7 @@ function applyAgentUI(){
  if(welcome){
   welcome.querySelector('.welcome-mark').textContent=data[2];
   welcome.querySelector('h1').textContent='Привет! Я '+data[0]+'.';
-  welcome.querySelector('p').textContent=a==='anna'?'Визуальный ассистент moAI. Пришли фото — я внимательно его изучу.':'Твой '+data[1]+' ИИ-ассистент от moAI. С чего начнём?';
+  welcome.querySelector('p').textContent=a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?';
  }
 }
 function toggleAgentMenu(){const menu=$('agentMenu');menu.classList.toggle('hidden');$('agentBadge').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))}
@@ -55,7 +55,7 @@ async function selectAgent(agent){
  const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];buttons.forEach(b=>b.disabled=true);
  $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
  try{
-  if((userSettings.agent||'mark')!==agent){
+  if((userSettings.agent||'anna')!==agent){
    const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
    userSettings=result.settings;
    $('settingAgent').value=agent;
@@ -219,7 +219,7 @@ async function openChat(id){
  clearSelectedImages();const token=++chatOpenToken;
  try{
   const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;
-  const chatAgent=d.chat.agent||'mark';const changedAgent=(userSettings.agent||'mark')!==chatAgent;
+  const chatAgent=d.chat.agent||'anna';const changedAgent=(userSettings.agent||'anna')!==chatAgent;
   currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;
   if(changedAgent){userSettings.agent=chatAgent;$('settingAgent').value=chatAgent;applyAgentUI();api('/api/settings',{method:'PATCH',body:JSON.stringify({agent:chatAgent})}).catch(e=>console.warn('Could not persist active agent',e))}
   $('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();
