@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=9' in page.text
-    assert '/static/app.js?v=9' in page.text
+    assert '/static/app.css?v=10' in page.text
+    assert '/static/app.js?v=10' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -553,7 +553,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=9" in index_html
+    assert "/static/app.js?v=10" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -619,3 +619,75 @@ def test_release_notes_version_is_saved_per_account(client):
         json={"release_notes_seen": "new-version"},
     )
     assert invalid.status_code == 422
+
+
+def test_anna_requires_an_image_and_rejects_images_for_other_agents(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "anna_rules", "password": "strong-password-123"},
+    )
+    missing = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Привет", "agent": "anna"},
+    )
+    assert missing.status_code == 422
+    wrong_agent = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Привет", "agent": "mark", "images": ["not-an-image"]},
+    )
+    assert wrong_agent.status_code == 422
+
+
+def test_anna_vision_request_uses_vision_model_and_sends_image(client, monkeypatch):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "anna_vision", "password": "strong-password-123"},
+    )
+    monkeypatch.setattr(main, "MODEL_API_KEY", "test-key")
+    captured = {}
+
+    async def fake_completion(api_client, messages, model, agent):
+        captured["messages"] = messages
+        captured["model"] = model
+        captured["agent"] = agent
+        return {"choices": [{"message": {"content": "На фото изображён тестовый объект."}}]}, model
+
+    monkeypatch.setattr(main, "request_model_completion", fake_completion)
+    image = "data:image/jpeg;base64,/9j/"
+    response = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Что на фото?", "agent": "anna", "images": [image]},
+    )
+    assert response.status_code == 200
+    assert response.json()["agent"] == "anna"
+    assert captured["agent"] == "anna"
+    assert captured["model"] == main.VISION_MODEL
+    visual_content = captured["messages"][-1]["content"]
+    assert visual_content[0]["text"] == "Что на фото?"
+    assert visual_content[1]["image_url"]["url"] == image
+    with main.db() as con:
+        saved = con.execute(
+            "SELECT content FROM messages WHERE role = 'user' ORDER BY id DESC LIMIT 1"
+        ).fetchone()["content"]
+    assert "Изображений: 1" in saved
+    assert image not in saved
+
+
+def test_anna_setting_is_allowed(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "anna_settings", "password": "strong-password-123"},
+    )
+    response = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert response.json()["settings"]["agent"] == "anna"
