@@ -365,7 +365,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
     assert '/static/app.css?v=19' in page.text
-    assert '/static/app.js?v=25' in page.text
+    assert '/static/app.js?v=26' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -564,7 +564,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=25" in index_html
+    assert "/static/app.js?v=26" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -1130,3 +1130,15 @@ def test_turnstile_rejects_expired_or_reused_token_with_actionable_message(monke
     with pytest.raises(main.HTTPException) as exc: main.verify_turnstile("single-use-token")
     assert exc.value.status_code == 400
     assert "Обнови проверку" in exc.value.detail
+
+
+def test_liquid_glass_experience_assets_are_served(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "/static/app-experience.css?v=1" in page.text
+    assert "/static/app-experience.js?v=1" in page.text
+    assert "/static/app.js?v=26" in page.text
+    for asset in ("/static/app-experience.css", "/static/app-experience.js"):
+        response = client.get(asset)
+        assert response.status_code == 200
+        assert response.content
