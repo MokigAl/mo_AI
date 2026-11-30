@@ -828,6 +828,10 @@ def init_db():
             (now - CHAT_RETENTION_DAYS * 86400,),
         )
 
+        social_module = __import__('sys').modules.get('social')
+        if social_module is not None:
+            social_module.init_social_db()
+
 
 def cleanup_expired_records(now: Optional[int] = None):
     """Enforce retention continuously, not only when the server starts."""
