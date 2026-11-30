@@ -100,9 +100,9 @@ button{transition:background .12s,border-color .12s}
   .composer .agent-picker{grid-column:3;grid-row:2;min-width:0;width:100%}
   .composer .agent-picker-button{width:100%;max-width:none;justify-content:center;min-height:40px;padding:6px 5px;font-size:12px}
   .composer #videoBtn{grid-column:4;grid-row:2}
-  .composer #voiceBtn{grid-column:4;grid-row:2}
+  .composer #voiceBtn{grid-column:5;grid-row:2}
   :root[data-agent=mark] .composer .agent-picker{grid-column:1/4}
-  .composer #sendBtn{grid-column:5;grid-row:2}
+  .composer #sendBtn{grid-column:6;grid-row:2}
   .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{
     width:40px;height:40px;min-width:40px;min-height:40px;
   }
@@ -112,7 +112,7 @@ button{transition:background .12s,border-color .12s}
   .side{border-radius:0 18px 18px 0!important}
 }
 @media(max-width:360px){
-  .composer{grid-template-columns:36px 36px minmax(0,1fr) 36px 36px;gap:4px;padding:6px}
+  .composer{grid-template-columns:34px 34px minmax(0,1fr) 34px 34px 34px;gap:4px;padding:6px}
   .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{width:36px;height:38px;min-width:36px;min-height:38px}
   .composer .agent-picker-button{font-size:11px}
 }
@@ -151,4 +151,8 @@ button{transition:background .12s,border-color .12s}
  .settings-status{max-width:55%}
  .side-quick-actions{gap:6px}
  .side-icon-action{justify-content:center;padding:8px 5px;font-size:12px}
+}
+
+@media(max-width:760px){
+ .composer{grid-template-columns:40px 40px minmax(0,1fr) 40px 40px 40px}
 }
