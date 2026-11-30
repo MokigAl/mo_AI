@@ -474,6 +474,11 @@ def init_db():
                     window_started BIGINT NOT NULL,
                     attempts INTEGER NOT NULL
                 )""",
+                """CREATE TABLE IF NOT EXISTS agent_daily_usage (
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    agent TEXT NOT NULL, day_key TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
+                    PRIMARY KEY(user_id, agent, day_key)
+                )""",
                 """CREATE TABLE IF NOT EXISTS memories (
                     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     category TEXT NOT NULL DEFAULT 'other', content TEXT NOT NULL,
@@ -546,6 +551,11 @@ def init_db():
               rate_key TEXT PRIMARY KEY,
               window_started INTEGER NOT NULL,
               attempts INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS agent_daily_usage (
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              agent TEXT NOT NULL, day_key TEXT NOT NULL, requests INTEGER NOT NULL DEFAULT 0,
+              PRIMARY KEY(user_id, agent, day_key)
             );
             CREATE TABLE IF NOT EXISTS memories (
               id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -758,6 +768,27 @@ def enforce_rate_limit(
                 detail=f"Слишком много запросов. Попробуй снова через {retry_after} сек.",
                 headers={"Retry-After": str(retry_after)},
             )
+
+
+AGENT_DAILY_LIMITS = {"mark": None, "arina": 100, "nikita": 60, "anna": 15}
+
+
+def enforce_agent_daily_limit(user_id: int, agent: str):
+    limit = AGENT_DAILY_LIMITS[agent]
+    if limit is None:
+        return
+    day_key = time.strftime("%Y-%m-%d", time.gmtime())
+    with db() as con:
+        row = con.execute(
+            """INSERT INTO agent_daily_usage(user_id, agent, day_key, requests)
+               VALUES (?, ?, ?, 1)
+               ON CONFLICT(user_id, agent, day_key) DO UPDATE SET
+                 requests = agent_daily_usage.requests + 1
+               RETURNING requests""",
+            (user_id, agent, day_key),
+        ).fetchone()
+        if row["requests"] > limit:
+            raise HTTPException(status_code=429, detail=f"Дневной лимит агента исчерпан: {limit} запросов. Лимит обновится завтра (UTC).")
 
 
 def clear_rate_limit(rate_key: str):
@@ -1389,10 +1420,9 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     agent = data.agent or preferences.get("agent", "mark")
     if agent not in {"mark", "arina", "nikita", "anna"}:
         raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
-    if agent == "anna" and not data.images:
-        raise HTTPException(status_code=422, detail="Анна пока работает только с изображениями. Добавь фото с камеры или из галереи.")
-    if agent != "anna" and data.images:
-        raise HTTPException(status_code=422, detail="Прикреплять изображения пока можно только в чате с Анной.")
+    if agent in {"mark", "arina"} and data.images:
+        raise HTTPException(status_code=422, detail="Работа с изображениями доступна только Никите и Анне.")
+    enforce_agent_daily_limit(user["id"], agent)
     validated_images = []
     for image_data in data.images:
         match = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data or "")
@@ -1558,13 +1588,13 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         "mark": (
             "\n\nТВОЯ РОЛЬ: Ты Марк — обычный универсальный ассистент moAI. "
             "Помогай с повседневными вопросами, объяснениями, идеями, планированием и творческими задачами. "
-            "Будь естественным, внимательным и точным."
+            "Будь естественным, внимательным и точным. Ты первый уровень: решай повседневные задачи, но не изображай узкую экспертность. Отвечай коротко и ясно — обычно 1–4 предложения. Для сложных задач честно подскажи выбрать более высокий уровень."
         ),
         "arina": (
             "\n\nТВОЯ РОЛЬ: Ты Арина — Pro-ассистент moAI. "
             "Подходи к сложным задачам глубже обычного: разбирай проблему по частям, сравнивай варианты, "
             "проверяй логику и факты, отмечай неопределённость и давай обоснованный лучший вариант. "
-            "Не изображай наличие инструментов или возможностей, которых у тебя нет."
+            "Ты второй уровень, заметно сильнее Марка: глубоко решай широкий круг интеллектуальных задач, анализируй, планируй, сравнивай, проверяй факты и логику. Ответ обычно примерно вдвое подробнее Марка, структурно и с обоснованным выводом. Не изображай инструменты, которых у тебя нет."
         ),
         "nikita": (
             "\n\nТВОЯ РОЛЬ: Ты Никита — специализированный Code-ассистент moAI. "
@@ -1572,9 +1602,9 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "Давай рабочие решения, учитывай контекст проекта, показывай полные пути файлов и точные изменения. "
             "Не утверждай, что запускал или изменял код, если фактически этого не делал. "
             "Перед ответом проверь постановку задачи, ограничения, возможные ошибки и безопасность. Для кода предлагай тесты и проверяй граничные случаи. "
-            "Перед опасными действиями предупреждай о рисках."
+            "Перед опасными действиями предупреждай о рисках. Ты третий уровень — профессиональный агент: решай сложную математику, многошаговые логические задачи, программирование и инженерные задачи. Показывай проверяемый ход решения, учитывай граничные случаи и давай профессионально подробный результат."
         ),
-        "anna": "\n\nТы Анна — визуальный ассистент moAI. Для тебя важнее точность распознавания изображения, чем скорость ответа.",
+        "anna": "\n\nТы Анна — четвёртый и высший уровень moAI, самый мощный универсальный агент. Решай самые сложные междисциплинарные задачи, анализируй изображения и видео, помогай с математикой, кодом, исследованиями и планированием. Отвечай максимально подробно, глубоко и структурированно. Отделяй факты от предположений.",
     }
     messages[0]["content"] += agent_prompts.get(agent, agent_prompts["mark"])
     tone_labels = {"natural": "естественный", "warm": "тёплый и поддерживающий", "direct": "прямой и лаконичный", "formal": "сдержанный и формальный"}
@@ -1586,6 +1616,8 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         + level_labels.get(preferences.get("explanation_level"), level_labels["normal"])
         + "."
     )
+    if agent == "nikita" and validated_images:
+        messages[0]["content"] += "\n\nТы можешь анализировать приложенные изображения как дополнительный контекст. Не заявляй о поддержке видео."
     if agent == "anna":
         messages[0]["content"] += (
             "\n\nТВОЯ РОЛЬ: Ты Анна — отдельный визуальный ассистент moAI с приоритетом на точность, внимательность и глубокое понимание изображений. "
@@ -1601,6 +1633,10 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         user_content = [{"type": "text", "text": message}]
         user_content.extend({"type": "image_url", "image_url": {"url": image_data}} for image_data in validated_images)
         messages.append({"role": "user", "content": user_content})
+    elif agent == "nikita" and validated_images:
+        user_content = [{"type": "text", "text": message}]
+        user_content.extend({"type": "image_url", "image_url": {"url": image_data}} for image_data in validated_images)
+        messages.append({"role": "user", "content": user_content})
     else:
         messages.append({"role": "user", "content": message})
 
@@ -1608,7 +1644,8 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     try:
         selected_model = (
             MOAI_MODEL_NAME if agent == "anna" else
-            os.getenv("MODEL_NAME_PRO", "").strip() if agent == "arina" and os.getenv("MODEL_NAME_PRO", "").strip()
+            os.getenv("MODEL_NAME_NIKITA_VISION", "").strip() if agent == "nikita" and validated_images and os.getenv("MODEL_NAME_NIKITA_VISION", "").strip()
+            else os.getenv("MODEL_NAME_PRO", "").strip() if agent == "arina" and os.getenv("MODEL_NAME_PRO", "").strip()
             else os.getenv("MODEL_NAME_CODE", "").strip() if agent == "nikita" and os.getenv("MODEL_NAME_CODE", "").strip()
             else MODEL_NAME
         )
