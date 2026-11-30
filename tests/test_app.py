@@ -1079,6 +1079,7 @@ def test_account_deletion_removes_user_and_revokes_session(client):
 
 
 def test_username_change_requires_free_id_and_has_seven_day_cooldown(client):
+    assert register_account(client, "account_one").status_code == 200
     assert register_account(client, "change_me").status_code == 200
     headers = same_origin()
     duplicate = client.patch(
