@@ -839,14 +839,19 @@ def list_chats(user=Depends(current_user)):
     with db() as con:
         rows = con.execute(
             """SELECT id, title, created_at, updated_at FROM chats
-               WHERE user_id = ? ORDER BY updated_at DESC""",
+               WHERE user_id = ? ORDER BY updated_at DESC LIMIT 100""",
             (user["id"],),
         ).fetchall()
     return [dict(row) for row in rows]
 
 
 @app.get("/api/chats/{chat_id}")
-def get_chat(chat_id: int, user=Depends(current_user)):
+def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=Depends(current_user)):
+    # Never send an unbounded conversation to the browser. Older messages are
+    # fetched in small batches as the user scrolls upwards.
+    limit = max(20, min(100, limit))
+    if before is not None and before < 1:
+        raise HTTPException(status_code=422, detail="Некорректный курсор истории.")
     with db() as con:
         chat_row = con.execute(
             "SELECT id, title FROM chats WHERE id = ? AND user_id = ?",
@@ -854,13 +859,32 @@ def get_chat(chat_id: int, user=Depends(current_user)):
         ).fetchone()
         if chat_row is None:
             raise HTTPException(status_code=404, detail="Чат не найден.")
-        messages = con.execute(
-            """SELECT m.id, m.role, m.content, m.created_at,
-                      (SELECT f.rating FROM feedback f WHERE f.message_id = m.id AND f.user_id = m.user_id LIMIT 1) AS feedback_rating
-               FROM messages m WHERE m.chat_id = ? AND m.user_id = ? ORDER BY m.id""",
-            (chat_id, user["id"]),
-        ).fetchall()
-    return {"chat": dict(chat_row), "messages": [dict(message) for message in messages]}
+        if before is None:
+            rows = con.execute(
+                """SELECT m.id, m.role, m.content, m.created_at, f.rating AS feedback_rating
+                   FROM messages m
+                   LEFT JOIN feedback f ON f.message_id = m.id AND f.user_id = m.user_id
+                   WHERE m.chat_id = ? AND m.user_id = ?
+                   ORDER BY m.id DESC LIMIT ?""",
+                (chat_id, user["id"], limit),
+            ).fetchall()
+        else:
+            rows = con.execute(
+                """SELECT m.id, m.role, m.content, m.created_at, f.rating AS feedback_rating
+                   FROM messages m
+                   LEFT JOIN feedback f ON f.message_id = m.id AND f.user_id = m.user_id
+                   WHERE m.chat_id = ? AND m.user_id = ? AND m.id < ?
+                   ORDER BY m.id DESC LIMIT ?""",
+                (chat_id, user["id"], before, limit),
+            ).fetchall()
+    messages = [dict(message) for message in reversed(rows)]
+    has_more = len(messages) == limit
+    return {
+        "chat": dict(chat_row),
+        "messages": messages,
+        "has_more": has_more,
+        "next_before": messages[0]["id"] if has_more and messages else None,
+    }
 
 
 @app.patch("/api/chats/{chat_id}")
