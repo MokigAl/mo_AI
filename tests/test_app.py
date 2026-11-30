@@ -34,8 +34,7 @@ def register_account(client, username):
             "password": "strong-password-123",
             "email": "shared@example.com",
             "turnstile_token": "test-token",
-            "personal_data_consent": True,
-        },
+                    },
     )
     if response.status_code == 200:
         verified = client.post(
@@ -356,8 +355,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=16' in page.text
-    assert '/static/app.js?v=20' in page.text
+    assert '/static/app.css?v=17' in page.text
+    assert '/static/app.js?v=21' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -365,7 +364,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     script = client.get("/static/app.js")
     assert stylesheet.status_code == 200
     assert script.status_code == 200
-    assert "--accent:#8d79c7" in stylesheet.text
+    assert "--accent:#0A84FF" in stylesheet.text or "--accent:#007AFF" in stylesheet.text
     assert "async function send" in script.text
     assert "180000" in script.text
 
@@ -374,6 +373,8 @@ def test_liquid_glass_agent_palettes_are_present():
     css = css_path.read_text(encoding="utf-8")
     assert ":root[data-agent=anna]" in css
     assert ":root[data-agent=mark]" in css
+    assert "--accent:#0A84FF" in css
+    assert "rgba(141,121,199" not in css
     assert ":root[data-agent=arina]" not in css
     assert ":root[data-agent=nikita]" not in css
     assert "prefers-reduced-motion:reduce" in css
@@ -1035,7 +1036,7 @@ def test_email_accounts_are_limited_to_three_and_can_switch(client):
     blocked = client.post(
         "/api/register", headers=same_origin(),
         json={"username":"account_four","password":"strong-password-123","email":"shared@example.com",
-              "turnstile_token":"test-token","personal_data_consent":True},
+              "turnstile_token":"test-token"},
     )
     assert blocked.status_code == 409
     switched = client.post(
@@ -1109,3 +1110,43 @@ def test_username_change_requires_current_password(client):
     )
     assert response.status_code == 401
     assert client.get("/api/me").json()["username"] == "password_guard"
+
+
+def test_personal_data_consent_is_removed_from_registration_and_email_gate(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "registerConsent" not in page.text
+    assert "gateConsent" not in page.text
+    assert "/personal-data-consent" not in page.text
+    assert client.get("/personal-data-consent").status_code == 404
+    registration = client.post("/api/register", headers=same_origin(),
+        json={"username":"no_consent_user","password":"strong-password-123","email":"no-consent@example.com","turnstile_token":"test-token"})
+    assert registration.status_code == 200
+
+
+def test_turnstile_rejects_expired_or_reused_token_with_actionable_message(monkeypatch):
+    class FakeResponse:
+        def raise_for_status(self): pass
+        def json(self): return {"success":False,"error-codes":["timeout-or-duplicate"]}
+    monkeypatch.setattr(main,"TURNSTILE_SECRET_KEY","test-secret")
+    monkeypatch.setattr(main.httpx,"post",lambda *args,**kwargs: FakeResponse())
+    with pytest.raises(main.HTTPException) as exc: main.verify_turnstile("single-use-token")
+    assert exc.value.status_code == 400
+    assert "Обнови проверку" in exc.value.detail
+
+
+def test_send_email_code_supports_implicit_tls_465(monkeypatch):
+    calls=[]
+    class FakeSMTPSSL:
+        def __init__(self,host,port,timeout,context): calls.append(("connect",host,port,timeout,context is not None))
+        def __enter__(self): return self
+        def __exit__(self,*args): return False
+        def ehlo(self): calls.append(("ehlo",))
+        def login(self,user,password): calls.append(("login",user,password))
+        def send_message(self,message): calls.append(("send",message["To"]))
+    monkeypatch.setattr(main,"SMTP_HOST","smtp.example.com");monkeypatch.setattr(main,"SMTP_PORT",465)
+    monkeypatch.setattr(main,"SMTP_USER","sender@example.com");monkeypatch.setattr(main,"SMTP_PASSWORD","secret")
+    monkeypatch.setattr(main,"SMTP_FROM","sender@example.com");monkeypatch.setattr(main.smtplib,"SMTP_SSL",FakeSMTPSSL)
+    main.send_email_code("recipient@example.com","012345")
+    assert ("connect","smtp.example.com",465,15,True) in calls
+    assert ("send","recipient@example.com") in calls
