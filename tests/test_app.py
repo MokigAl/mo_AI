@@ -557,3 +557,5 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
+
+# Frontend cache-busting version checks are updated with the app shell.
