@@ -770,7 +770,7 @@ def test_anna_uses_gemini_vision_model_when_private_server_is_absent(monkeypatch
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
     monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "anna-gemini-test-key")
-    monkeypatch.setattr(main, "ANNA_GEMINI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(main, "ANNA_GEMINI_MODEL", "gemini-3.8-flash")
     monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "anna-zai-backup-key")
 
     class FakeResponse:
@@ -800,9 +800,9 @@ def test_anna_uses_gemini_vision_model_when_private_server_is_absent(monkeypatch
     url, headers, body = fake.calls[0]
     assert url == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
     assert headers["Authorization"] == "Bearer anna-gemini-test-key"
-    assert body["model"] == "gemini-2.5-flash"
+    assert body["model"] == "gemini-3.8-flash"
     assert body["messages"] == messages
-    assert used_model == "gemini-2.5-flash"
+    assert used_model == "gemini-3.8-flash"
     assert payload["choices"][0]["message"]["content"] == "Ответ Gemini"
 
 
