@@ -129,9 +129,16 @@ const Router={
     this.setActive('chat');$('prompt')?.focus({preventScroll:true});
   }
 };
+function removeWhatsNew(){
+  const selectors=['#releaseOverlay','#whatsNewOverlay','#releaseNotesOverlay','.release-overlay','.release-notes-overlay','[data-release-modal]'];
+  document.querySelectorAll(selectors.join(',')).forEach(node=>node.remove());
+  document.querySelectorAll('.release-card').forEach(card=>{const overlay=card.closest('[role="dialog"],.onboarding-overlay,.modal,.overlay');if(overlay)overlay.remove();else card.remove()});
+}
 const App={
   init(){
     if(!$('app')||!$('messages'))return;
+    removeWhatsNew();
+    const releaseObserver=new MutationObserver(removeWhatsNew);releaseObserver.observe(document.body,{childList:true,subtree:true});
     Store.loadPreferences();UI.createGallery();UI.addDockItem();UI.addExportButton();UI.injectAppearanceControls();
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','videoInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
