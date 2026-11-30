@@ -886,7 +886,7 @@ def login(data: Credentials, request: Request, response: Response):
             )
     with db() as con:
         raw_token = create_session_in_transaction(con, row["id"])
-    set_session_cookie(response, raw_token)
+    set_session_cookie(response, raw_token, request)
     clear_rate_limit(user_key)
     return {"ok": True, "username": row["username"]}
 
