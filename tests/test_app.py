@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=10' in page.text
-    assert '/static/app.js?v=10' in page.text
+    assert '/static/app.css?v=11' in page.text
+    assert '/static/app.js?v=11' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -354,7 +354,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     script = client.get("/static/app.js")
     assert stylesheet.status_code == 200
     assert script.status_code == 200
-    assert "--accent:#a18cf4" in stylesheet.text
+    assert "--accent:#8d79c7" in stylesheet.text
     assert "async function send" in script.text
     assert "75000" in script.text
 
@@ -553,7 +553,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=10" in index_html
+    assert "/static/app.js?v=11" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -751,3 +751,16 @@ def test_anna_setting_is_allowed(client):
     )
     assert response.status_code == 200
     assert response.json()["settings"]["agent"] == "anna"
+
+
+def test_agent_tier_daily_limits_and_visual_permissions():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "main.py").read_text(encoding="utf-8")
+    assert '"mark": None, "arina": 100, "nikita": 60, "anna": 15' in source
+    assert "agent_daily_usage" in source
+    assert 'agent in {"mark", "arina"} and data.images' in source
+    assert 'elif agent == "nikita" and validated_images' in source
+    frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert "До 100 запросов в день" in frontend
+    shell = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert shell.index('id="agentBadge"') > shell.index('id="chatForm"')
