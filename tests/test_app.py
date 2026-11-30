@@ -357,3 +357,11 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert "--accent:#a18cf4" in stylesheet.text
     assert "async function send" in script.text
     assert "75000" in script.text
+
+def test_liquid_glass_agent_palettes_are_present():
+    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    css = css_path.read_text(encoding="utf-8")
+    assert ":root[data-agent=arina]" in css
+    assert ":root[data-agent=nikita]" in css
+    assert ":root[data-agent=mark]" in css
+    assert "prefers-reduced-motion:reduce" in css
