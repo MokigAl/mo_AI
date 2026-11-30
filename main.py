@@ -121,6 +121,15 @@ def init_db():
                     window_started BIGINT NOT NULL,
                     attempts INTEGER NOT NULL
                 )""",
+                """CREATE TABLE IF NOT EXISTS memories (
+                    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    content TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+                )""",
+                """CREATE TABLE IF NOT EXISTS feedback (
+                    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    chat_id BIGINT REFERENCES chats(id) ON DELETE SET NULL, rating SMALLINT NOT NULL CHECK(rating IN (-1,1)),
+                    note TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL
+                )""",
                 "CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash)",
                 "CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at)",
                 "CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at)",
@@ -164,6 +173,15 @@ def init_db():
               window_started INTEGER NOT NULL,
               attempts INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS memories (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              content TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS feedback (
+              id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL, rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
+              note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
+            );
             CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
             CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
             CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
@@ -188,6 +206,17 @@ class Credentials(BaseModel):
 
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
+    chat_id: Optional[int] = None
+
+class ChatTitle(BaseModel):
+    title: str = Field(min_length=1, max_length=80)
+
+class MemoryInput(BaseModel):
+    content: str = Field(min_length=1, max_length=500)
+
+class FeedbackInput(BaseModel):
+    rating: int = Field(ge=-1, le=1)
+    note: str = Field(default="", max_length=500)
     chat_id: Optional[int] = None
 
 
@@ -295,7 +324,14 @@ def home():
 
 @app.get("/api/status")
 def status():
-    return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME}
+    database = "error"
+    try:
+        with db() as con:
+            con.execute("SELECT 1").fetchone()
+        database = "postgres" if DATABASE_URL else "sqlite"
+    except Exception:
+        pass
+    return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME, "database": database}
 
 
 @app.post("/api/register")
@@ -405,6 +441,20 @@ def get_chat(chat_id: int, user=Depends(current_user)):
     return {"chat": dict(chat_row), "messages": [dict(message) for message in messages]}
 
 
+@app.patch("/api/chats/{chat_id}")
+def rename_chat(chat_id: int, data: ChatTitle, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    title = data.title.strip()
+    if not title:
+        raise HTTPException(status_code=422, detail="Название не может быть пустым.")
+    with db() as con:
+        result = con.execute("UPDATE chats SET title = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                             (title, int(time.time()), chat_id, user["id"]))
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Чат не найден.")
+    return {"ok": True, "title": title}
+
+
 @app.delete("/api/chats/{chat_id}")
 def delete_chat(chat_id: int, request: Request, user=Depends(current_user)):
     check_same_origin(request)
@@ -507,6 +557,61 @@ async def chat(data: ChatInput, request: Request, user=Depends(current_user)):
             ],
         )
     return {"answer": answer, "chat_id": chat_id}
+
+
+@app.get("/api/memory")
+def list_memory(user=Depends(current_user)):
+    with db() as con:
+        rows = con.execute("SELECT id, content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC", (user["id"],)).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/memory")
+def add_memory(data: MemoryInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    content = data.content.strip()
+    if not content:
+        raise HTTPException(status_code=422, detail="Память не может быть пустой.")
+    now = int(time.time())
+    with db() as con:
+        cursor = con.execute("INSERT INTO memories(user_id, content, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+                             (user["id"], content, now, now))
+        memory_id = cursor.fetchone()["id"]
+    return {"id": memory_id, "content": content}
+
+
+@app.delete("/api/memory/{memory_id}")
+def delete_memory(memory_id: int, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        result = con.execute("DELETE FROM memories WHERE id = ? AND user_id = ?", (memory_id, user["id"]))
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Запись памяти не найдена.")
+    return {"ok": True}
+
+
+@app.post("/api/feedback")
+def save_feedback(data: FeedbackInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    if data.rating not in (-1, 1):
+        raise HTTPException(status_code=422, detail="Оценка должна быть +1 или -1.")
+    with db() as con:
+        if data.chat_id is not None:
+            owned = con.execute("SELECT id FROM chats WHERE id = ? AND user_id = ?", (data.chat_id, user["id"])).fetchone()
+            if owned is None:
+                raise HTTPException(status_code=404, detail="Чат не найден.")
+        con.execute("INSERT INTO feedback(user_id, chat_id, rating, note, created_at) VALUES (?, ?, ?, ?, ?)",
+                    (user["id"], data.chat_id, data.rating, data.note.strip(), int(time.time())))
+    return {"ok": True}
+
+
+@app.get("/api/export")
+def export_data(user=Depends(current_user)):
+    with db() as con:
+        chats = con.execute("SELECT id, title, created_at, updated_at FROM chats WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
+        messages = con.execute("SELECT chat_id, role, content, created_at FROM messages WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
+        memories = con.execute("SELECT content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY id", (user["id"],)).fetchall()
+    return {"username": user["username"], "chats": [dict(x) for x in chats], "messages": [dict(x) for x in messages], "memory": [dict(x) for x in memories]}
 
 
 @app.delete("/api/account")
