@@ -1017,7 +1017,7 @@ def home():
 
 @app.get("/api/public-config")
 def public_config():
-    return {"turnstile_site_key": TURNSTILE_SITE_KEY}
+    return {"turnstile_site_key": TURNSTILE_SITE_KEY, "turnstile_ready": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)}
 
 
 @app.get("/privacy")
