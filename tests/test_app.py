@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=8' in page.text
-    assert '/static/app.js?v=8' in page.text
+    assert '/static/app.css?v=9' in page.text
+    assert '/static/app.js?v=9' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -553,7 +553,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=8" in index_html
+    assert "/static/app.js?v=9" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
