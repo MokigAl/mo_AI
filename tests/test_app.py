@@ -14,6 +14,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(main, "COOKIE_SECURE", False)
     monkeypatch.setattr(main, "MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "verify_turnstile", lambda token, ip: None)
+    monkeypatch.setattr(main, "send_email_code", lambda address, code: setattr(main, "_TEST_EMAIL_CODE", code))
     main.init_db()
     with TestClient(main.app) as test_client:
         yield test_client
@@ -23,23 +25,37 @@ def same_origin():
     return {"Origin": "http://testserver"}
 
 
-def test_register_creates_authenticated_session(client):
+def register_account(client, username):
     response = client.post(
         "/api/register",
         headers=same_origin(),
-        json={"username": "test_user", "password": "strong-password-123"},
+        json={
+            "username": username,
+            "password": "strong-password-123",
+            "email": "shared@example.com",
+            "turnstile_token": "test-token",
+            "personal_data_consent": True,
+        },
     )
+    if response.status_code == 200:
+        verified = client.post(
+            "/api/email/verify",
+            headers=same_origin(),
+            json={"code": main._TEST_EMAIL_CODE},
+        )
+        assert verified.status_code == 200, verified.text
+    return response
+
+
+def test_register_creates_authenticated_session(client):
+    response = register_account(client.post, "test_user")
     assert response.status_code == 200
     assert response.json()["username"] == "test_user"
     assert client.get("/api/me").json()["username"] == "test_user"
 
 
 def test_cross_origin_logout_is_rejected(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "csrf_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "csrf_user")
     response = client.post("/api/logout")
     assert response.status_code == 403
     assert client.get("/api/me").status_code == 200
@@ -63,11 +79,7 @@ def test_login_is_rate_limited(client):
 
 
 def test_failed_model_call_does_not_create_empty_chat(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "chat_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "chat_user")
     response = client.post(
         "/api/chat",
         headers=same_origin(),
@@ -78,11 +90,7 @@ def test_failed_model_call_does_not_create_empty_chat(client):
 
 
 def test_chat_is_private_to_its_owner(client):
-    first = client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "owner_user", "password": "strong-password-123"},
-    )
+    first = register_account(client.post, "owner_user")
     assert first.status_code == 200
     with main.db() as con:
         now = int(time.time())
@@ -94,11 +102,7 @@ def test_chat_is_private_to_its_owner(client):
 
     second = TestClient(main.app)
     try:
-        second.post(
-            "/api/register",
-            headers=same_origin(),
-            json={"username": "other_user", "password": "strong-password-123"},
-        )
+        register_account(second.post, "other_user")
         assert second.get(f"/api/chats/{chat_id}").status_code == 404
     finally:
         second.close()
@@ -106,11 +110,7 @@ def test_chat_is_private_to_its_owner(client):
 
 
 def test_memory_queue_is_persistent_and_processable(client, monkeypatch):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "memory_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "memory_user")
     with main.db() as con:
         now = int(time.time())
         chat_id = con.execute(
@@ -162,22 +162,14 @@ def test_rate_limit_counts_atomically_and_resets_after_window(client, monkeypatc
     main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
 
 def test_logout_revokes_the_current_session(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "logout_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "logout_user")
     response = client.post("/api/logout", headers=same_origin())
     assert response.status_code == 200
     assert client.get("/api/me").status_code == 401
 
 
 def test_removed_agents_are_migrated_to_anna_and_rejected_as_choices(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "agent_migration", "password": "strong-password-123"},
-    )
+    register_account(client.post, "agent_migration")
     with main.db() as con:
         con.execute(
             "UPDATE users SET preferences_json = ? WHERE username = ?",
@@ -212,11 +204,7 @@ def test_removed_agents_are_migrated_to_anna_and_rejected_as_choices(client):
 
 
 def test_personalization_settings_are_validated_and_persisted(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "settings_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "settings_user")
     updated = client.patch(
         "/api/settings",
         headers=same_origin(),
@@ -237,11 +225,7 @@ def test_personalization_settings_are_validated_and_persisted(client):
 
 
 def test_chat_history_pagination_returns_latest_then_older_messages(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "history_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "history_user")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -265,11 +249,7 @@ def test_chat_history_pagination_returns_latest_then_older_messages(client):
 
 
 def test_feedback_is_single_choice_per_assistant_message(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "feedback_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "feedback_user")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -288,11 +268,7 @@ def test_feedback_is_single_choice_per_assistant_message(client):
     assert second.status_code == 409
 
 def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "agent_history", "password": "strong-password-123"},
-    )
+    register_account(client.post, "agent_history")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -317,11 +293,7 @@ def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
     assert older["messages"][0]["agent"] == "nikita"
 
 def test_retention_cleanup_removes_old_chats_but_keeps_personal_memory(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "retention_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "retention_user")
     now = int(time.time())
     old_time = now - main.CHAT_RETENTION_DAYS * 86400 - 1
     with main.db() as con:
@@ -384,8 +356,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=14' in page.text
-    assert '/static/app.js?v=16' in page.text
+    assert '/static/app.css?v=15' in page.text
+    assert '/static/app.js?v=17' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -421,11 +393,7 @@ def test_ios_keyboard_and_header_stability_rules():
 
 
 def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "split_agents", "password": "strong-password-123"},
-    )
+    register_account(client.post, "split_agents")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -463,11 +431,7 @@ def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
 
 
 def test_export_endpoint_is_removed(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "no_export", "password": "strong-password-123"},
-    )
+    register_account(client.post, "no_export")
     assert client.get("/api/export").status_code == 404
 
 
@@ -543,11 +507,7 @@ def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch)
 
 
 def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "agent_learning", "password": "strong-password-123"},
-    )
+    register_account(client.post, "agent_learning")
     now = int(time.time())
     with main.db() as con:
         mark_chat = con.execute(
@@ -602,11 +562,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
 
 
 def test_memory_can_be_added_and_cleared(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "memory_manage", "password": "strong-password-123"},
-    )
+    register_account(client.post, "memory_manage")
     created = client.post(
         "/api/memory",
         headers=same_origin(),
@@ -627,11 +583,7 @@ def test_memory_can_be_added_and_cleared(client):
 
 
 def test_manual_memory_rejects_sensitive_content(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "memory_sensitive", "password": "strong-password-123"},
-    )
+    register_account(client.post, "memory_sensitive")
     response = client.post(
         "/api/memory",
         headers=same_origin(),
@@ -641,11 +593,7 @@ def test_manual_memory_rejects_sensitive_content(client):
 
 
 def test_release_notes_version_is_saved_per_account(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "release_notes_user", "password": "strong-password-123"},
-    )
+    register_account(client.post, "release_notes_user")
     updated = client.patch(
         "/api/settings",
         headers=same_origin(),
@@ -662,11 +610,7 @@ def test_release_notes_version_is_saved_per_account(client):
 
 
 def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monkeypatch):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "anna_rules", "password": "strong-password-123"},
-    )
+    register_account(client.post, "anna_rules")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     async def fake_completion(api_client, messages, model, agent):
@@ -687,11 +631,7 @@ def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monke
 
 
 def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, monkeypatch):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "anna_vision", "password": "strong-password-123"},
-    )
+    register_account(client.post, "anna_vision")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     monkeypatch.setattr(main, "MOAI_MODEL_NAME", "moai-anna-test")
@@ -953,11 +893,7 @@ def test_anna_retries_zai_temporary_overload(monkeypatch):
 
 
 def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client, monkeypatch):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "anna_no_provider", "password": "strong-password-123"},
-    )
+    register_account(client.post, "anna_no_provider")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
     monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "")
@@ -973,11 +909,7 @@ def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client,
 
 
 def test_anna_setting_is_allowed(client):
-    client.post(
-        "/api/register",
-        headers=same_origin(),
-        json={"username": "anna_settings", "password": "strong-password-123"},
-    )
+    register_account(client.post, "anna_settings")
     response = client.patch(
         "/api/settings",
         headers=same_origin(),
