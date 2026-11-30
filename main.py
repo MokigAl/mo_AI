@@ -151,6 +151,121 @@ async def fetch_public_page(client, url):
     return ""
 
 
+
+WEATHER_CITY_ALIASES = {
+    "москве": "Москва", "москву": "Москва", "москвы": "Москва",
+    "петербурге": "Санкт-Петербург", "санкт-петербурге": "Санкт-Петербург",
+    "питере": "Санкт-Петербург", "питер": "Санкт-Петербург",
+    "саранске": "Саранск", "саранск": "Саранск",
+    "лямбире": "Лямбирь", "лямбирь": "Лямбирь",
+    "казани": "Казань", "казань": "Казань",
+    "минске": "Минск", "минск": "Минск",
+    "варшаве": "Warsaw", "варшава": "Warsaw",
+}
+
+
+def extract_weather_location(message):
+    text = re.sub(r"[?!.]+", " ", message).strip()
+    patterns = [
+        r"(?:погод[ауы]?|температур[ауы]?|weather|forecast)[^.!?]{0,35}?\s+(?:в|во|для|на|in|for)\s+([^,;.!?]+)",
+        r"(?:в|во|in)\s+([А-Яа-яЁёA-Za-z][^,;.!?]{0,45})",
+        r"(?:погод[ауы]?|weather)\s+([А-Яа-яЁёA-Za-z][^,;.!?]{0,45})",
+    ]
+    location = ""
+    for pattern in patterns:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            location = match.group(1).strip()
+            break
+    location = re.sub(
+        r"\b(сейчас|сегодня|завтра|на сегодня|на завтра|прямо сейчас|какая|какая сейчас|будет|с утра|вечером)\b",
+        "", location, flags=re.IGNORECASE
+    ).strip(" ,")
+    if not location:
+        return ""
+    first = location.split()[0].lower()
+    return WEATHER_CITY_ALIASES.get(location.lower(), WEATHER_CITY_ALIASES.get(first, location))
+
+
+def is_weather_request(message):
+    return bool(re.search(
+        r"(погод[ауы]?|температур[ауы]?|дожд[ья]|снег|ветер|weather|forecast)",
+        message, re.IGNORECASE
+    ))
+
+
+async def get_current_weather(message):
+    """Fetch live conditions from Open-Meteo; returns a user-readable evidence block."""
+    location = extract_weather_location(message)
+    if not location:
+        return {
+            "ok": False,
+            "text": "Для прогноза погоды не удалось определить город. Попроси пользователя назвать город.",
+        }
+    timeout = httpx.Timeout(12.0, connect=6.0)
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
+        try:
+            geo = await client.get(
+                "https://geocoding-api.open-meteo.com/v1/search",
+                params={"name": location, "count": 1, "language": "ru", "format": "json"},
+            )
+            geo.raise_for_status()
+            places = geo.json().get("results") or []
+            if not places:
+                return {"ok": False, "text": f"Не удалось найти город «{location}». Уточни название города."}
+            place = places[0]
+            forecast = await client.get(
+                "https://api.open-meteo.com/v1/forecast",
+                params={
+                    "latitude": place["latitude"],
+                    "longitude": place["longitude"],
+                    "current": "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m",
+                    "daily": "temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset",
+                    "timezone": "auto",
+                    "forecast_days": 1,
+                },
+            )
+            forecast.raise_for_status()
+            data = forecast.json()
+            current = data.get("current") or {}
+            daily = data.get("daily") or {}
+            code = current.get("weather_code")
+            descriptions = {
+                0: "ясно", 1: "преимущественно ясно", 2: "переменная облачность", 3: "пасмурно",
+                45: "туман", 48: "изморозевый туман", 51: "слабая морось", 53: "морось",
+                55: "сильная морось", 56: "слабая ледяная морось", 57: "ледяная морось",
+                61: "слабый дождь", 63: "дождь", 65: "сильный дождь",
+                66: "слабый ледяной дождь", 67: "сильный ледяной дождь",
+                71: "слабый снег", 73: "снег", 75: "сильный снег", 77: "снежная крупа",
+                80: "слабые ливни", 81: "ливни", 82: "сильные ливни",
+                85: "слабый снегопад", 86: "сильный снегопад",
+                95: "гроза", 96: "гроза с небольшим градом", 99: "гроза с сильным градом",
+            }
+            name = place.get("name", location)
+            admin = place.get("admin1")
+            country = place.get("country")
+            place_label = ", ".join(x for x in (name, admin, country) if x)
+            lines = [
+                f"Актуальная погода для {place_label}.",
+                f"Время наблюдения по местному времени: {current.get('time', 'не указано')}.",
+                f"Сейчас: {current.get('temperature_2m', '—')} °C, ощущается как {current.get('apparent_temperature', '—')} °C, {descriptions.get(code, 'условия не определены')}.",
+                f"Ветер: {current.get('wind_speed_10m', '—')} км/ч; влажность: {current.get('relative_humidity_2m', '—')}%; осадки сейчас: {current.get('precipitation', '—')} мм.",
+            ]
+            if daily.get("temperature_2m_max"):
+                lines.append(
+                    f"Сегодня: от {daily['temperature_2m_min'][0]} до {daily['temperature_2m_max'][0]} °C; "
+                    f"вероятность осадков: {(daily.get('precipitation_probability_max') or ['—'])[0]}%."
+                )
+            lines.append("Источник: Open-Meteo (https://open-meteo.com/).")
+            return {"ok": True, "text": "\n".join(lines)}
+        except (httpx.HTTPError, KeyError, ValueError, TypeError, IndexError):
+            return {
+                "ok": False,
+                "text": "Сервис погоды временно не ответил. Честно сообщи, что получить актуальные данные не удалось; не придумывай погоду.",
+            }
+
+
+
 def should_search_web(message):
     patterns = [
         r"(погод|курс валют|цена сейчас|сейчас стоит|сегодня|на данный момент|последн|свеж|актуальн|новост|прямо сейчас|в реальном времени|найди|найти|поищи|поиск|загугли|проверь в интернете|посмотри на сайте|что происходит|когда выйдет|расписание)",
@@ -817,7 +932,15 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         {"role": item["role"], "content": item["content"]} for item in history
     )
     web_sources = []
-    if should_search_web(message):
+    if is_weather_request(message):
+        weather_result = await get_current_weather(message)
+        messages[0]["content"] += (
+            "\n\nДАННЫЕ ПОГОДЫ (актуальный внешний источник):\n"
+            + weather_result["text"]
+            + "\nИспользуй только эти данные. Не заявляй, что у тебя нет доступа к интернету, если данные получены. "
+            + "Если город не определён или сервис недоступен, задай уточнение или честно сообщи о сбое."
+        )
+    elif should_search_web(message):
         web_sources = await search_public_web(message)
         if web_sources:
             source_context = []
