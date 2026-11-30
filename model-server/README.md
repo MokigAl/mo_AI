@@ -77,7 +77,7 @@ Anna is intentionally fail-closed: if the private model endpoint is missing or u
 
 ## References
 
-- [Qwen3.5-27B-GPTQ-Int4 model card](https://huggingface.co/Qwen/Qwen3.5-9B)
+- [Qwen3.5-9B model card](https://huggingface.co/Qwen/Qwen3.5-9B)
 - [vLLM Qwen3.5 recipe](https://docs.vllm.ai/projects/recipes/en/latest/Qwen/Qwen3.5.html)
 - [vLLM supported models](https://docs.vllm.ai/en/stable/models/supported_models/)
 
