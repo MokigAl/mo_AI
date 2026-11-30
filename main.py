@@ -666,10 +666,16 @@ class PersonalizationUpdate(BaseModel):
     explanation_level: Optional[str] = None
     agent: Optional[str] = None
     onboarding_completed: Optional[bool] = None
+    release_notes_seen: Optional[str] = Field(default=None, max_length=24)
     use_emojis: Optional[bool] = None
     proactive: Optional[bool] = None
     web_search_enabled: Optional[bool] = None
     theme: Optional[str] = None
+
+
+class MemoryCreate(BaseModel):
+    content: str = Field(min_length=2, max_length=500)
+    category: str = Field(default="other", max_length=32)
 
 
 class MemoryUpdate(BaseModel):
@@ -895,6 +901,7 @@ DEFAULT_PERSONALIZATION = {
     "explanation_level": "normal",
     "agent": "mark",
     "onboarding_completed": False,
+    "release_notes_seen": "",
     "use_emojis": True,
     "proactive": True,
     "web_search_enabled": True,
@@ -929,6 +936,8 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
         raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
     if settings["theme"] not in {"dark", "light"}:
         raise HTTPException(status_code=422, detail="Неизвестная тема оформления.")
+    if not re.fullmatch(r"(?:|[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3})", str(settings.get("release_notes_seen", ""))):
+        raise HTTPException(status_code=422, detail="Некорректная версия заметок об обновлении.")
     with db() as con:
         con.execute(
             "UPDATE users SET preferences_json = ? WHERE id = ?",
@@ -1644,6 +1653,42 @@ def update_memory_settings(data: MemorySettings, request: Request, user=Depends(
     with db() as con:
         con.execute("UPDATE users SET memory_enabled = ? WHERE id = ?", (bool(data.enabled), user["id"]))
     return {"ok": True, "enabled": data.enabled}
+
+
+@app.post("/api/memory")
+def create_memory(data: MemoryCreate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    content = re.sub(r"\s+", " ", data.content).strip()
+    category = data.category.strip().lower()
+    if not content:
+        raise HTTPException(status_code=422, detail="Факт не может быть пустым.")
+    if category not in {"preference", "interest", "goal", "project", "context", "other"}:
+        raise HTTPException(status_code=422, detail="Неизвестная категория памяти.")
+    if is_sensitive_memory_candidate(content):
+        raise HTTPException(status_code=422, detail="Похоже, это может быть секретная или чувствительная информация. Не сохраняй её в памяти.")
+    now = int(time.time())
+    with db() as con:
+        duplicate = con.execute(
+            "SELECT id FROM memories WHERE user_id = ? AND LOWER(content) = LOWER(?) LIMIT 1",
+            (user["id"], content),
+        ).fetchone()
+        if duplicate:
+            raise HTTPException(status_code=409, detail="Такой факт уже есть в памяти.")
+        cursor = con.execute(
+            """INSERT INTO memories(user_id, category, content, importance, created_at, updated_at)
+               VALUES (?, ?, ?, 3, ?, ?) RETURNING id""",
+            (user["id"], category, content, now, now),
+        )
+        memory_id = cursor.fetchone()["id"]
+    return {"ok": True, "id": memory_id}
+
+
+@app.delete("/api/memory")
+def clear_memory(request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        result = con.execute("DELETE FROM memories WHERE user_id = ?", (user["id"],))
+    return {"ok": True, "deleted": result.rowcount}
 
 
 @app.patch("/api/memory/{memory_id}")
