@@ -139,7 +139,8 @@ def follow_user(username: str, request: Request, user=Depends(current_user)):
         status = "pending" if target["is_private"] else "accepted"
         con.execute("""INSERT INTO social_follows(follower_id,following_id,status,created_at,updated_at)
             VALUES(?,?,?,?,?) ON CONFLICT(follower_id,following_id) DO UPDATE SET
-            status=excluded.status,updated_at=excluded.updated_at""",
+            status=CASE WHEN social_follows.status='accepted' THEN 'accepted' ELSE excluded.status END,
+            updated_at=excluded.updated_at""",
             (user["id"], target["id"], status, now, now))
     return {"ok": True, "status": status}
 
@@ -165,14 +166,16 @@ def decide_follow_request(username: str, data: FollowDecision, request: Request,
         follower = con.execute("SELECT id FROM users WHERE LOWER(username)=LOWER(?)", (username,)).fetchone()
         if follower is None:
             raise HTTPException(status_code=404, detail="Пользователь не найден.")
-        result = con.execute("""UPDATE social_follows SET status=?,updated_at=?
-            WHERE follower_id=? AND following_id=? AND status='pending'""",
-            ("accepted" if data.action == "accept" else "rejected", int(time.time()), follower["id"], user["id"]))
+        if data.action == "accept":
+            result = con.execute("""UPDATE social_follows SET status='accepted',updated_at=?
+                WHERE follower_id=? AND following_id=? AND status='pending'""",
+                (int(time.time()), follower["id"], user["id"]))
+        else:
+            result = con.execute("""DELETE FROM social_follows
+                WHERE follower_id=? AND following_id=? AND status='pending'""",
+                (follower["id"], user["id"]))
         if result.rowcount == 0:
             raise HTTPException(status_code=404, detail="Запрос на подписку не найден.")
-        if data.action == "reject":
-            con.execute("DELETE FROM social_follows WHERE follower_id=? AND following_id=?",
-                (follower["id"], user["id"]))
     return {"ok": True, "status": "accepted" if data.action == "accept" else "rejected"}
 
 
