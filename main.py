@@ -1073,6 +1073,30 @@ def health():
     return {"ok": True, "database": "postgres" if DATABASE_URL else "sqlite"}
 
 
+def verify_turnstile(token: str, expected_action: str = "register"):
+    """Validate a single-use Turnstile token; fail closed if server keys are missing."""
+    if not TURNSTILE_SITE_KEY or not TURNSTILE_SECRET_KEY:
+        raise HTTPException(status_code=503, detail="CAPTCHA ещё не настроена. Администратору нужно добавить ключи Cloudflare Turnstile.")
+    if not token or len(token) > 4096:
+        raise HTTPException(status_code=400, detail="CAPTCHA истекла. Пройди проверку ещё раз.")
+    try:
+        result = httpx.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data={"secret": TURNSTILE_SECRET_KEY, "response": token},
+            timeout=12.0,
+        )
+        result.raise_for_status()
+        payload = result.json()
+    except httpx.TimeoutException:
+        raise HTTPException(status_code=503, detail="Сервис CAPTCHA не ответил вовремя. Попробуй ещё раз.")
+    except Exception:
+        raise HTTPException(status_code=503, detail="Не удалось связаться с сервисом CAPTCHA. Попробуй позже.")
+    if payload.get("success") is not True or payload.get("action") != expected_action or str(payload.get("hostname", "")).lower() not in TURNSTILE_ALLOWED_HOSTNAMES:
+        codes = payload.get("error-codes") or []
+        print("Turnstile verification rejected token:", ",".join(str(code) for code in codes))
+        raise HTTPException(status_code=400, detail="CAPTCHA не пройдена или срок её действия истёк. Обнови проверку и попробуй снова.")
+
+
 @app.post("/api/register")
 def register(data: Registration, request: Request, response: Response):
     check_same_origin(request)
