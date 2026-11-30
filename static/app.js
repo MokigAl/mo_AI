@@ -231,21 +231,95 @@ async function openChat(id){
  }catch(e){if(token===chatOpenToken)alert(e.message)}
 }
 async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
+function clearSelectedImages(){
+ selectedImages=[];
+ const preview=$('imagePreview');
+ if(preview){preview.replaceChildren();preview.classList.add('hidden')}
+}
+function renderSelectedImages(){
+ const preview=$('imagePreview');preview.replaceChildren();
+ if(!selectedImages.length){preview.classList.add('hidden');return}
+ preview.classList.remove('hidden');
+ selectedImages.forEach((item,index)=>{
+  const tile=document.createElement('div');tile.className='image-preview-item';
+  const img=document.createElement('img');img.src=item.data;img.alt='Выбранное фото '+(index+1);
+  const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить фото');
+  remove.onclick=()=>{selectedImages.splice(index,1);renderSelectedImages()};
+  tile.append(img,remove);preview.append(tile);
+ });
+}
+function compressImage(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onerror=()=>reject(Error('Не удалось прочитать файл.'));
+  reader.onload=()=>{
+   const img=new Image();
+   img.onerror=()=>reject(Error('Не удалось открыть изображение. Попробуй сохранить его как JPG или PNG.'));
+   img.onload=()=>{
+    const maxSide=1800,scale=Math.min(1,maxSide/Math.max(img.naturalWidth,img.naturalHeight));
+    const canvas=document.createElement('canvas');
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    if(!ctx){reject(Error('Не удалось обработать изображение.'));return}
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    let quality=.88,data=canvas.toDataURL('image/jpeg',quality);
+    while(data.length>11_000_000&&quality>.5){quality-=.1;data=canvas.toDataURL('image/jpeg',quality)}
+    if(data.length>11_200_000){reject(Error('Фото слишком большое. Выбери изображение поменьше.'));return}
+    resolve(data);
+   };
+   img.src=reader.result;
+  };
+  reader.readAsDataURL(file);
+ });
+}
+async function handleImageSelection(event){
+ const files=[...(event.target.files||[])];event.target.value='';
+ if(!files.length)return;
+ if((userSettings.agent||'mark')!=='anna'){alert('Фото сейчас доступны только в чате с Анной.');return}
+ if(selectedImages.length+files.length>3){alert('За один запрос можно добавить не больше 3 фото.');return}
+ const button=event.target.id==='cameraInput'?$ ('photoCameraBtn'):$('photoGalleryBtn');
+ button.disabled=true;
+ try{
+  for(const file of files){
+   if(!file.type.startsWith('image/'))throw Error('Можно выбрать только изображения.');
+   selectedImages.push({data:await compressImage(file)});
+  }
+  renderSelectedImages();
+ }catch(error){alert(error.message)}
+ finally{button.disabled=false}
+}
 async function send(e){
- e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;
- const requestChatId=currentChat,requestOpenToken=chatOpenToken,requestAgent=userSettings.agent||'mark';
- busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();addMsg('user',message);
+ e.preventDefault();if(busy)return;
+ const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'mark';
+ if(requestAgent==='anna'&&!selectedImages.length){alert('Сначала сделай фото или выбери его из галереи.');return}
+ if(requestAgent!=='anna'&&selectedImages.length){alert('Переключись на Анну, чтобы отправить фото.');return}
+ if(!message&&!selectedImages.length)return;
+ const finalMessage=message||(requestAgent==='anna'?'Подробно проанализируй это изображение.':'');
+ const requestImages=selectedImages.map(item=>item.data);
+ const requestChatId=currentChat,requestOpenToken=chatOpenToken;
+ busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
+ addMsg('user',finalMessage+(requestImages.length?'  📷 '+requestImages.length+' фото':''));
  const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
  const wait=document.createElement('div');wait.className='msg assistant';
- wait.setAttribute('aria-label',(requestAgent==='arina'?'Арина':requestAgent==='nikita'?'Никита':'Марк')+' печатает');
- wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
+ const agentName={arina:'Арина',nikita:'Никита',anna:'Анна',mark:'Марк'}[requestAgent];
+ wait.setAttribute('aria-label',agentName+' печатает');
+ wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';
+ waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
- try{const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:requestChatId,agent:requestAgent})});
- if(stillShowingRequest()){waitWrap.remove();currentChat=data.chat_id;addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent)}else waitWrap.remove();
- busy=false;$('sendBtn').disabled=false;
- const query=($('chatSearch').value||'').trim();if(query.length>=2)searchChats();else loadChats().catch(error=>console.warn('Chat list refresh failed',error));
- }catch(error){if(stillShowingRequest())wait.textContent='Ошибка: '+error.message;else waitWrap.remove()}
- finally{busy=false;$('sendBtn').disabled=false}
+ try{
+  const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})});
+  if(stillShowingRequest()){
+   waitWrap.remove();currentChat=data.chat_id;
+   addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
+   clearSelectedImages();
+  }else waitWrap.remove();
+  const query=($('chatSearch').value||'').trim();
+  if(query.length>=2)searchChats();else loadChats().catch(error=>console.warn('Chat list refresh failed',error));
+ }catch(error){
+  if(stillShowingRequest())wait.textContent='Ошибка: '+error.message;else waitWrap.remove();
+  $('prompt').value=message;resizeComposer();
+ }finally{busy=false;$('sendBtn').disabled=false}
 }
 
 let memoryItems=[],editingMemoryId=null;
