@@ -50,22 +50,37 @@ async function activateAgentChat(agent){
  const recent=baseChats.find(chat=>(chat.agent||'mark')===agent);
  if(recent)await openChat(recent.id,{refreshList:false});
 }
+let agentSwitchBusy=false;
 async function selectAgent(agent){
- if(!['mark','anna'].includes(agent))return;
- const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];buttons.forEach(b=>b.disabled=true);
- $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
- if((userSettings.agent||'anna')===agent){buttons.forEach(b=>b.disabled=false);return}
+ if(!['mark','anna'].includes(agent)||agentSwitchBusy)return;
  const previous=userSettings.agent||'anna';
+ $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
+ if(previous===agent)return;
+ agentSwitchBusy=true;
+ const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];
+ buttons.forEach(button=>button.disabled=true);
  userSettings.agent=agent;$('settingAgent').value=agent;applyAgentUI();
- activateAgentChat(agent).catch(error=>console.warn('Could not open recent agent chat',error));
- api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})}).catch(error=>{
-  console.warn('Could not persist selected agent',error);
-  if(userSettings.agent===agent){$('settingsStatus').textContent='Агент выбран локально, но настройку не удалось сохранить.'}
- });
- buttons.forEach(b=>b.disabled=false);
+ try{
+  await activateAgentChat(agent);
+  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
+  if(result.settings)userSettings={...userSettings,...result.settings,agent};
+  applyAgentUI();
+ }catch(error){
+  userSettings.agent=previous;$('settingAgent').value=previous;applyAgentUI();
+  try{await activateAgentChat(previous)}catch(restoreError){console.warn('Could not restore previous agent chat',restoreError)}
+  alert('Не удалось переключить агента: '+error.message);
+ }finally{
+  agentSwitchBusy=false;
+  buttons.forEach(button=>button.disabled=false);
+ }
+}
+function toggleMediaMenu(force){
+ const menu=$('mediaMenu'),open=typeof force==='boolean'?force:menu.classList.contains('hidden');
+ menu.classList.toggle('hidden',!open);
+ $('photoAttachBtn').setAttribute('aria-expanded',String(open));
 }
 function toggleToolFolder(force){const menu=$('toolFolderMenu'),open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('toolFolderToggle').setAttribute('aria-expanded',String(open))}
-document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false')}if(!e.target.closest('.tool-folder'))toggleToolFolder(false)});
+document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false')}if(!e.target.closest('.media-picker'))toggleMediaMenu(false);if(!e.target.closest('.tool-folder'))toggleToolFolder(false)});
 
 async function toggleTheme(){
  if(themeSaving)return;
@@ -278,7 +293,7 @@ async function handleImageSelection(event){
  if(!files.length)return;
  if((userSettings.agent||'anna')!=='anna'){alert('Фото и видео доступны только Анне.');return}
  if(selectedImages.length+files.length>3){alert('За один запрос можно добавить не больше 3 фото.');return}
- const button=event.target.id==='cameraInput'?$('photoCameraBtn'):$('photoGalleryBtn');
+ const button=$('photoAttachBtn');
  button.disabled=true;
  try{
   for(const file of files){
@@ -471,6 +486,6 @@ async function clearAllMemory(){
     window.addEventListener('resize',update,{passive:true});
   }
 })();
-$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('videoBtn').textContent='▣';$('photoCameraBtn').innerHTML=iconSvg('camera');$('photoGalleryBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
+$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('videoBtn').textContent='▣';$('photoAttachBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
 $('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');tabs();start();
