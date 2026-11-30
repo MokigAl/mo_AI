@@ -102,3 +102,46 @@ def test_chat_is_private_to_its_owner(client):
         assert second.get(f"/api/chats/{chat_id}").status_code == 404
     finally:
         second.close()
+
+
+
+def test_memory_queue_is_persistent_and_processable(client, monkeypatch):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "memory_user", "password": "strong-password-123"},
+    )
+    with main.db() as con:
+        now = int(time.time())
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Memory test", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at) VALUES (?, ?, 'pending', 0, ?)",
+            (1, chat_id, now),
+        )
+
+    async def successful_extraction(user_id, queued_chat_id):
+        assert user_id == 1
+        assert queued_chat_id == chat_id
+        return True
+
+    monkeypatch.setattr(main, "extract_memory", successful_extraction)
+
+    import asyncio
+    asyncio.run(main.process_memory_queue())
+
+    with main.db() as con:
+        assert con.execute("SELECT COUNT(*) AS n FROM memory_jobs").fetchone()["n"] == 0
+
+
+def test_memory_retrieval_prioritizes_relevant_facts():
+    now = int(time.time())
+    rows = [
+        {"category": "project", "content": "Пользователь разрабатывает игру на Unity", "importance": 4, "updated_at": now},
+        {"category": "preference", "content": "Пользователь любит фиолетовый цвет", "importance": 5, "updated_at": now},
+        {"category": "context", "content": "Пользователь живёт в Саранске", "importance": 3, "updated_at": now},
+    ]
+    selected = main.select_relevant_memories(rows, "Помоги продолжить разработку игры на Unity", limit=2)
+    assert selected[0]["content"] == "Пользователь разрабатывает игру на Unity"
