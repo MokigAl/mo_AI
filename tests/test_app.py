@@ -762,6 +762,7 @@ def test_agent_tier_daily_limits_and_visual_permissions():
     source = (root / "main.py").read_text(encoding="utf-8")
     assert '"mark": None, "arina": 100, "nikita": 60, "anna": 15' in source
     assert "agent_daily_usage" in source
+    assert '"max_tokens": {"mark": 500, "arina": 1100, "nikita": 2400, "anna": 3600}' in source
     assert 'agent in {"mark", "arina"} and data.images' in source
     assert 'elif agent == "nikita" and validated_images' in source
     frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
