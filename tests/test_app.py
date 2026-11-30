@@ -376,4 +376,4 @@ def test_ios_keyboard_and_header_stability_rules():
     assert "position:sticky;top:0;z-index:25" in css
     assert "requestAnimationFrame" in js
     assert "Math.abs(height-lastHeight)>=24" in js
-    assert "window.addEventListener('resize',update" not in js
+    assert "}else{\n    window.addEventListener('resize',update,{passive:true});\n  }" in js
