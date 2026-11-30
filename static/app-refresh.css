@@ -160,3 +160,7 @@ button{transition:background .12s,border-color .12s}
 @media(max-width:360px){
  .composer{grid-template-columns:34px 34px minmax(0,1fr) 34px 34px 34px}
 }
+
+.system-error-label{font-size:10px;font-weight:750;letter-spacing:.08em;color:var(--muted);margin:0 0 5px}
+.msg.system-error{width:auto;max-width:min(100%,620px);padding:11px 13px;border:1px solid rgba(220,120,130,.32);border-radius:13px;background:rgba(220,120,130,.08);color:var(--fg);font-size:13px;line-height:1.5}
+.system-retry{margin-top:7px;min-height:34px;padding:6px 11px;font-size:12px;border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}
