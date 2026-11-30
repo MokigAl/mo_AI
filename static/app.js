@@ -19,7 +19,7 @@ function tabs(){
 async function loadCaptchaConfig(){
  try{
   const cfg=await api('/api/public-config');captchaSiteKey=cfg.turnstile_site_key||'';
-  if(!captchaSiteKey&&mode==='register')$('authError').textContent='CAPTCHA не настроена: администратору нужно добавить ключ сайта Cloudflare Turnstile в Render.';
+  if((!captchaSiteKey||!cfg.turnstile_ready)&&mode==='register')$('authError').textContent='CAPTCHA не настроена полностью: добавь Site Key и Secret Key Cloudflare Turnstile в Render.';
  }catch(error){if(mode==='register')$('authError').textContent='Не удалось загрузить настройки CAPTCHA. Обнови страницу.';}
 }
 function loadTurnstileScript(){
