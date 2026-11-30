@@ -21,7 +21,7 @@ const Store={
     this.applyPreferences();
   },
   applyPreferences(){
-    document.documentElement.style.setProperty('--experience-glass-alpha',(this.glass/100).toFixed(2));
+    document.documentElement.style.setProperty('--experience-glass-alpha',(this.glass/100).toFixed(2));document.documentElement.style.setProperty('--experience-glass-blur',Math.round(this.glass*.24)+'px');
     document.documentElement.dataset.reduceMotion=this.reduceMotion?'true':'false';
   }
 };
@@ -71,10 +71,10 @@ const UI={
     this.closePreview();const overlay=document.createElement('div');overlay.id='moaiGalleryPreview';overlay.className='moai-gallery-preview-overlay';overlay.addEventListener('click',event=>{if(event.target===overlay)this.closePreview()});
     const panel=document.createElement('div');panel.className='moai-gallery-preview-panel';const close=document.createElement('button');close.type='button';close.className='moai-gallery-preview-close';close.textContent='×';close.setAttribute('aria-label','Закрыть просмотр');close.addEventListener('click',()=>this.closePreview());
     let media;if(item.type.startsWith('image/')){media=document.createElement('img');media.src=item.url;media.alt=item.name}else{media=document.createElement('video');media.src=item.url;media.controls=true;media.autoplay=false;media.playsInline=true}
-    panel.append(close,media);overlay.append(panel);document.body.append(overlay);document.addEventListener('keydown',this.escapePreview,{once:true});
+    panel.append(close,media);overlay.append(panel);document.body.append(overlay);document.addEventListener('keydown',this.escapePreview);
   },
   escapePreview(event){if(event.key==='Escape')UI.closePreview()},
-  closePreview(){$('moaiGalleryPreview')?.remove()},
+  closePreview(){$('moaiGalleryPreview')?.remove();document.removeEventListener('keydown',this.escapePreview)},
   exportChat(){
     const title=$('chatTitle')?.textContent||'moAI';const messages=Array.from($('messages')?.querySelectorAll('.message-wrap')||[]).map(wrap=>{
       const msg=wrap.querySelector('.msg.user,.msg.assistant');if(!msg)return null;
@@ -133,7 +133,7 @@ const App={
   init(){
     if(!$('app')||!$('messages'))return;
     Store.loadPreferences();UI.createGallery();UI.addDockItem();UI.addExportButton();UI.injectAppearanceControls();
-    ['cameraInput','galleryInput','videoInput'].forEach(id=>$(id)?.addEventListener('change',event=>Store.addFiles(event.target.files)));
+    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','videoInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
     const root=document.documentElement;
