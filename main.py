@@ -310,6 +310,8 @@ SESSION_DAYS = 14
 CHAT_RETENTION_DAYS = 30
 AUTH_WINDOW_SECONDS = 15 * 60
 AUTH_MAX_ATTEMPTS = 8
+CHAT_WINDOW_SECONDS = 60
+CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
 app = FastAPI(title="moAI")
@@ -588,33 +590,36 @@ def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-def enforce_rate_limit(rate_key: str):
+def enforce_rate_limit(
+    rate_key: str,
+    window_seconds: int = AUTH_WINDOW_SECONDS,
+    max_attempts: int = AUTH_MAX_ATTEMPTS,
+):
+    """Atomically count requests across workers using the shared database."""
     now = int(time.time())
     with db() as con:
         row = con.execute(
-            "SELECT window_started, attempts FROM auth_limits WHERE rate_key = ?",
-            (rate_key,),
+            """INSERT INTO auth_limits(rate_key, window_started, attempts)
+               VALUES (?, ?, 1)
+               ON CONFLICT(rate_key) DO UPDATE SET
+                 window_started = CASE
+                   WHEN ? - auth_limits.window_started >= ? THEN ?
+                   ELSE auth_limits.window_started
+                 END,
+                 attempts = CASE
+                   WHEN ? - auth_limits.window_started >= ? THEN 1
+                   ELSE auth_limits.attempts + 1
+                 END
+               RETURNING window_started, attempts""",
+            (rate_key, now, now, window_seconds, now, now, window_seconds),
         ).fetchone()
-        if row is None or now - row["window_started"] >= AUTH_WINDOW_SECONDS:
-            con.execute(
-                """INSERT INTO auth_limits(rate_key, window_started, attempts)
-                   VALUES (?, ?, 1)
-                   ON CONFLICT(rate_key) DO UPDATE SET
-                     window_started=excluded.window_started, attempts=1""",
-                (rate_key, now),
-            )
-            return
-        if row["attempts"] >= AUTH_MAX_ATTEMPTS:
-            retry_after = max(1, AUTH_WINDOW_SECONDS - (now - row["window_started"]))
+        if row["attempts"] > max_attempts:
+            retry_after = max(1, window_seconds - (now - row["window_started"]))
             raise HTTPException(
                 status_code=429,
-                detail=f"Слишком много попыток. Попробуй снова через {retry_after // 60 + 1} мин.",
+                detail=f"Слишком много запросов. Попробуй снова через {retry_after} сек.",
                 headers={"Retry-After": str(retry_after)},
             )
-        con.execute(
-            "UPDATE auth_limits SET attempts = attempts + 1 WHERE rate_key = ?",
-            (rate_key,),
-        )
 
 
 def clear_rate_limit(rate_key: str):
@@ -1183,6 +1188,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             status_code=503,
             detail="Модель не подключена. Проверь MODEL_API_KEY в Render.",
         )
+    enforce_rate_limit(
+        f"chat:{user['id']}",
+        window_seconds=CHAT_WINDOW_SECONDS,
+        max_attempts=CHAT_MAX_ATTEMPTS,
+    )
 
     history = []
     if data.chat_id is not None:
