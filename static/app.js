@@ -1,4 +1,4 @@
-let mode='login',captchaSiteKey='',captchaWidgetId=null,captchaToken='',captchaScriptPromise=null,currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
+let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
  const {timeoutMs=30000,...fetchOptions}=opts;
@@ -35,37 +35,17 @@ function tabs(){
  $('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;
  $('authBtn').textContent=mode==='register'?'Создать аккаунт':'Войти';$('password').autocomplete=mode==='register'?'new-password':'current-password';
  $('registerFields').classList.toggle('hidden',mode!=='register');$('authError').textContent='';
- if(mode==='register')setTimeout(()=>{captchaToken='';renderRegisterCaptcha()},150);
-}
-async function loadCaptchaConfig(){
- try{
-  const cfg=await api('/api/public-config');captchaSiteKey=cfg.turnstile_ready?(cfg.turnstile_site_key||''):'';
-  if((!captchaSiteKey||!cfg.turnstile_ready)&&mode==='register')$('authError').textContent='CAPTCHA не настроена полностью: добавь Site Key и Secret Key Cloudflare Turnstile в Render.';
- }catch(error){if(mode==='register')$('authError').textContent='Не удалось загрузить настройки CAPTCHA. Обнови страницу.';}
-}
-function loadTurnstileScript(){
- if(window.turnstile)return Promise.resolve(true);if(captchaScriptPromise)return captchaScriptPromise;
- captchaScriptPromise=new Promise(resolve=>{const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;script.onload=()=>resolve(!!window.turnstile);script.onerror=()=>{captchaScriptPromise=null;resolve(false)};document.head.appendChild(script)});
- return captchaScriptPromise;
-}
-async function renderRegisterCaptcha(){
- if(!captchaSiteKey){await loadCaptchaConfig();if(!captchaSiteKey)return}if(captchaWidgetId!==null||!$('registerCaptcha'))return;
- const loaded=await loadTurnstileScript();if(!loaded||!window.turnstile){$('authError').textContent='Не удалось загрузить CAPTCHA. Проверь подключение и обнови страницу.';return}
- window.turnstile.ready(()=>{if(captchaWidgetId!==null||!$('registerCaptcha'))return;captchaWidgetId=window.turnstile.render('#registerCaptcha',{sitekey:captchaSiteKey,action:'register',
-  callback:token=>{captchaToken=token;$('authError').textContent=''},'expired-callback':()=>{captchaToken='';$('authError').textContent='Срок CAPTCHA истёк. Пройди проверку ещё раз.'},
-  'error-callback':()=>{captchaToken='';$('authError').textContent='Ошибка CAPTCHA. Попробуй обновить проверку.'}})});
 }
 function getKnownAccounts(){try{const value=JSON.parse(localStorage.getItem('moai_accounts')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,3):[]}catch{return []}}
 function rememberAccount(username){const items=[username,...getKnownAccounts().filter(x=>x.toLowerCase()!==username.toLowerCase())].slice(0,3);try{localStorage.setItem('moai_accounts',JSON.stringify(items))}catch{}}
 async function authSubmit(e){
  e.preventDefault();$('authBtn').disabled=true;$('authError').textContent='';
  try{
-  let data={username:$('username').value.trim(),password:$('password').value};
-  if(mode==='register'){if(!captchaToken)throw Error('Сначала пройди CAPTCHA.');data={...data,turnstile_token:captchaToken}}
+  const data={username:$('username').value.trim(),password:$('password').value};
   const result=await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});
   rememberAccount(result.username||data.username);$('password').value='';await start();
  }catch(e){$('authError').textContent=e.message}
- finally{$('authBtn').disabled=false;if(mode==='register'&&window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId)}}
+ finally{$('authBtn').disabled=false}
 }
 async function start(){
  try{
@@ -570,4 +550,4 @@ async function clearAllMemory(){
 })();
 $('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('videoBtn').textContent='▣';$('photoAttachBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');tabs();loadCaptchaConfig().then(()=>{if(mode==='register')renderRegisterCaptcha()});start();
+$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');tabs();start();

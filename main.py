@@ -855,7 +855,6 @@ class Credentials(BaseModel):
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=24)
     password: str = Field(min_length=8, max_length=128)
-    turnstile_token: str = Field(min_length=1, max_length=4096)
 
 
 
@@ -1106,7 +1105,6 @@ def register(data: Registration, request: Request, response: Response):
     username = data.username.strip()
     if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
         raise HTTPException(status_code=400, detail="Логин: 3–24 символа, только латинские буквы, цифры и _.")
-    verify_turnstile(data.turnstile_token, expected_action="register")
     now = int(time.time())
     password_hash = password_hasher.hash(data.password)
     initial_preferences = dict(DEFAULT_PERSONALIZATION)
