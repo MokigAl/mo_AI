@@ -881,7 +881,7 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
             ).fetchall()
         else:
             rows = con.execute(
-                """SELECT m.id, m.role, m.content, m.created_at, f.rating AS feedback_rating
+                """SELECT m.id, m.role, m.content, m.agent, m.created_at, f.rating AS feedback_rating
                    FROM messages m
                    LEFT JOIN feedback f ON f.message_id = m.id AND f.user_id = m.user_id
                    WHERE m.chat_id = ? AND m.user_id = ? AND m.id < ?
