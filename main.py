@@ -402,6 +402,13 @@ def init_db():
                     category TEXT NOT NULL DEFAULT 'other', content TEXT NOT NULL,
                     importance SMALLINT NOT NULL DEFAULT 3, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
                 )""",
+                """CREATE TABLE IF NOT EXISTS memory_jobs (
+                    id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                    status TEXT NOT NULL DEFAULT 'pending', attempts INTEGER NOT NULL DEFAULT 0,
+                    created_at BIGINT NOT NULL, locked_at BIGINT, last_error TEXT
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_memory_jobs_status ON memory_jobs(status, id)",
                 """CREATE TABLE IF NOT EXISTS feedback (
                     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
                     chat_id BIGINT REFERENCES chats(id) ON DELETE SET NULL,
@@ -468,6 +475,17 @@ def init_db():
               chat_id INTEGER REFERENCES chats(id) ON DELETE SET NULL, message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE, rating INTEGER NOT NULL CHECK(rating IN (-1,1)),
               note TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS memory_jobs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+              status TEXT NOT NULL DEFAULT 'pending',
+              attempts INTEGER NOT NULL DEFAULT 0,
+              created_at INTEGER NOT NULL,
+              locked_at INTEGER,
+              last_error TEXT
+            );
+            CREATE INDEX IF NOT EXISTS idx_memory_jobs_status ON memory_jobs(status, id);
             CREATE INDEX IF NOT EXISTS idx_sessions_token ON sessions(token_hash);
             CREATE INDEX IF NOT EXISTS idx_sessions_expiry ON sessions(expires_at);
             CREATE INDEX IF NOT EXISTS idx_chats_user_updated ON chats(user_id, updated_at);
@@ -772,51 +790,67 @@ def delete_chat(chat_id: int, request: Request, user=Depends(current_user)):
     return {"ok": True}
 
 
-async def extract_memory(user_id: int, user_message: str, assistant_answer: str):
-    """Incrementally extract durable facts; never replace the whole memory on a model omission."""
+async def extract_memory(user_id: int, chat_id: int) -> bool:
+    """Extract durable user facts from recent conversation context and merge them safely."""
     try:
         with db() as con:
             setting = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
             if setting is None or not setting["memory_enabled"]:
-                return
+                return True
             existing = con.execute(
-                "SELECT id, category, content, importance FROM memories WHERE user_id = ? ORDER BY importance DESC, updated_at DESC LIMIT 80",
+                """SELECT id, category, content, importance FROM memories
+                   WHERE user_id = ? ORDER BY importance DESC, updated_at DESC LIMIT 120""",
                 (user_id,),
             ).fetchall()
+            conversation = con.execute(
+                """SELECT role, content FROM messages
+                   WHERE user_id = ? AND chat_id = ? ORDER BY id DESC LIMIT 30""",
+                (user_id, chat_id),
+            ).fetchall()
+        conversation = list(reversed(conversation))
+        if not conversation:
+            return True
 
         import json
         existing_payload = [
             {"id": row["id"], "category": row["category"], "content": row["content"], "importance": row["importance"]}
             for row in existing
         ]
+        conversation_payload = [
+            {"role": row["role"], "content": str(row["content"])[:3500]}
+            for row in conversation
+        ]
+        user_text = "\n".join(item["content"] for item in conversation if item["role"] == "user")
         forget_requested = bool(re.search(
             r"(забудь\s+(?:что|про|о|этот|эту)|удали\s+(?:это\s+)?из\s+памяти|не\s+запоминай|forget\s+(?:that|about)|remove\s+from\s+memory)",
-            user_message,
-            re.IGNORECASE,
+            user_text, re.IGNORECASE
         ))
         prompt = (
-            "Ты — модуль долговременной персональной памяти moAI. Проанализируй только что завершённый обмен и текущую память. "
-            "Извлекай устойчивые полезные факты о самом пользователе: его предпочтения, интересы, цели, проекты, рабочие привычки и важные ограничения. "
-            "Не сохраняй разовые вопросы, предположения, пароли, API-ключи, токены, точные финансовые данные, медицинские/интимные сведения "
-            "или чувствительные характеристики. Не записывай данные третьих лиц как факты о пользователе. "
-            "Сохраняй только то, что пользователь явно сообщил или что надёжно следует из повторяющегося контекста. "
-            "Не удаляй существующие факты просто потому, что они не упомянуты в новом сообщении. "
-            "Если пользователь уточнил или изменил существующий факт, обнови его, указав ID существующей записи. "
-            "Новые факты добавляй с id=null. Не создавай дубликаты. Важность: 1 — низкая, 5 — очень высокая. "
-            "Категории: preference, interest, goal, project, context, other. "
-            "Верни только JSON-объект с ключами upsert и delete_ids. В upsert передавай массив объектов с полями id, category, content и importance. "
-            "delete_ids разрешены только если пользователь прямо просит забыть/удалить конкретную информацию из памяти. "
-            "Если сохранять нечего, верни пустые массивы.\n\n"
-            f"ПРЯМАЯ ПРОСЬБА ЗАБЫТЬ ОБ ИНФОРМАЦИИ: {'да' if forget_requested else 'нет'}\n"
+            "Ты — интеллектуальный менеджер долговременной памяти moAI. Проанализируй всю переданную недавнюю переписку, "
+            "а не только последнее сообщение, и сопоставь её с уже сохранёнными фактами. "
+            "Запоминай устойчивые и полезные сведения о самом пользователе: предпочтения, интересы, цели, проекты, "
+            "долгосрочные планы, рабочие привычки, стиль общения и важные ограничения. "
+            "Не сохраняй случайные вопросы, разовые обстоятельства, догадки, сведения о третьих лицах, пароли, "
+            "API-ключи, токены, медицинские/интимные сведения или другие чувствительные данные. "
+            "Не превращай просьбы, гипотезы и ролевые сценарии в биографические факты. "
+            "Объединяй дубли в один ясный факт. Если новая информация уточняет или меняет старую, обнови старую запись по её ID; "
+            "если факт перестал быть актуальным, замени его, а не создавай противоречащую копию. "
+            "Не удаляй факты только потому, что они не упомянуты сейчас. Удалять можно только при прямой просьбе забыть. "
+            "Сохраняй формулировки конкретными, короткими и пригодными для использования в будущих ответах. "
+            "Оцени важность от 1 до 5. Категории: preference, interest, goal, project, context, other. "
+            "Верни только JSON с ключами upsert и delete_ids. upsert — массив объектов id, category, content, importance; "
+            "для новой записи id=null. delete_ids — только ID, которые пользователь прямо попросил забыть. "
+            "Если полезных изменений нет, верни пустые массивы.\n\n"
+            f"ПРЯМАЯ ПРОСЬБА ЗАБЫТЬ: {'да' if forget_requested else 'нет'}\n"
             f"ТЕКУЩАЯ ПАМЯТЬ: {json.dumps(existing_payload, ensure_ascii=False)}\n"
-            f"СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: {user_message[:4000]}\nОТВЕТ moAI: {assistant_answer[:4000]}"
+            f"НЕДАВНЯЯ ПЕРЕПИСКА: {json.dumps(conversation_payload, ensure_ascii=False)}"
         )
-        async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=10.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(40.0, connect=10.0)) as client:
             response = await client.post(
                 MODEL_BASE_URL.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
                 json={"model": MODEL_NAME, "messages": [
-                    {"role": "system", "content": "Возвращай только валидный JSON, без Markdown и пояснений."},
+                    {"role": "system", "content": "Ты работаешь как модуль памяти. Верни строго валидный JSON без Markdown."},
                     {"role": "user", "content": prompt},
                 ], "temperature": 0.1},
             )
@@ -825,11 +859,11 @@ async def extract_memory(user_id: int, user_message: str, assistant_answer: str)
         raw = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", raw, flags=re.IGNORECASE)
         result = json.loads(raw)
         if not isinstance(result, dict):
-            return
+            return False
         upserts = result.get("upsert", [])
         delete_ids = result.get("delete_ids", [])
         if not isinstance(upserts, list) or not isinstance(delete_ids, list):
-            return
+            return False
 
         allowed_categories = {"preference", "interest", "goal", "project", "context", "other"}
         existing_ids = {row["id"] for row in existing}
@@ -837,14 +871,13 @@ async def extract_memory(user_id: int, user_message: str, assistant_answer: str)
         with db() as con:
             setting = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
             if setting is None or not setting["memory_enabled"]:
-                return
+                return True
             if forget_requested:
                 safe_ids = [int(x) for x in delete_ids if str(x).isdigit() and int(x) in existing_ids]
                 if safe_ids:
                     placeholders = ",".join("?" for _ in safe_ids)
                     con.execute(f"DELETE FROM memories WHERE user_id = ? AND id IN ({placeholders})", [user_id, *safe_ids])
-
-            for item in upserts[:12]:
+            for item in upserts[:15]:
                 if not isinstance(item, dict):
                     continue
                 content = re.sub(r"\s+", " ", str(item.get("content", ""))).strip()
@@ -855,31 +888,132 @@ async def extract_memory(user_id: int, user_message: str, assistant_answer: str)
                     importance = 3
                 if not content or len(content) > 500 or category not in allowed_categories:
                     continue
-                # A model can update only a memory row belonging to this account.
                 memory_id = item.get("id")
                 if isinstance(memory_id, int) and memory_id in existing_ids:
                     con.execute(
-                        "UPDATE memories SET category = ?, content = ?, importance = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                        """UPDATE memories SET category = ?, content = ?, importance = ?, updated_at = ?
+                           WHERE id = ? AND user_id = ?""",
                         (category, content, importance, now, memory_id, user_id),
                     )
+                    continue
+                normalized = re.sub(r"[^a-zа-яё0-9]+", " ", content.lower()).strip()
+                duplicates = con.execute(
+                    "SELECT id, content FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT 150",
+                    (user_id,),
+                ).fetchall()
+                duplicate_id = None
+                for candidate in duplicates:
+                    candidate_norm = re.sub(r"[^a-zа-яё0-9]+", " ", candidate["content"].lower()).strip()
+                    if normalized == candidate_norm:
+                        duplicate_id = candidate["id"]
+                        break
+                if duplicate_id:
+                    con.execute(
+                        """UPDATE memories SET category = ?, content = ?, importance = ?, updated_at = ?
+                           WHERE id = ? AND user_id = ?""",
+                        (category, content, importance, now, duplicate_id, user_id),
+                    )
                 else:
-                    duplicate = con.execute(
-                        "SELECT id FROM memories WHERE user_id = ? AND LOWER(content) = LOWER(?) LIMIT 1",
-                        (user_id, content),
-                    ).fetchone()
-                    if duplicate:
-                        con.execute(
-                            "UPDATE memories SET category = ?, importance = ?, updated_at = ? WHERE id = ? AND user_id = ?",
-                            (category, importance, now, duplicate["id"], user_id),
-                        )
-                    else:
-                        con.execute(
-                            "INSERT INTO memories(user_id, category, content, importance, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
-                            (user_id, category, content, importance, now, now),
-                        )
+                    con.execute(
+                        """INSERT INTO memories(user_id, category, content, importance, created_at, updated_at)
+                           VALUES (?, ?, ?, ?, ?, ?)""",
+                        (user_id, category, content, importance, now, now),
+                    )
+        return True
     except Exception:
-        # Memory extraction must never break the user's main chat response.
-        return
+        return False
+
+
+async def process_memory_queue(max_jobs: int = 5):
+    """Process durable memory jobs; unfinished jobs survive deploys and process restarts."""
+    for _ in range(max_jobs):
+        now = int(time.time())
+        with db() as con:
+            job = con.execute(
+                """UPDATE memory_jobs
+                   SET status = 'processing', attempts = attempts + 1, locked_at = ?
+                   WHERE id = (
+                     SELECT id FROM memory_jobs
+                     WHERE status = 'pending'
+                        OR (status = 'processing' AND locked_at < ?)
+                     ORDER BY id LIMIT 1
+                   )
+                   RETURNING id, user_id, chat_id, attempts""",
+                (now, now - 180),
+            ).fetchone()
+        if job is None:
+            return
+        ok = await extract_memory(job["user_id"], job["chat_id"])
+        with db() as con:
+            if ok:
+                con.execute("DELETE FROM memory_jobs WHERE id = ?", (job["id"],))
+            elif job["attempts"] < 4:
+                con.execute(
+                    "UPDATE memory_jobs SET status = 'pending', locked_at = NULL, last_error = ? WHERE id = ?",
+                    ("memory extraction failed; will retry", job["id"]),
+                )
+            else:
+                con.execute(
+                    "UPDATE memory_jobs SET status = 'failed', locked_at = NULL, last_error = ? WHERE id = ?",
+                    ("memory extraction failed after retries", job["id"]),
+                )
+
+
+async def memory_worker():
+    while True:
+        try:
+            await process_memory_queue(10)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            pass
+        await asyncio.sleep(5)
+
+
+_memory_worker_task = None
+
+
+@app.on_event("startup")
+async def start_memory_worker():
+    global _memory_worker_task
+    if _memory_worker_task is None or _memory_worker_task.done():
+        _memory_worker_task = asyncio.create_task(memory_worker())
+
+
+@app.on_event("shutdown")
+async def stop_memory_worker():
+    global _memory_worker_task
+    if _memory_worker_task is not None:
+        _memory_worker_task.cancel()
+        try:
+            await _memory_worker_task
+        except asyncio.CancelledError:
+            pass
+        _memory_worker_task = None
+
+
+def select_relevant_memories(rows, query: str, limit: int = 35):
+    """Rank facts by query relevance, importance and recency instead of taking newest 50."""
+    stop = {
+        "это", "как", "что", "где", "когда", "почему", "мне", "меня", "мой", "моя", "мои",
+        "тебе", "твой", "твоя", "для", "или", "при", "над", "под", "есть", "был", "будет",
+        "the", "and", "for", "with", "that", "this", "you", "your"
+    }
+    terms = {word for word in re.findall(r"[a-zа-яё0-9]{3,}", query.lower()) if word not in stop}
+    ranked = []
+    now = int(time.time())
+    for row in rows:
+        words = set(re.findall(r"[a-zа-яё0-9]{3,}", str(row["content"]).lower()))
+        overlap = len(terms & words)
+        importance = int(row["importance"] or 3)
+        age_days = max(0, (now - int(row["updated_at"] or now)) / 86400)
+        recency = max(0, 1 - age_days / 365) * 0.35
+        score = importance * 1.25 + min(overlap, 5) * 1.8 + recency
+        if row["category"] in {"goal", "project", "preference"}:
+            score += 0.25
+        ranked.append((score, row))
+    ranked.sort(key=lambda pair: pair[0], reverse=True)
+    return [row for _, row in ranked[:limit]]
 
 
 @app.post("/api/chat")
@@ -913,12 +1047,18 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     memory_context = ""
     if user.get("memory_enabled"):
         with db() as con:
-            saved_facts = con.execute(
-                "SELECT category, content FROM memories WHERE user_id = ? ORDER BY importance DESC, updated_at DESC LIMIT 50",
+            memory_candidates = con.execute(
+                """SELECT category, content, importance, updated_at FROM memories
+                   WHERE user_id = ? ORDER BY importance DESC, updated_at DESC LIMIT 200""",
                 (user["id"],),
             ).fetchall()
+        saved_facts = select_relevant_memories(
+            memory_candidates,
+            message + " " + " ".join(str(item["content"]) for item in history[-6:]),
+            limit=35,
+        )
         if saved_facts:
-            memory_context = "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ (используй только когда это уместно; не перечисляй её без причины; если пользователь сообщает об изменении — считай новое сообщение более актуальным):\n" + "\n".join("- [" + item["category"] + "] " + item["content"] for item in saved_facts)
+            memory_context = "\n\nПЕРСОНАЛЬНАЯ ПАМЯТЬ ПОЛЬЗОВАТЕЛЯ (это контекст из прошлых разговоров; применяй только если релевантно; новые прямые сообщения пользователя важнее старых записей; не перечисляй память без причины):\n" + "\n".join("- [" + item["category"] + "] " + item["content"] for item in saved_facts)
 
     messages = [{
         "role": "system",
@@ -1017,8 +1157,14 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             (chat_id, user["id"], "assistant", answer, saved_at),
         ).fetchone()
         message_id = assistant_row["id"]
+        if user.get("memory_enabled"):
+            con.execute(
+                """INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at)
+                   VALUES (?, ?, 'pending', 0, ?)""",
+                (user["id"], chat_id, saved_at),
+            )
     if user.get("memory_enabled"):
-        background_tasks.add_task(extract_memory, user["id"], message, answer)
+        background_tasks.add_task(process_memory_queue, 3)
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id}
 
 
