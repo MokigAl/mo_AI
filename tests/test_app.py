@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=3' in page.text
-    assert '/static/app.js?v=3' in page.text
+    assert '/static/app.css?v=4' in page.text
+    assert '/static/app.js?v=4' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -365,3 +365,15 @@ def test_liquid_glass_agent_palettes_are_present():
     assert ":root[data-agent=nikita]" in css
     assert ":root[data-agent=mark]" in css
     assert "prefers-reduced-motion:reduce" in css
+
+def test_ios_keyboard_and_header_stability_rules():
+    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    js_path = Path(__file__).resolve().parents[1] / "static" / "app.js"
+    css = css_path.read_text(encoding="utf-8")
+    js = js_path.read_text(encoding="utf-8")
+    assert "input,textarea,select{font-size:16px!important}" in css
+    assert ".agent-menu{position:fixed" in css
+    assert "position:sticky;top:0;z-index:25" in css
+    assert "requestAnimationFrame" in js
+    assert "Math.abs(height-lastHeight)>=24" in js
+    assert "window.addEventListener('resize',update" not in js
