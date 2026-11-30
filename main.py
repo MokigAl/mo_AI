@@ -87,7 +87,7 @@ async def request_model_completion(client, messages, model, agent="mark"):
     if is_groq:
         body["tool_choice"] = "none"
         if model.startswith("openai/gpt-oss-"):
-            body["reasoning_effort"] = "high" if agent in {"arina", "nikita"} else "medium"
+            body["reasoning_effort"] = "medium"
     response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
@@ -1448,6 +1448,8 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             status_code=503,
             detail="Собственная модель moAI ещё не развёрнута. Анна не переключается на сторонние ИИ-сервисы.",
         )
+    if agent == "anna" and not MOAI_MODEL_API_KEY:
+        raise HTTPException(status_code=503, detail="Сервер moAI указан, но не настроен ключ MOAI_MODEL_API_KEY.")
     if agent != "anna" and not MODEL_API_KEY:
         raise HTTPException(status_code=503, detail="Модель не подключена. Проверь MODEL_API_KEY в Render.")
     enforce_agent_daily_limit(user["id"], agent)
