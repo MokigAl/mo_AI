@@ -668,6 +668,7 @@ def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monke
         json={"username": "anna_rules", "password": "strong-password-123"},
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     async def fake_completion(api_client, messages, model, agent):
         return {"choices": [{"message": {"content": "Анна ответила."}}]}, model
     monkeypatch.setattr(main, "request_model_completion", fake_completion)
@@ -692,6 +693,7 @@ def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, mon
         json={"username": "anna_vision", "password": "strong-password-123"},
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     monkeypatch.setattr(main, "MOAI_MODEL_NAME", "moai-anna-test")
     captured = {}
 
