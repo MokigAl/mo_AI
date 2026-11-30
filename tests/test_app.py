@@ -806,6 +806,56 @@ def test_anna_uses_zai_free_vision_model_when_private_server_is_absent(monkeypat
     assert payload["choices"][0]["message"]["content"] == "Ответ модели Z.AI"
 
 
+def test_anna_retries_zai_temporary_overload(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "anna-zai-test-key")
+
+    class FakeResponse:
+        def __init__(self, status_code, payload, headers=None):
+            self.status_code = status_code
+            self.payload = payload
+            self.headers = headers or {}
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError("The successful response should be returned")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = 0
+
+        async def post(self, url, headers, json):
+            self.calls += 1
+            if self.calls < 3:
+                return FakeResponse(
+                    429,
+                    {"error": {"code": "1305", "message": "The service may be temporarily overloaded, please try again later"}},
+                    {"Retry-After": "0"},
+                )
+            return FakeResponse(200, {"choices": [{"message": {"content": "Анна снова работает"}}]})
+
+    sleeps = []
+    async def fake_sleep(delay):
+        sleeps.append(delay)
+
+    monkeypatch.setattr(main.asyncio, "sleep", fake_sleep)
+    fake = FakeClient()
+    payload, used_model = asyncio.run(
+        main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "unused", "anna")
+    )
+
+    assert fake.calls == 3
+    assert sleeps == [0.0, 0.0]
+    assert used_model == "glm-4.6v-flash"
+    assert payload["choices"][0]["message"]["content"] == "Анна снова работает"
+
+
 def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client, monkeypatch):
     client.post(
         "/api/register",

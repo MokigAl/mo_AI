@@ -81,6 +81,22 @@ def groq_fallback_model(primary_model):
     return MODEL_FALLBACK_NAME
 
 
+def is_zai_temporary_overload(response):
+    """Identify Z.AI's transient 1305 overload response (HTTP 429)."""
+    if getattr(response, "status_code", None) != 429:
+        return False
+    try:
+        payload = response.json()
+    except (ValueError, TypeError, AttributeError):
+        return False
+    error = payload.get("error", {}) if isinstance(payload, dict) else {}
+    if not isinstance(error, dict):
+        return False
+    code = str(error.get("code", "")).strip()
+    message = str(error.get("message", "")).lower()
+    return code == "1305" or "service may be temporarily overloaded" in message
+
+
 async def request_model_completion(client, messages, model, agent="mark"):
     """Request a completion from the private moAI server or Anna's dedicated Z.AI route."""
     if agent == "anna":
@@ -101,6 +117,19 @@ async def request_model_completion(client, messages, model, agent="mark"):
         if model.startswith("openai/gpt-oss-"):
             body["reasoning_effort"] = "medium"
     response = await client.post(endpoint, headers=headers, json=body)
+    if agent == "anna" and (urlsplit(base_url).hostname or "").lower() == "api.z.ai":
+        # Z.AI code 1305 is a temporary provider-side overload, not a bad key.
+        # Retry at most twice and respect Retry-After when the provider sends it.
+        for attempt in range(2):
+            if not is_zai_temporary_overload(response):
+                break
+            retry_after = getattr(response, "headers", {}).get("Retry-After")
+            try:
+                delay = float(retry_after) if retry_after is not None else float(2 ** attempt)
+            except (TypeError, ValueError):
+                delay = float(2 ** attempt)
+            await asyncio.sleep(min(max(delay, 0.0), 30.0))
+            response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
         fallback = groq_fallback_model(model)
