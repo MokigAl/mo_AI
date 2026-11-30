@@ -1058,3 +1058,18 @@ def test_unverified_account_is_blocked_from_app_api(client):
     assert blocked.status_code == 403
     assert client.post("/api/email/verify", headers=same_origin(), json={"code":main._TEST_EMAIL_CODE}).status_code == 200
     assert client.get("/api/chats").status_code == 200
+
+
+def test_account_deletion_removes_user_and_revokes_session(client):
+    assert register_account(client, "delete_me").status_code == 200
+    with main.db() as con:
+        con.execute(
+            "INSERT INTO chats(user_id,title,created_at,updated_at) VALUES (1,'Delete test',?,?,?)".replace(",?,?,?)", ",?,?)"),
+            (int(time.time()), int(time.time())),
+        )
+    deleted = client.delete("/api/account", headers=same_origin())
+    assert deleted.status_code == 200
+    assert client.get("/api/me").status_code == 401
+    with main.db() as con:
+        assert con.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"] == 0
+        assert con.execute("SELECT COUNT(*) AS n FROM chats").fetchone()["n"] == 0
