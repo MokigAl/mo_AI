@@ -1,5 +1,4 @@
-
-let mode='login',captchaSiteKey='',captchaWidgetId=null,captchaToken='',gateCaptchaWidgetId=null,gateCaptchaToken='',captchaScriptPromise=null,currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
+let mode='login',captchaSiteKey='',captchaWidgetId=null,captchaToken='',captchaScriptPromise=null,currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
  const {timeoutMs=180000,...fetchOptions}=opts;
@@ -14,12 +13,13 @@ async function api(url,opts={}){
 function tabs(){
  $('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;
  $('authBtn').textContent=mode==='register'?'Создать аккаунт':'Войти';$('password').autocomplete=mode==='register'?'new-password':'current-password';
- $('registerFields').classList.toggle('hidden',mode!=='register');$('email').required=mode==='register';$('authError').textContent='';
+ $('registerFields').classList.toggle('hidden',mode!=='register');$('authError').textContent='';
  if(mode==='register')setTimeout(()=>{captchaToken='';renderRegisterCaptcha()},150);
 }
 async function loadCaptchaConfig(){
- try{const cfg=await api('/api/public-config');captchaSiteKey=cfg.turnstile_site_key||'';
-  if(!captchaSiteKey){if(mode==='register')$('authError').textContent='CAPTCHA не настроена на сервере. Регистрация временно недоступна.';if(!$('emailGate').classList.contains('hidden'))$('emailGateError').textContent='CAPTCHA не настроена на сервере.';}
+ try{
+  const cfg=await api('/api/public-config');captchaSiteKey=cfg.turnstile_site_key||'';
+  if(!captchaSiteKey&&mode==='register')$('authError').textContent='CAPTCHA не настроена: администратору нужно добавить ключ сайта Cloudflare Turnstile в Render.';
  }catch(error){if(mode==='register')$('authError').textContent='Не удалось загрузить настройки CAPTCHA. Обнови страницу.';}
 }
 function loadTurnstileScript(){
@@ -34,52 +34,55 @@ async function renderRegisterCaptcha(){
   callback:token=>{captchaToken=token;$('authError').textContent=''},'expired-callback':()=>{captchaToken='';$('authError').textContent='Срок CAPTCHA истёк. Пройди проверку ещё раз.'},
   'error-callback':()=>{captchaToken='';$('authError').textContent='Ошибка CAPTCHA. Попробуй обновить проверку.'}})});
 }
-async function renderGateCaptcha(){
- if($('emailGateStart').classList.contains('hidden'))return;if(!captchaSiteKey){await loadCaptchaConfig();if(!captchaSiteKey)return}
- if(gateCaptchaWidgetId!==null||!$('gateCaptcha'))return;const loaded=await loadTurnstileScript();
- if(!loaded||!window.turnstile){$('emailGateError').textContent='Не удалось загрузить CAPTCHA. Проверь подключение и обнови страницу.';return}
- window.turnstile.ready(()=>{if(gateCaptchaWidgetId!==null||!$('gateCaptcha')||$('emailGateStart').classList.contains('hidden'))return;gateCaptchaWidgetId=window.turnstile.render('#gateCaptcha',{sitekey:captchaSiteKey,action:'email_gate',
-  callback:token=>{gateCaptchaToken=token;$('emailGateError').textContent=''},'expired-callback':()=>{gateCaptchaToken='';$('emailGateError').textContent='Срок CAPTCHA истёк. Пройди проверку ещё раз.'},
-  'error-callback':()=>{gateCaptchaToken='';$('emailGateError').textContent='Ошибка CAPTCHA. Попробуй обновить проверку.'}})});
-}
-async function beginEmailGate(){
- const err=$('emailGateError'),button=$('emailGateStart').querySelector('button');err.textContent='';
- if(!gateCaptchaToken){err.textContent='Сначала пройди CAPTCHA.';return}button.disabled=true;
- try{await api('/api/email/start',{method:'POST',body:JSON.stringify({email:$('gateEmail').value.trim(),turnstile_token:gateCaptchaToken})});
-  $('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden');$('gateCode').value='';$('gateCode').focus();
- }catch(e){err.textContent=e.message}finally{button.disabled=false;gateCaptchaToken='';if(window.turnstile&&gateCaptchaWidgetId!==null)window.turnstile.reset(gateCaptchaWidgetId)}
-}
-function resetEmailGateCode(){
- gateCaptchaToken='';$('emailGateError').textContent='';$('emailGateStart').classList.remove('hidden');$('emailGateVerify').classList.add('hidden');$('gateCode').value='';
- if(window.turnstile&&gateCaptchaWidgetId!==null)window.turnstile.reset(gateCaptchaWidgetId);setTimeout(renderGateCaptcha,150);
-}
-async function verifyEmailGate(){
- const err=$('emailGateError'),button=$('gateVerifyButton'),code=$('gateCode').value.replace(/\D/g,'').slice(0,6);err.textContent='';
- if(!/^\d{6}$/.test(code)){err.textContent='Введи все 6 цифр из письма.';return}button.disabled=true;
- try{await api('/api/email/verify',{method:'POST',body:JSON.stringify({code})});$('emailGate').classList.add('hidden');$('gateCode').value='';await start()}
- catch(e){err.textContent=e.message}finally{button.disabled=false}
-}
+function getKnownAccounts(){try{const value=JSON.parse(localStorage.getItem('moai_accounts')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,3):[]}catch{return []}}
+function rememberAccount(username){const items=[username,...getKnownAccounts().filter(x=>x.toLowerCase()!==username.toLowerCase())].slice(0,3);try{localStorage.setItem('moai_accounts',JSON.stringify(items))}catch{}}
 async function authSubmit(e){
  e.preventDefault();$('authBtn').disabled=true;$('authError').textContent='';
- try{let data={username:$('username').value.trim(),password:$('password').value};
-  if(mode==='register'){if(!captchaToken)throw Error('Сначала пройди CAPTCHA.');data={...data,email:$('email').value.trim(),turnstile_token:captchaToken}}
-  await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});$('password').value='';
-  if(mode==='register'){$('gateEmail').value=$('email').value.trim();$('gateCode').value='';$('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden');$('emailGate').classList.remove('hidden')}
-  await start();
+ try{
+  let data={username:$('username').value.trim(),password:$('password').value};
+  if(mode==='register'){if(!captchaToken)throw Error('Сначала пройди CAPTCHA.');data={...data,turnstile_token:captchaToken}}
+  const result=await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});
+  rememberAccount(result.username||data.username);$('password').value='';await start();
  }catch(e){$('authError').textContent=e.message}
  finally{$('authBtn').disabled=false;if(mode==='register'&&window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId)}}
 }
 async function start(){
- try{const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Аккаунт: '+me.username;renderAccountControls(me);if(!me.email_verified){$('emailGate').classList.remove('hidden');if(me.email){$('gateEmail').value=me.email;$('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden')}else{$('emailGateStart').classList.remove('hidden');$('emailGateVerify').classList.add('hidden');setTimeout(renderGateCaptcha,250)}return}else{$('emailGate').classList.add('hidden')}
- const results=await Promise.allSettled([loadSettings(),loadChats()]);
- const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
- if(userSettings.onboarding_completed===false)showOnboarding();else showReleaseNotes();
+ try{
+  const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Аккаунт: '+me.username;rememberAccount(me.username);renderAccountControls(me);
+  const results=await Promise.allSettled([loadSettings(),loadChats()]);
+  const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
+  if(userSettings.onboarding_completed===false)showOnboarding();else showReleaseNotes();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
 function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){$('sidebar').classList.toggle('mobile-open',open);$('scrim').classList.toggle('visible',open)}
-function renderAccountControls(me){const root=$('accountControls');if(!root)return;root.innerHTML='';if(me.email_verified&&me.linked_accounts?.length>1){const select=document.createElement('select');select.setAttribute('aria-label','Переключить аккаунт');for(const account of me.linked_accounts){const option=document.createElement('option');option.value=account.username;option.textContent=account.username+(account.username===me.username?' · текущий':'');option.selected=account.username===me.username;select.append(option)}select.addEventListener('change',async()=>{if(select.value===me.username)return;const password=prompt('Введи пароль аккаунта '+select.value);if(password===null){select.value=me.username;return}try{await api('/api/accounts/switch',{method:'POST',body:JSON.stringify({username:select.value,password})});resetAccountView();await start()}catch(e){alert(e.message);select.value=me.username}});root.append(select)}if(me.email_verified&&me.linked_accounts?.length<3){const add=document.createElement('button');add.type='button';add.className='secondary';add.textContent='＋ Добавить аккаунт';add.onclick=async()=>{await logout();mode='register';$('username').value='';$('password').value='';$('email').value=me.email||'';$('app').classList.add('hidden');$('auth').classList.remove('hidden');tabs()};root.append(add)}if(me.email_verified){const idBox=document.createElement('div');idBox.className='account-id-controls';const idInput=document.createElement('input');idInput.type='text';idInput.minLength=3;idInput.maxLength=24;idInput.autocomplete='username';idInput.placeholder='Новый ID';idInput.setAttribute('aria-label','Новый ID пользователя');idInput.value=me.username;const idPassword=document.createElement('input');idPassword.type='password';idPassword.autocomplete='current-password';idPassword.placeholder='Текущий пароль';idPassword.setAttribute('aria-label','Пароль для смены ID');const idButton=document.createElement('button');idButton.type='button';idButton.className='secondary';const availableAt=me.username_change_available_at;const cooldown=availableAt?Math.max(0,availableAt*1000-Date.now()):0;if(cooldown>0){idInput.disabled=true;idPassword.disabled=true;idButton.disabled=true;idButton.textContent='ID доступен '+new Date(availableAt*1000).toLocaleDateString()}else{idButton.textContent='Изменить ID';idButton.onclick=async()=>{try{const result=await api('/api/account/username',{method:'PATCH',body:JSON.stringify({username:idInput.value.trim(),password:idPassword.value})});resetAccountView();await start();}catch(e){alert(e.message)}}}idBox.append(idInput,idPassword,idButton);root.append(idBox)}const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='Удалить аккаунт';del.onclick=async()=>{if(!confirm('Удалить аккаунт '+me.username+' вместе с его чатами, памятью и настройками? Это действие нельзя отменить.'))return;const password=prompt('Для удаления введи пароль этого аккаунта:');if(password===null)return;try{await api('/api/account',{method:'DELETE',body:JSON.stringify({password})});resetAccountView();$('emailGate').classList.add('hidden');$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';$('username').value='';}catch(e){alert(e.message)}};root.append(del)}
+function renderAccountControls(me){
+ const root=$('accountControls');if(!root)return;root.innerHTML='';
+ const accounts=[...new Set([...getKnownAccounts(),me.username])].slice(0,3);
+ if(accounts.length>1){
+  const select=document.createElement('select');select.setAttribute('aria-label','Переключить аккаунт');
+  for(const username of accounts){const option=document.createElement('option');option.value=username;option.textContent=username+(username===me.username?' · текущий':'');option.selected=username===me.username;select.append(option)}
+  select.addEventListener('change',async()=>{if(select.value===me.username)return;const password=prompt('Введи пароль аккаунта '+select.value);if(password===null){select.value=me.username;return}try{await api('/api/accounts/switch',{method:'POST',body:JSON.stringify({username:select.value,password})});rememberAccount(select.value);resetAccountView();await start()}catch(e){alert(e.message);select.value=me.username}});
+  root.append(select);
+ }
+ if(accounts.length<3){
+  const add=document.createElement('button');add.type='button';add.className='secondary';add.textContent='＋ Добавить аккаунт';
+  add.onclick=async()=>{await logout();mode='register';$('username').value='';$('password').value='';$('app').classList.add('hidden');$('auth').classList.remove('hidden');tabs()};
+  root.append(add);
+ }
+ const idBox=document.createElement('div');idBox.className='account-id-controls';
+ const idInput=document.createElement('input');idInput.type='text';idInput.minLength=3;idInput.maxLength=24;idInput.autocomplete='username';idInput.placeholder='Новый ID';idInput.setAttribute('aria-label','Новый ID пользователя');idInput.value=me.username;
+ const idPassword=document.createElement('input');idPassword.type='password';idPassword.autocomplete='current-password';idPassword.placeholder='Текущий пароль';idPassword.setAttribute('aria-label','Пароль для смены ID');
+ const idButton=document.createElement('button');idButton.type='button';idButton.className='secondary';
+ const availableAt=me.username_change_available_at;const cooldown=availableAt?Math.max(0,availableAt*1000-Date.now()):0;
+ if(cooldown>0){idInput.disabled=true;idPassword.disabled=true;idButton.disabled=true;idButton.textContent='ID доступен '+new Date(availableAt*1000).toLocaleDateString()}
+ else{idButton.textContent='Изменить ID';idButton.onclick=async()=>{try{await api('/api/account/username',{method:'PATCH',body:JSON.stringify({username:idInput.value.trim(),password:idPassword.value})});resetAccountView();await start()}catch(e){alert(e.message)}}}
+ idBox.append(idInput,idPassword,idButton);root.append(idBox);
+ const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='Удалить аккаунт';
+ del.onclick=async()=>{if(!confirm('Удалить аккаунт '+me.username+' вместе с его чатами, памятью и настройками? Это действие нельзя отменить.'))return;const password=prompt('Для удаления введи пароль этого аккаунта:');if(password===null)return;try{await api('/api/account',{method:'DELETE',body:JSON.stringify({password})});try{localStorage.setItem('moai_accounts',JSON.stringify(getKnownAccounts().filter(x=>x.toLowerCase()!==me.username.toLowerCase())))}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';$('username').value=''}catch(e){alert(e.message)}};
+ root.append(del);
+}
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
 function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>',agents:'<rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/>',settings:'<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',memory:'<path d="M9 3H5a2 2 0 0 0-2 2v4h3v6H3v4a2 2 0 0 0 2 2h4v-3h6v3h4a2 2 0 0 0 2-2v-4h-3V9h3V5a2 2 0 0 0-2-2h-4v3H9V3Z"/><path d="M9 9h6v6H9z"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
@@ -546,4 +549,4 @@ async function clearAllMemory(){
 })();
 $('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('videoBtn').textContent='▣';$('photoAttachBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');tabs();loadCaptchaConfig().then(()=>{if(mode==='register')renderRegisterCaptcha();if(!$('emailGate').classList.contains('hidden')&&!$('emailGateStart').classList.contains('hidden'))renderGateCaptcha()});start();
+$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');tabs();loadCaptchaConfig().then(()=>{if(mode==='register')renderRegisterCaptcha()});start();
