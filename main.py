@@ -1297,9 +1297,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             ).fetchone()
             if owned_chat is None:
                 raise HTTPException(status_code=404, detail="Чат не найден.")
-            requested_agent = data.agent or (user.get("preferences") or {}).get("agent", "mark")
-            if requested_agent not in {"mark", "arina", "nikita"}:
-                raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
+            requested_agent = agent
             if owned_chat["agent"] != requested_agent:
                 raise HTTPException(status_code=409, detail="Этот чат принадлежит другому ИИ-агенту. Открой отдельный чат.")
             history = con.execute(
