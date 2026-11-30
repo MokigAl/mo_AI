@@ -340,3 +340,28 @@ def test_automatic_memory_rejects_sensitive_candidates():
     assert main.is_sensitive_memory_candidate("Мой email: user@example.com")
     assert main.is_sensitive_memory_candidate("Мой номер +7 999 123-45-67")
     assert not main.is_sensitive_memory_candidate("Пользователь любит фиолетовый цвет")
+
+
+def test_frontend_is_split_into_cacheable_assets(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert '/static/app.css?v=3' in page.text
+    assert '/static/app.js?v=3' in page.text
+    assert "<style>" not in page.text
+    assert "<script>" not in page.text
+
+    stylesheet = client.get("/static/app.css")
+    script = client.get("/static/app.js")
+    assert stylesheet.status_code == 200
+    assert script.status_code == 200
+    assert "--accent:#a18cf4" in stylesheet.text
+    assert "async function send" in script.text
+    assert "75000" in script.text
+
+def test_liquid_glass_agent_palettes_are_present():
+    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    css = css_path.read_text(encoding="utf-8")
+    assert ":root[data-agent=arina]" in css
+    assert ":root[data-agent=nikita]" in css
+    assert ":root[data-agent=mark]" in css
+    assert "prefers-reduced-motion:reduce" in css
