@@ -36,7 +36,10 @@ MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
-VISION_MODEL = os.getenv("VISION_MODEL", "qwen/qwen3.8-27b").strip()
+# Anna uses only the independently hosted moAI model endpoint. No third-party fallback.
+MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
+MOAI_MODEL_API_KEY = os.getenv("MOAI_MODEL_API_KEY", "").strip()
+MOAI_MODEL_NAME = os.getenv("MOAI_MODEL_NAME", "moai-anna").strip()
 
 
 def is_groq_tool_choice_error(response):
@@ -67,11 +70,20 @@ def groq_fallback_model(primary_model):
 
 
 async def request_model_completion(client, messages, model, agent="mark"):
-    """Request a plain-text answer and recover from GPT-OSS phantom tool calls."""
-    endpoint = MODEL_BASE_URL.rstrip("/") + "/chat/completions"
-    headers = {"Authorization": f"Bearer {MODEL_API_KEY}"}
+    """Request a completion; Anna is pinned to the self-hosted moAI inference server."""
+    if agent == "anna":
+        if not MOAI_MODEL_BASE_URL:
+            raise RuntimeError("The self-hosted moAI model endpoint is not configured.")
+        base_url = MOAI_MODEL_BASE_URL
+        api_key = MOAI_MODEL_API_KEY
+    else:
+        base_url = MODEL_BASE_URL.rstrip("/")
+        api_key = MODEL_API_KEY
+
+    endpoint = base_url + "/chat/completions"
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     body = {"model": model, "messages": messages, "temperature": 0.7}
-    is_groq = (urlsplit(MODEL_BASE_URL).hostname or "").lower() == "api.groq.com"
+    is_groq = agent != "anna" and (urlsplit(base_url).hostname or "").lower() == "api.groq.com"
     if is_groq:
         body["tool_choice"] = "none"
         if model.startswith("openai/gpt-oss-"):
@@ -1397,7 +1409,12 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         if not valid_signature or not image_bytes or len(image_bytes) > 8 * 1024 * 1024:
             raise HTTPException(status_code=422, detail="Файл не является поддерживаемым изображением или превышает 8 МБ.")
         validated_images.append(image_data)
-    if not MODEL_API_KEY:
+    if agent == "anna" and not MOAI_MODEL_BASE_URL:
+        raise HTTPException(
+            status_code=503,
+            detail="Собственная модель moAI ещё не развёрнута. Анна не переключается на сторонние ИИ-сервисы.",
+        )
+    if agent != "anna" and not MODEL_API_KEY:
         raise HTTPException(status_code=503, detail="Модель не подключена. Проверь MODEL_API_KEY в Render.")
 
     history = []
@@ -1592,7 +1609,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     model_started = time.monotonic()
     try:
         selected_model = (
-            VISION_MODEL if agent == "anna" else
+            MOAI_MODEL_NAME if agent == "anna" else
             os.getenv("MODEL_NAME_PRO", "").strip() if agent == "arina" and os.getenv("MODEL_NAME_PRO", "").strip()
             else os.getenv("MODEL_NAME_CODE", "").strip() if agent == "nikita" and os.getenv("MODEL_NAME_CODE", "").strip()
             else MODEL_NAME
