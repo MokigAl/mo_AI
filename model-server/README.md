@@ -4,18 +4,18 @@ This folder contains the first reproducible self-hosted inference launcher for A
 
 ## What this does — and does not do
 
-- Runs the open-weight Qwen3.5 27B GPTQ-Int4 checkpoint on our own GPU host.
+- Runs the open-weight Qwen3.5-9B checkpoint on our own GPU host.
 - Names the served model `moai-anna`, matching the default `MOAI_MODEL_NAME` in the app.
 - Requires an API key and binds vLLM to localhost by default.
 - Does **not** make the base Qwen checkpoint an original moAI foundation model. This is the first privately hosted base model. The moAI-Anna fine-tuned checkpoint/adapters and evaluation set are later work.
 
-The official Qwen model instructions currently specify the vLLM main/nightly build for Qwen3.5 and give a four-GPU tensor-parallel example for the GPTQ-Int4 variant. Check the linked model card again before provisioning hardware because inference support and requirements can change.
+The official Qwen instructions currently require the vLLM main/nightly build for Qwen3.5. The 9B model card gives a tensor-parallel-size 1 example, making it a more realistic first deployment. Check the model card again before provisioning hardware because inference support and requirements can change.
 
 ## Hardware and hosting
 
-The official GPTQ-Int4 example uses tensor parallel size 4. Treat four compatible NVIDIA GPUs as the initial planning baseline, not a guarantee that every four-GPU machine will fit the model. Actual VRAM, GPU interconnect, CUDA/driver compatibility, context length, image workload and concurrency all matter. Do not rent or buy hardware until the exact provider instance has been checked against the current model instructions and a short benchmark.
+The first deployment target is Qwen3.5-9B on one compatible NVIDIA GPU. At bfloat16, 9B parameters alone represent roughly 18 GB of weights before runtime, vision and KV-cache overhead, so a GPU with more memory is preferable; the exact requirement must be benchmarked with the selected context length. The official 9B model card shows tensor parallel size 1.
 
-A full-precision Qwen3.5-27B deployment has a much higher memory requirement; the official example uses eight GPUs. The quantized checkpoint is the more practical first deployment target.
+Upgrade path: Qwen3.5-27B-GPTQ-Int4. Its official example uses tensor parallel size 4 and quantization `moe_wna16`. A full-precision 27B deployment has a much higher memory requirement. Treat these examples as planning references, not guarantees; verify VRAM, GPU interconnect, CUDA/driver compatibility, context length, image workload and concurrency before renting or buying hardware.
 
 ## Install on an Ubuntu GPU host
 
@@ -36,12 +36,12 @@ uv pip install vllm --torch-backend=auto --extra-index-url https://wheels.vllm.a
 ```bash
 export MOAI_MODEL_API_KEY='set-a-long-random-secret-on-the-server'
 export MOAI_MODEL_NAME='moai-anna'
-export MOAI_TENSOR_PARALLEL_SIZE=4
-export MOAI_MAX_MODEL_LEN=32768
+export MOAI_TENSOR_PARALLEL_SIZE=1
+export MOAI_MAX_MODEL_LEN=16384
 bash model-server/start.sh
 ```
 
-The first run downloads model weights and can take time. The default 32K context is deliberately conservative; increase it only after measuring memory headroom. The model's native context length is not a sensible initial GPU allocation target.
+The first run downloads model weights and can take time. The default 16K context is deliberately conservative; increase it only after measuring memory headroom. The model's native context length is not a sensible initial GPU allocation target.
 
 ## Network security
 
@@ -77,7 +77,7 @@ Anna is intentionally fail-closed: if the private model endpoint is missing or u
 
 ## References
 
-- [Qwen3.5-27B-GPTQ-Int4 model card](https://huggingface.co/Qwen/Qwen3.5-27B-GPTQ-Int4)
+- [Qwen3.5-27B-GPTQ-Int4 model card](https://huggingface.co/Qwen/Qwen3.5-9B)
 - [vLLM Qwen3.5 recipe](https://docs.vllm.ai/projects/recipes/en/latest/Qwen/Qwen3.5.html)
 - [vLLM supported models](https://docs.vllm.ai/en/stable/models/supported_models/)
 
