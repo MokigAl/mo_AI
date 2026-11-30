@@ -641,7 +641,7 @@ def test_anna_requires_an_image_and_rejects_images_for_other_agents(client):
     assert wrong_agent.status_code == 422
 
 
-def test_anna_vision_request_uses_vision_model_and_sends_image(client, monkeypatch):
+def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, monkeypatch):
     client.post(
         "/api/register",
         headers=same_origin(),
