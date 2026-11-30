@@ -5,31 +5,25 @@ async function api(url,opts={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
  try{
   let response;
-  try{
-   response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}});
-  }catch(error){
-   if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');
-   throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.');
-  }
-  const raw=await response.text();
-  let data=null;
+  try{response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}})}
+  catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.')}
+  const raw=await response.text();let data=null;
   try{data=raw?JSON.parse(raw):{}}catch{}
-  const isHtmlError=/text\/html/i.test(response.headers.get('content-type')||'')||/^\s*(?:<!doctype html|<html\b)/i.test(raw);
+  const detail=data&&typeof data.detail==='string'?data.detail:'';
+  const html=/<!doctype|<html|<head|<body|<script|<style/i.test(detail)||/text\/html/i.test(response.headers.get('content-type')||'')||/^\s*(?:<!doctype html|<html\b)/i.test(raw);
   if(!response.ok){
-   let message=data&&typeof data.detail==='string'?data.detail:'';
-   if(!message&&response.status===502)message='Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.';
-   else if(!message&&response.status===503)message='Сервис moAI временно недоступен (503). Попробуй ещё раз чуть позже.';
-   else if(!message&&isHtmlError)message='Сервер вернул страницу ошибки вместо ответа. Попробуй обновить страницу.';
-   else if(!message)message='Ошибка сервера HTTP '+response.status+'. Попробуй ещё раз.';
+   let message='';
+   if(response.status===502)message='Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.';
+   else if(response.status===503)message='Сервис moAI временно недоступен (503). Попробуй ещё раз чуть позже.';
+   else if(!html&&detail.length>0&&detail.length<500)message=detail;
+   else if(html)message='Сервер вернул страницу ошибки вместо ответа. Попробуй обновить страницу.';
+   else message='Ошибка сервера HTTP '+response.status+'. Попробуй ещё раз.';
    const error=new Error(message);error.status=response.status;throw error;
   }
-  if(!raw)return {};
-  if(data===null)throw Error('Сервер вернул некорректный ответ. Обнови страницу и попробуй снова.');
-  return data;
- }catch(error){
-  if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');
-  throw error;
- }finally{clearTimeout(timeout)}
+  if(html||data===null)throw Error('Сервер вернул некорректный ответ. Обнови страницу и попробуй снова.');
+  return data??{};
+ }catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw error}
+ finally{clearTimeout(timeout)}
 }
 function tabs(){
  $('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;
