@@ -526,6 +526,21 @@ def init_db():
         )
 
 
+def cleanup_expired_records(now: Optional[int] = None):
+    """Enforce retention continuously, not only when the server starts."""
+    current_time = int(now if now is not None else time.time())
+    with db() as con:
+        con.execute("DELETE FROM sessions WHERE expires_at <= ?", (current_time,))
+        con.execute(
+            "DELETE FROM auth_limits WHERE window_started < ?",
+            (current_time - AUTH_WINDOW_SECONDS,),
+        )
+        con.execute(
+            "DELETE FROM chats WHERE updated_at < ?",
+            (current_time - CHAT_RETENTION_DAYS * 86400,),
+        )
+
+
 init_db()
 
 
@@ -1127,12 +1142,18 @@ async def process_memory_queue(max_jobs: int = 5):
 
 
 async def memory_worker():
+    last_maintenance = 0
     while True:
         try:
+            now = int(time.time())
+            if now - last_maintenance >= 3600:
+                cleanup_expired_records(now)
+                last_maintenance = now
             await process_memory_queue(10)
         except asyncio.CancelledError:
             raise
         except Exception:
+            # Maintenance or memory extraction must never stop the worker loop.
             pass
         await asyncio.sleep(5)
 
