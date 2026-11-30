@@ -1642,7 +1642,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         selected_model = (
             MOAI_MODEL_NAME if agent == "anna" else MODEL_NAME
         )
-        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(150.0, connect=10.0)) as client:
             payload, used_model = await request_model_completion(client, messages, selected_model, agent)
             answer = payload["choices"][0]["message"]["content"]
             if not isinstance(answer, str) or not answer.strip():
