@@ -76,3 +76,46 @@ def test_social_mutations_reject_cross_origin(client):
     assert register(client, "origin_user").status_code == 200
     response = client.post("/api/social/posts", json={"body": "Blocked"})
     assert response.status_code == 403
+
+
+def test_post_reactions_and_comments_are_persisted_and_private(client):
+    assert register(client, "engagement_owner").status_code == 200
+    created = client.post("/api/social/posts", headers={"Origin": "http://testserver"},
+        json={"body": "Post with engagement"})
+    assert created.status_code == 200
+    post_id = created.json()["id"]
+
+    reaction = client.put(f"/api/social/posts/{post_id}/reaction",
+        headers={"Origin": "http://testserver"}, json={"reaction": "love"})
+    assert reaction.status_code == 200
+    assert reaction.json()["reactions_count"] == 1
+    feed = client.get("/api/social/feed").json()
+    assert feed[0]["my_reaction"] == "love"
+    assert feed[0]["reactions_count"] == 1
+
+    comment = client.post(f"/api/social/posts/{post_id}/comments",
+        headers={"Origin": "http://testserver"}, json={"body": "Nice post!"})
+    assert comment.status_code == 200
+    comments = client.get(f"/api/social/posts/{post_id}/comments").json()
+    assert len(comments) == 1
+    assert comments[0]["body"] == "Nice post!"
+    assert comments[0]["author"]["username"] == "engagement_owner"
+
+    removed = client.delete(f"/api/social/posts/{post_id}/reaction",
+        headers={"Origin": "http://testserver"})
+    assert removed.status_code == 200
+    assert client.get("/api/social/feed").json()[0]["reactions_count"] == 0
+
+
+def test_reactions_and_comments_enforce_origin_and_reaction_allowlist(client):
+    assert register(client, "engagement_security").status_code == 200
+    created = client.post("/api/social/posts", headers={"Origin": "http://testserver"},
+        json={"body": "Secure post"})
+    post_id = created.json()["id"]
+    blocked = client.put(f"/api/social/posts/{post_id}/reaction", json={"reaction": "like"})
+    assert blocked.status_code == 403
+    invalid = client.put(f"/api/social/posts/{post_id}/reaction",
+        headers={"Origin": "http://testserver"}, json={"reaction": "javascript"})
+    assert invalid.status_code == 422
+    blocked_comment = client.post(f"/api/social/posts/{post_id}/comments", json={"body": "No origin"})
+    assert blocked_comment.status_code == 403
