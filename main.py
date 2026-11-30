@@ -209,7 +209,7 @@ async def get_current_weather(message):
             "ok": False,
             "text": "Для прогноза погоды не удалось определить город. Попроси пользователя назвать город.",
         }
-    timeout = httpx.Timeout(12.0, connect=6.0)
+    timeout = httpx.Timeout(8.0, connect=3.0)
     async with httpx.AsyncClient(timeout=timeout, follow_redirects=True) as client:
         try:
             geo = await client.get(
@@ -1405,7 +1405,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     messages.append({"role": "user", "content": message})
 
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=15.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
             api_response = await client.post(
                 MODEL_BASE_URL.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
