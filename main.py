@@ -689,7 +689,7 @@ async def extract_memory(user_id: int, user_message: str, assistant_answer: str)
             "Если пользователь уточнил или изменил существующий факт, обнови его, указав ID существующей записи. "
             "Новые факты добавляй с id=null. Не создавай дубликаты. Важность: 1 — низкая, 5 — очень высокая. "
             "Категории: preference, interest, goal, project, context, other. "
-            "Верни только JSON-объект: {\\"upsert\\":[{\\"id\\":null,\\"category\\":\\"project\\",\\"content\\":\\"...\\",\\"importance\\":4}],\\"delete_ids\\":[]} . "
+            "Верни только JSON-объект с ключами upsert и delete_ids. В upsert передавай массив объектов с полями id, category, content и importance. "
             "delete_ids разрешены только если пользователь прямо просит забыть/удалить конкретную информацию из памяти. "
             "Если сохранять нечего, верни пустые массивы.\n\n"
             f"ПРЯМАЯ ПРОСЬБА ЗАБЫТЬ ОБ ИНФОРМАЦИИ: {'да' if forget_requested else 'нет'}\n"
