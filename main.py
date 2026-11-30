@@ -1287,6 +1287,10 @@ class AccountSwitchInput(BaseModel):
 @app.post("/api/accounts/switch")
 def switch_account(data: AccountSwitchInput, request: Request, response: Response, user=Depends(current_user)):
     check_same_origin(request)
+    switch_ip_key = "account-switch-ip:" + client_ip(request)
+    switch_user_key = "account-switch-user:" + hashlib.sha256(data.username.strip().lower().encode("utf-8")).hexdigest()
+    enforce_rate_limit(switch_ip_key)
+    enforce_rate_limit(switch_user_key)
     with db() as con:
         current = con.execute("SELECT email, email_verified_at FROM users WHERE id=?", (user["id"],)).fetchone()
         target = con.execute("SELECT id, username, password_hash, email, email_verified_at FROM users WHERE LOWER(username)=LOWER(?)", (data.username.strip(),)).fetchone()
@@ -1298,6 +1302,7 @@ def switch_account(data: AccountSwitchInput, request: Request, response: Respons
             raise HTTPException(status_code=401, detail="Неверный пароль аккаунта.")
         raw_token = create_session_in_transaction(con, target["id"])
     set_session_cookie(response, raw_token)
+    clear_rate_limit(switch_user_key)
     return {"ok": True, "username": target["username"]}
 
 
