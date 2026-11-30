@@ -4,6 +4,7 @@
  --lg-edge:rgba(255,255,255,.22);
  --lg-glow:rgba(255,255,255,.13);
  --lg-dock:rgba(24,34,51,.58);
+ --lg-blur:14px;
 }
 :root[data-theme=light]{
  --lg-edge:rgba(255,255,255,.78);
@@ -28,8 +29,8 @@ body:after{width:38vw;height:38vw;min-width:240px;min-height:240px;right:-14vw;b
 .glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,
 .agent-menu,.tool-folder-menu,.onboarding-card,.release-card,.media-menu,
 .memory-overlay,.memory-edit-overlay,.settings-overlay,.onboarding-overlay{
- -webkit-backdrop-filter:blur(26px) saturate(175%);
- backdrop-filter:blur(26px) saturate(175%);
+ -webkit-backdrop-filter:blur(var(--lg-blur)) saturate(165%);
+ backdrop-filter:blur(var(--lg-blur)) saturate(165%);
 }
 .side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,
 .tool-folder-menu,.onboarding-card,.release-card,.media-menu{
@@ -58,8 +59,8 @@ button:hover{box-shadow:0 5px 16px rgba(0,0,0,.09)}
  transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:5px;
  width:max-content;max-width:calc(100vw - 24px);padding:7px;
  border:1px solid var(--lg-edge);border-radius:24px;
- background:var(--lg-dock);-webkit-backdrop-filter:blur(30px) saturate(190%);
- backdrop-filter:blur(30px) saturate(190%);
+ background:var(--lg-dock);-webkit-backdrop-filter:blur(18px) saturate(180%);
+ backdrop-filter:blur(18px) saturate(180%);
  box-shadow:0 15px 44px rgba(0,0,0,.22),inset 0 1px 0 var(--lg-glow);
 }
 .lg-dock button{
@@ -71,8 +72,7 @@ button:hover{box-shadow:0 5px 16px rgba(0,0,0,.09)}
 .lg-dock button[aria-current=page]{color:var(--accent);background:var(--tint);border-color:color-mix(in srgb,var(--accent) 25%,transparent);box-shadow:inset 0 1px 0 var(--lg-glow)}
 .lg-dock button:active svg{animation:lg-icon-pop .36s cubic-bezier(.2,.8,.2,1)}
 @keyframes lg-icon-pop{50%{transform:translateY(-4px) scale(1.12)}}
-.main{padding-bottom:76px!important}
-.composer{margin-bottom:76px!important}
+.composer{margin-bottom:calc(64px + env(safe-area-inset-bottom,0px))!important}
 .messages{scroll-behavior:smooth}
 .welcome-mark{box-shadow:0 8px 26px var(--tint);animation:lg-float 4s ease-in-out infinite}
 @keyframes lg-float{50%{transform:translateY(-4px)}}
@@ -84,11 +84,13 @@ input,textarea,select{transition:border-color .2s ease,box-shadow .2s ease,backg
  .lg-dock{width:calc(100vw - 22px);justify-content:space-around;gap:2px;padding:6px;border-radius:22px}
  .lg-dock button{flex:1;min-width:0;height:44px;padding:0 5px;flex-direction:column;gap:3px;font-size:10px}
  .lg-dock button svg{width:18px;height:18px}
- .main{padding-bottom:78px!important}
- .composer{margin-bottom:78px!important}
- .top{position:sticky;top:0}
+ .composer{margin-bottom:calc(64px + env(safe-area-inset-bottom,0px))!important}
+ .side{position:fixed!important}
+ .top{position:sticky!important;top:0}
 }
 @media(max-width:360px){.lg-dock button{font-size:9px}.lg-dock button svg{width:17px;height:17px}}
+@media(max-width:760px){:root{--lg-blur:10px}.lg-dock{-webkit-backdrop-filter:blur(14px) saturate(170%);backdrop-filter:blur(14px) saturate(170%)}}
+@media(prefers-reduced-transparency:reduce){.glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,.tool-folder-menu,.onboarding-card,.release-card,.media-menu,.lg-dock{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:var(--solid)!important}}
 @supports not ((backdrop-filter:blur(1px))){.lg-dock,.side,.top,.composer{background:var(--panel)!important}}
 @media(prefers-reduced-motion:reduce){
  body:before,body:after,.welcome-mark{animation:none!important}
