@@ -145,3 +145,18 @@ def test_memory_retrieval_prioritizes_relevant_facts():
     ]
     selected = main.select_relevant_memories(rows, "Помоги продолжить разработку игры на Unity", limit=2)
     assert selected[0]["content"] == "Пользователь разрабатывает игру на Unity"
+
+def test_rate_limit_counts_atomically_and_resets_after_window(client, monkeypatch):
+    clock = [1_000]
+    monkeypatch.setattr(main.time, "time", lambda: clock[0])
+
+    for _ in range(3):
+        main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+
+    with pytest.raises(main.HTTPException) as blocked:
+        main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
+    assert blocked.value.status_code == 429
+    assert blocked.value.headers["Retry-After"] == "60"
+
+    clock[0] += 61
+    main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
