@@ -68,9 +68,12 @@ async def request_model_completion(client, messages, model, agent="mark"):
     """Request a plain-text answer and recover from GPT-OSS phantom tool calls."""
     endpoint = MODEL_BASE_URL.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {MODEL_API_KEY}"}
-    body = {"model": model, "messages": messages, "temperature": 0.7, "tool_choice": "none"}
-    if model.startswith("openai/gpt-oss-"):
-        body["reasoning_effort"] = "high" if agent in {"arina", "nikita"} else "medium"
+    body = {"model": model, "messages": messages, "temperature": 0.7}
+    is_groq = (urlsplit(MODEL_BASE_URL).hostname or "").lower() == "api.groq.com"
+    if is_groq:
+        body["tool_choice"] = "none"
+        if model.startswith("openai/gpt-oss-"):
+            body["reasoning_effort"] = "high" if agent in {"arina", "nikita"} else "medium"
     response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if response.status_code == 400 and is_groq_tool_choice_error(response):
