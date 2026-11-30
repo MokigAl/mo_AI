@@ -1,0 +1,97 @@
+/* moAI Liquid Glass refresh — layered glass, responsive dock, subtle motion */
+:root{
+ --lg-glass:color-mix(in srgb,var(--panel) 64%,transparent);
+ --lg-edge:rgba(255,255,255,.22);
+ --lg-glow:rgba(255,255,255,.13);
+ --lg-dock:rgba(24,34,51,.58);
+}
+:root[data-theme=light]{
+ --lg-edge:rgba(255,255,255,.78);
+ --lg-glow:rgba(255,255,255,.9);
+ --lg-dock:rgba(255,255,255,.64);
+}
+html,body{min-height:100%;overscroll-behavior:none}
+body{position:relative;isolation:isolate;overflow-x:hidden}
+body:before,body:after{
+ content:"";position:fixed;z-index:-1;pointer-events:none;border-radius:50%;
+ filter:blur(58px);opacity:.48;will-change:transform;
+}
+body:before{width:42vw;height:42vw;min-width:260px;min-height:260px;left:-13vw;top:-18vw;
+ background:radial-gradient(circle,rgba(70,145,235,.25),rgba(70,145,235,0) 68%);
+ animation:lg-drift-a 22s ease-in-out infinite alternate}
+body:after{width:38vw;height:38vw;min-width:240px;min-height:240px;right:-14vw;bottom:-18vw;
+ background:radial-gradient(circle,rgba(155,180,210,.19),transparent 70%);
+ animation:lg-drift-b 26s ease-in-out infinite alternate}
+:root[data-theme=light] body:before{opacity:.55}
+@keyframes lg-drift-a{to{transform:translate3d(9vw,8vh,0) scale(1.12)}}
+@keyframes lg-drift-b{to{transform:translate3d(-8vw,-7vh,0) scale(.9)}}
+.glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,
+.agent-menu,.tool-folder-menu,.onboarding-card,.release-card,.media-menu,
+.memory-overlay,.memory-edit-overlay,.settings-overlay,.onboarding-overlay{
+ -webkit-backdrop-filter:blur(26px) saturate(175%);
+ backdrop-filter:blur(26px) saturate(175%);
+}
+.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,
+.tool-folder-menu,.onboarding-card,.release-card,.media-menu{
+ position:relative;overflow:hidden;
+ border:1px solid var(--lg-edge)!important;
+ box-shadow:0 18px 48px rgba(0,0,0,.16),inset 0 1px 0 var(--lg-glow),inset 0 -1px 0 rgba(255,255,255,.035)!important;
+}
+.side:before,.top:before,.composer:before,.memory-panel:before,.settings-panel:before,
+.onboarding-card:before,.release-card:before{
+ content:"";position:absolute;inset:0 0 auto;height:1px;pointer-events:none;
+ background:linear-gradient(90deg,transparent,rgba(255,255,255,.48),transparent);opacity:.7
+}
+.top{z-index:15;transform-origin:top center;transition:height .28s cubic-bezier(.2,.8,.2,1),margin .28s ease,transform .28s ease,background .25s ease}
+.top.lg-compact{height:48px!important;min-height:48px!important;margin-top:5px!important;transform:scale(.985)}
+.top.lg-compact .top-title b{font-size:14px}
+.composer{z-index:12;transition:box-shadow .25s ease,transform .25s ease}
+.composer:focus-within{box-shadow:0 18px 48px rgba(0,0,0,.2),0 0 0 3px var(--tint),inset 0 1px 0 var(--lg-glow)!important}
+button,.settings-tab,.chatitem,.memory-item{ -webkit-tap-highlight-color:transparent}
+button{transition:transform .24s cubic-bezier(.2,.9,.25,1.35),box-shadow .22s ease,background .22s ease,border-color .22s ease}
+button:active{transform:translateY(1px) scale(.94)!important;box-shadow:inset 0 1px 5px rgba(0,0,0,.14)}
+button:hover{box-shadow:0 5px 16px rgba(0,0,0,.09)}
+.lg-ripple{position:absolute;border-radius:50%;pointer-events:none;background:rgba(255,255,255,.28);transform:scale(0);animation:lg-ripple .55s ease-out forwards}
+@keyframes lg-ripple{to{transform:scale(1);opacity:0}}
+.lg-dock{
+ position:fixed;z-index:140;left:50%;bottom:max(12px,env(safe-area-inset-bottom,0px));
+ transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:5px;
+ width:max-content;max-width:calc(100vw - 24px);padding:7px;
+ border:1px solid var(--lg-edge);border-radius:24px;
+ background:var(--lg-dock);-webkit-backdrop-filter:blur(30px) saturate(190%);
+ backdrop-filter:blur(30px) saturate(190%);
+ box-shadow:0 15px 44px rgba(0,0,0,.22),inset 0 1px 0 var(--lg-glow);
+}
+.lg-dock button{
+ position:relative;display:flex;align-items:center;justify-content:center;gap:7px;
+ min-width:48px;height:44px;padding:0 13px;border:1px solid transparent;border-radius:17px;
+ color:var(--muted);background:transparent;font:600 12px/1 system-ui,-apple-system,sans-serif;
+}
+.lg-dock button svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lg-dock button[aria-current=page]{color:var(--accent);background:var(--tint);border-color:color-mix(in srgb,var(--accent) 25%,transparent);box-shadow:inset 0 1px 0 var(--lg-glow)}
+.lg-dock button:active svg{animation:lg-icon-pop .36s cubic-bezier(.2,.8,.2,1)}
+@keyframes lg-icon-pop{50%{transform:translateY(-4px) scale(1.12)}}
+.main{padding-bottom:76px!important}
+.composer{margin-bottom:76px!important}
+.messages{scroll-behavior:smooth}
+.welcome-mark{box-shadow:0 8px 26px var(--tint);animation:lg-float 4s ease-in-out infinite}
+@keyframes lg-float{50%{transform:translateY(-4px)}}
+.msg-enter{animation:lg-enter .3s cubic-bezier(.2,.8,.2,1) both}
+@keyframes lg-enter{from{opacity:0;transform:translateY(9px) scale(.99)}to{opacity:1;transform:none}}
+input,textarea,select{transition:border-color .2s ease,box-shadow .2s ease,background .2s ease}
+.memory-item,.settings-tab{transition:transform .2s ease,background .2s ease,border-color .2s ease}
+@media(max-width:760px){
+ .lg-dock{width:calc(100vw - 22px);justify-content:space-around;gap:2px;padding:6px;border-radius:22px}
+ .lg-dock button{flex:1;min-width:0;height:44px;padding:0 5px;flex-direction:column;gap:3px;font-size:10px}
+ .lg-dock button svg{width:18px;height:18px}
+ .main{padding-bottom:78px!important}
+ .composer{margin-bottom:78px!important}
+ .top{position:sticky;top:0}
+}
+@media(max-width:360px){.lg-dock button{font-size:9px}.lg-dock button svg{width:17px;height:17px}}
+@supports not ((backdrop-filter:blur(1px))){.lg-dock,.side,.top,.composer{background:var(--panel)!important}}
+@media(prefers-reduced-motion:reduce){
+ body:before,body:after,.welcome-mark{animation:none!important}
+ .lg-dock button:active svg,.msg-enter{animation:none!important}
+ button,.top,.composer{transition:none!important}
+}
