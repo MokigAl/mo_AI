@@ -102,86 +102,86 @@ def is_zai_temporary_overload(response):
     return code == "1305" or "service may be temporarily overloaded" in message
 
 
-async def request_model_completion(client, messages, model, agent="mark"):
-    """Request a completion, with transient-provider retries and Anna's Gemini-to-Z.AI fallback."""
-    if agent == "anna":
-        providers = []
-        if MOAI_MODEL_BASE_URL and MOAI_MODEL_API_KEY:
-            # The explicitly configured private runtime remains authoritative.
-            providers.append((MOAI_MODEL_BASE_URL, MOAI_MODEL_API_KEY, MOAI_MODEL_NAME, "private"))
-        else:
-            if ANNA_GEMINI_API_KEY:
-                providers.append((ANNA_GEMINI_BASE_URL, ANNA_GEMINI_API_KEY, ANNA_GEMINI_MODEL, "gemini"))
-            if ANNA_ZAI_API_KEY:
-                providers.append((ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL, "zai"))
-        if not providers:
-            raise RuntimeError("Anna has no configured model provider.")
-    else:
-        providers = [(MODEL_BASE_URL.rstrip("/"), MODEL_API_KEY, model, "mark")]
+def is_transient_provider_error(response):
+    """Return whether a provider response is likely to recover on retry."""
+    return getattr(response, "status_code", None) in {408, 429, 500, 502, 503, 504}
 
-    last_transient_response = None
-    for provider_index, (base_url, api_key, configured_model, provider) in enumerate(providers):
-        endpoint = base_url.rstrip("/") + "/chat/completions"
-        headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-        active_model = configured_model
+
+def retry_delay(response, attempt):
+    """Use Retry-After when valid, otherwise a short exponential backoff."""
+    retry_after = getattr(response, "headers", {}).get("Retry-After")
+    try:
+        delay = float(retry_after) if retry_after is not None else float(2 ** attempt)
+    except (TypeError, ValueError):
+        delay = float(2 ** attempt)
+    return min(max(delay, 0.0), 30.0)
+
+
+async def request_model_completion(client, messages, model, agent="mark"):
+    """Request a completion, retry transient overloads, and fail over Anna from Gemini to Z.AI."""
+    if agent == "anna":
+        base_url, api_key, configured_model = anna_provider_config()
+        if not base_url or not api_key:
+            raise RuntimeError("Anna has no configured model provider.")
+        model = configured_model
+    else:
+        base_url = MODEL_BASE_URL.rstrip("/")
+        api_key = MODEL_API_KEY
+
+    def request_parts(provider_url, provider_key, provider_model):
+        endpoint = provider_url.rstrip("/") + "/chat/completions"
+        headers = {"Authorization": f"Bearer {provider_key}"} if provider_key else {}
         body = {
-            "model": active_model,
+            "model": provider_model,
             "messages": messages,
             "temperature": 0.7,
             "max_tokens": {"mark": 500, "anna": 3600}.get(agent, 500),
         }
-        is_groq = (urlsplit(base_url).hostname or "").lower() == "api.groq.com"
-        if is_groq and agent == "mark":
+        is_groq_endpoint = (urlsplit(provider_url).hostname or "").lower() == "api.groq.com"
+        if is_groq_endpoint and agent == "mark":
             body["tool_choice"] = "none"
-            if active_model.startswith("openai/gpt-oss-"):
+            if provider_model.startswith("openai/gpt-oss-"):
                 body["reasoning_effort"] = "medium"
+        return endpoint, headers, body
 
-        response = None
-        for attempt in range(3):
-            response = await client.post(endpoint, headers=headers, json=body)
-            retryable = (
-                provider == "gemini"
-                and response.status_code in (408, 429, 500, 502, 503, 504)
-            ) or (
-                provider == "zai" and is_zai_temporary_overload(response)
-            )
-            if not retryable:
+    endpoint, headers, body = request_parts(base_url, api_key, model)
+    response = await client.post(endpoint, headers=headers, json=body)
+    provider_host = (urlsplit(base_url).hostname or "").lower()
+
+    # Retry Gemini transient errors twice before switching to the configured Z.AI backup.
+    if agent == "anna" and provider_host == "generativelanguage.googleapis.com":
+        for attempt in range(2):
+            if not is_transient_provider_error(response):
                 break
-            last_transient_response = response
-            if attempt < 2:
-                retry_after = getattr(response, "headers", {}).get("Retry-After")
-                try:
-                    delay = float(retry_after) if retry_after is not None else float(2 ** attempt)
-                except (TypeError, ValueError):
-                    delay = float(2 ** attempt)
-                await asyncio.sleep(min(max(delay, 0.0), 30.0))
+            await asyncio.sleep(retry_delay(response, attempt))
+            response = await client.post(endpoint, headers=headers, json=body)
 
-        if (
-            agent == "anna"
-            and provider == "gemini"
-            and response is not None
-            and response.status_code in (408, 429, 500, 502, 503, 504)
-            and provider_index + 1 < len(providers)
-        ):
-            print("Anna Gemini provider remains temporarily unavailable; trying configured backup provider.")
-            continue
+        if is_transient_provider_error(response) and ANNA_ZAI_API_KEY:
+            print("Gemini remains temporarily unavailable; falling back to configured Z.AI provider.")
+            base_url, api_key, model = ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL
+            endpoint, headers, body = request_parts(base_url, api_key, model)
+            provider_host = (urlsplit(base_url).hostname or "").lower()
+            response = await client.post(endpoint, headers=headers, json=body)
 
-        used_model = active_model
-        if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
-            fallback = groq_fallback_model(active_model)
-            if fallback:
-                print(f"Groq rejected a phantom tool call; retrying once with text fallback model={fallback}")
-                fallback_body = {key: value for key, value in body.items() if key != "reasoning_effort"}
-                fallback_body.update({"model": fallback, "temperature": 0.4})
-                response = await client.post(endpoint, headers=headers, json=fallback_body)
-                used_model = fallback
+    # Z.AI code 1305 is a temporary provider-side overload (HTTP 429).
+    if agent == "anna" and provider_host == "api.z.ai":
+        for attempt in range(2):
+            if not is_zai_temporary_overload(response):
+                break
+            await asyncio.sleep(retry_delay(response, attempt))
+            response = await client.post(endpoint, headers=headers, json=body)
 
-        response.raise_for_status()
-        return response.json(), used_model
-
-    if last_transient_response is not None:
-        last_transient_response.raise_for_status()
-    raise RuntimeError("Anna has no available model provider.")
+    used_model = model
+    if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
+        fallback = groq_fallback_model(model)
+        if fallback:
+            print(f"Groq rejected a phantom tool call; retrying once with text fallback model={fallback}")
+            fallback_body = {key: value for key, value in body.items() if key != "reasoning_effort"}
+            fallback_body.update({"model": fallback, "temperature": 0.4})
+            response = await client.post(endpoint, headers=headers, json=fallback_body)
+            used_model = fallback
+    response.raise_for_status()
+    return response.json(), used_model
 
 WEB_SEARCH_ENABLED = os.getenv("WEB_SEARCH_ENABLED", "true").lower() == "true"
 WEB_SEARCH_MAX_RESULTS = 5
