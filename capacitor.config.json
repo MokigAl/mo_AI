@@ -4,6 +4,12 @@
   "webDir": "mobile/www",
   "backgroundColor": "#090A0F",
   "plugins": {
+    "CapacitorCookies": {
+      "enabled": true
+    },
+    "CapacitorHttp": {
+      "enabled": true
+    },
     "SplashScreen": {
       "launchShowDuration": 1200,
       "backgroundColor": "#090A0F",
