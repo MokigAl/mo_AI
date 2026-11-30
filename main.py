@@ -633,11 +633,11 @@ def init_db():
                 con.execute(statement)
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences_json TEXT NOT NULL DEFAULT '{}'")
-            con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT")
-            con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified_at BIGINT")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username_changed_at BIGINT")
-            con.execute("CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email))")
-            con.execute("CREATE TABLE IF NOT EXISTS email_verifications (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)")
+            con.execute("DROP TABLE IF EXISTS email_verifications")
+            con.execute("DROP INDEX IF EXISTS idx_users_email_lower")
+            con.execute("ALTER TABLE users DROP COLUMN IF EXISTS email_verified_at")
+            con.execute("ALTER TABLE users DROP COLUMN IF EXISTS email")
             con.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
             con.execute("ALTER TABLE chats ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'")
@@ -715,11 +715,14 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
             """)
             user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
-            for column, definition in [("email", "TEXT"), ("email_verified_at", "INTEGER"), ("username_changed_at", "INTEGER")]:
-                if column not in user_columns:
-                    con.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
-            con.execute("CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users(email COLLATE NOCASE)")
-            con.execute("CREATE TABLE IF NOT EXISTS email_verifications (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL)")
+            con.execute("DROP TABLE IF EXISTS email_verifications")
+            con.execute("DROP INDEX IF EXISTS idx_users_email_lower")
+            for column in ("email_verified_at", "email"):
+                if column in user_columns:
+                    con.execute(f"ALTER TABLE users DROP COLUMN {column}")
+            user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
+            if "username_changed_at" not in user_columns:
+                con.execute("ALTER TABLE users ADD COLUMN username_changed_at INTEGER")
             if "memory_enabled" not in user_columns:
                 con.execute("ALTER TABLE users ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1")
             if "preferences_json" not in user_columns:
