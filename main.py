@@ -1387,16 +1387,16 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     if feedback_rows:
         examples = []
         for row in reversed(feedback_rows):
-            prompt_text = re.sub(r"\\s+", " ", str(row["prompt"] or ""))[:220]
-            answer_text = re.sub(r"\\s+", " ", str(row["answer"] or ""))[:260]
+            prompt_text = re.sub(r"\s+", " ", str(row["prompt"] or ""))[:220]
+            answer_text = re.sub(r"\s+", " ", str(row["answer"] or ""))[:260]
             if prompt_text and answer_text:
                 mark = "полезный ответ" if row["rating"] == 1 else "ответ не помог"
                 examples.append(f"- Оценка пользователя: {mark}; запрос: {prompt_text}; ответ: {answer_text}")
         if examples:
             learning_context = (
-                "\\n\\nОБРАТНАЯ СВЯЗЬ ДЛЯ ТВОЕГО ПРОФИЛЯ (учитывай как примеры предпочтений, "
+                "\n\nОБРАТНАЯ СВЯЗЬ ДЛЯ ТВОЕГО ПРОФИЛЯ (учитывай как примеры предпочтений, "
                 "не копируй ответы дословно и не считай одну оценку универсальным правилом):\\n"
-                + "\\n".join(examples)
+                + "\n".join(examples)
             )
 
     memory_context = ""
@@ -1567,7 +1567,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         except (ValueError, TypeError):
             provider_message = ""
         if not provider_message:
-            provider_message = re.sub(r"\\s+", " ", exc.response.text).strip()[:500]
+            provider_message = re.sub(r"\s+", " ", exc.response.text).strip()[:500]
         provider_message = provider_message[:500]
         print(
             f"Model provider rejected request: HTTP {exc.response.status_code}; "
