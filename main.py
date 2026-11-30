@@ -989,8 +989,7 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
         direct = re.search(r"(?:запомни|сохрани\s+в\s+памяти|не\s+забывай)\s*[:,]?\s*(?:что\s+)?(.+)", latest_user_message, re.IGNORECASE)
         if direct:
             fact = re.sub(r"\s+", " ", direct.group(1)).strip(" .!?")
-            unsafe = re.search(r"(парол|password|api.?key|токен|token|секретн(?:ый|ого) ключ)", fact, re.IGNORECASE)
-            if fact and len(fact) <= 500 and not unsafe:
+            if fact and len(fact) <= 500 and not is_sensitive_memory_candidate(fact):
                 category = "project" if re.search(r"(проект|разрабатываю|создаю|делаю игру|приложени)", fact, re.IGNORECASE) else (
                     "goal" if re.search(r"(хочу|цель|планирую|мечтаю)", fact, re.IGNORECASE) else (
                         "preference" if re.search(r"(люблю|нравится|предпочитаю|не люблю)", fact, re.IGNORECASE) else "context"
@@ -1074,7 +1073,12 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
                     importance = max(1, min(5, int(item.get("importance", 3))))
                 except (TypeError, ValueError):
                     importance = 3
-                if not content or len(content) > 500 or category not in allowed_categories:
+                if (
+                    not content
+                    or len(content) > 500
+                    or category not in allowed_categories
+                    or is_sensitive_memory_candidate(content)
+                ):
                     continue
                 memory_id = item.get("id")
                 if isinstance(memory_id, int) and memory_id in existing_ids:
@@ -1184,6 +1188,19 @@ async def stop_memory_worker():
         except asyncio.CancelledError:
             pass
         _memory_worker_task = None
+
+
+def is_sensitive_memory_candidate(content: str) -> bool:
+    """Deterministic privacy guard in addition to the model's memory instructions."""
+    value = str(content or "")
+    patterns = (
+        r"(?i)\\b(?:password|парол|api.?key|токен|token|bearer|secret|секретн(?:ый|ого) ключ)\\b",
+        r"(?i)\\b(?:диагноз|болезн|астм|лекарств|медицинск|лечение|симптом|психотерап|депресс|тревожн(?:ое|ость))\\w*",
+        r"(?i)\\b[\\w.+-]+@[\\w.-]+\\.[a-z]{2,}\\b",
+        r"(?<!\\w)(?:\\+?\\d[\\d\\s().-]{8,}\\d)(?!\\w)",
+        r"(?i)\\b(?:домашний адрес|адрес проживания|номер паспорта|паспортные данные|номер карты|банковская карта)\\b",
+    )
+    return any(re.search(pattern, value) for pattern in patterns)
 
 
 def select_relevant_memories(rows, query: str, limit: int = 35):
