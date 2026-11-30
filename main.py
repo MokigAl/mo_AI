@@ -1094,6 +1094,12 @@ def status():
     return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME, "database": database}
 
 
+def lock_email_slot(con, email_address: str):
+    """Serialize account-slot allocation for a given email on PostgreSQL."""
+    if DATABASE_URL:
+        con.execute("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (email_address.lower(),))
+
+
 def verify_turnstile(token: str, remote_ip: str):
     if not TURNSTILE_SECRET_KEY:
         raise HTTPException(status_code=503, detail="CAPTCHA пока не настроена. Регистрация временно недоступна.")
@@ -1148,6 +1154,7 @@ def register(data: Registration, request: Request, response: Response):
     password_hash = password_hasher.hash(data.password)
     try:
         with db() as con:
+            lock_email_slot(con, email_address)
             linked = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email) = LOWER(?) AND email_verified_at IS NOT NULL", (email_address,)).fetchone()["n"]
             if linked >= 3:
                 raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта — это максимум.")
@@ -1160,7 +1167,7 @@ def register(data: Registration, request: Request, response: Response):
             )
             user_id = cursor.fetchone()["id"]
             con.execute("INSERT INTO email_verifications(user_id,email,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)",
-                        (user_id, email_address, hashlib.sha256(code.encode()).hexdigest(), now + 600, now))
+                        (user_id, email_address, password_hasher.hash(code), now + 600, now))
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
     send_email_code(email_address, code)
@@ -1185,10 +1192,16 @@ def verify_email(data: EmailVerifyInput, request: Request, response: Response, u
             raise HTTPException(status_code=400, detail="Код истёк. Запроси новый.")
         if pending["attempts"] >= 5:
             raise HTTPException(status_code=429, detail="Слишком много попыток. Запроси новый код.")
-        if not secrets.compare_digest(pending["code_hash"], hashlib.sha256(data.code.encode()).hexdigest()):
+        try:
+            password_hasher.verify(pending["code_hash"], data.code)
+            code_valid = True
+        except VerificationError:
+            code_valid = False
+        if not code_valid:
             con.execute("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?", (pending["id"],))
             invalid = True
         else:
+            lock_email_slot(con, pending["email"])
             count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
                                 (pending["email"], user["id"])).fetchone()["n"]
             if count >= 3:
@@ -1209,11 +1222,13 @@ def start_email_verification(data: EmailStartInput, request: Request, user=Depen
     if not data.personal_data_consent:
         raise HTTPException(status_code=400, detail="Подтверди согласие на обработку персональных данных.")
     ip = client_ip(request)
+    enforce_rate_limit("email-start:" + str(user["id"]), window_seconds=3600, max_attempts=5)
     verify_turnstile(data.turnstile_token, ip)
     email_address = data.email.strip().lower()
     if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email_address):
         raise HTTPException(status_code=400, detail="Укажи корректный адрес электронной почты.")
     with db() as con:
+        lock_email_slot(con, email_address)
         count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
                             (email_address, user["id"])).fetchone()["n"]
         if count >= 3:
@@ -1222,7 +1237,7 @@ def start_email_verification(data: EmailStartInput, request: Request, user=Depen
         code = f"{secrets.randbelow(1000000):06d}"
         con.execute("DELETE FROM email_verifications WHERE user_id=?", (user["id"],))
         con.execute("INSERT INTO email_verifications(user_id,email,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)",
-                    (user["id"], email_address, hashlib.sha256(code.encode()).hexdigest(), now+600, now))
+                    (user["id"], email_address, password_hasher.hash(code), now+600, now))
         con.execute("UPDATE users SET pd_consent_at=?, pd_consent_version=?, pd_consent_ip=?, pd_consent_user_agent=? WHERE id=?",
                     (now, PD_CONSENT_VERSION, ip, request.headers.get("user-agent", "")[:500], user["id"]))
     send_email_code(email_address, code)
