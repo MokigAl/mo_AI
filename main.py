@@ -37,6 +37,7 @@ MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "").strip()
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
+TURNSTILE_ALLOWED_HOSTNAMES = {host.strip().lower() for host in os.getenv("TURNSTILE_ALLOWED_HOSTNAMES", "my-ai-cloud-uodc.onrender.com,my-ai-cloud-1.onrender.com").split(",") if host.strip()}
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
 # Anna prefers the private moAI inference server, then Gemini, then Z.AI.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
@@ -1060,7 +1061,7 @@ def verify_turnstile(token: str, expected_action: str = "register"):
         raise HTTPException(status_code=503, detail="Сервис CAPTCHA не ответил вовремя. Попробуй ещё раз.")
     except Exception:
         raise HTTPException(status_code=503, detail="Не удалось связаться с сервисом CAPTCHA. Попробуй позже.")
-    if payload.get("success") is not True or payload.get("action") != expected_action:
+    if payload.get("success") is not True or payload.get("action") != expected_action or str(payload.get("hostname", "")).lower() not in TURNSTILE_ALLOWED_HOSTNAMES:
         codes = payload.get("error-codes") or []
         print("Turnstile verification rejected token:", ",".join(str(code) for code in codes))
         raise HTTPException(status_code=400, detail="CAPTCHA не пройдена или срок её действия истёк. Обнови проверку и попробуй снова.")
