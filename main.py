@@ -34,6 +34,52 @@ DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
 MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
+MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
+
+
+def is_groq_tool_choice_error(response):
+    """Recognize Groq's GPT-OSS tool-call failure when no tools were supplied."""
+    try:
+        payload = response.json()
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        if not isinstance(error, dict):
+            return False
+        message = str(error.get("message", "")).lower()
+        code = str(error.get("code", "")).lower()
+        return code == "tool_use_failed" and (
+            "tool choice is none" in message or "model called a tool" in message
+        )
+    except (ValueError, TypeError, AttributeError):
+        return False
+
+
+def groq_fallback_model(primary_model):
+    """Use a text-first fallback only for the configured Groq endpoint."""
+    try:
+        host = (urlsplit(MODEL_BASE_URL).hostname or "").lower()
+    except ValueError:
+        return ""
+    if host != "api.groq.com" or not MODEL_FALLBACK_NAME or MODEL_FALLBACK_NAME == primary_model:
+        return ""
+    return MODEL_FALLBACK_NAME
+
+
+async def request_model_completion(client, messages, model):
+    """Request a plain-text answer and recover from GPT-OSS phantom tool calls."""
+    endpoint = MODEL_BASE_URL.rstrip("/") + "/chat/completions"
+    headers = {"Authorization": f"Bearer {MODEL_API_KEY}"}
+    body = {"model": model, "messages": messages, "temperature": 0.7, "tool_choice": "none"}
+    response = await client.post(endpoint, headers=headers, json=body)
+    used_model = model
+    if response.status_code == 400 and is_groq_tool_choice_error(response):
+        fallback = groq_fallback_model(model)
+        if fallback:
+            print(f"Groq rejected a phantom tool call; retrying once with text fallback model={fallback}")
+            fallback_body = {**body, "model": fallback, "temperature": 0.4}
+            response = await client.post(endpoint, headers=headers, json=fallback_body)
+            used_model = fallback
+    response.raise_for_status()
+    return response.json(), used_model
 
 WEB_SEARCH_ENABLED = os.getenv("WEB_SEARCH_ENABLED", "true").lower() == "true"
 WEB_SEARCH_MAX_RESULTS = 5
@@ -1324,6 +1370,35 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         + ("Проявляй инициативу и предлагай полезные следующие шаги, когда это действительно помогает.\n" if preferences["proactive"] else "Не добавляй инициативные предложения без просьбы.\n")
         + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
     )
+    learning_context = ""
+    with db() as con:
+        feedback_rows = con.execute(
+            """SELECT f.rating, m.content AS answer,
+                      (SELECT u.content FROM messages u
+                       WHERE u.chat_id = m.chat_id AND u.user_id = m.user_id
+                         AND u.role = 'user' AND u.id < m.id
+                       ORDER BY u.id DESC LIMIT 1) AS prompt
+               FROM feedback f JOIN messages m
+                 ON m.id = f.message_id AND m.user_id = f.user_id
+               WHERE f.user_id = ? AND m.agent = ?
+               ORDER BY f.created_at DESC LIMIT 8""",
+            (user["id"], agent),
+        ).fetchall()
+    if feedback_rows:
+        examples = []
+        for row in reversed(feedback_rows):
+            prompt_text = re.sub(r"\\s+", " ", str(row["prompt"] or ""))[:220]
+            answer_text = re.sub(r"\\s+", " ", str(row["answer"] or ""))[:260]
+            if prompt_text and answer_text:
+                mark = "полезный ответ" if row["rating"] == 1 else "ответ не помог"
+                examples.append(f"- Оценка пользователя: {mark}; запрос: {prompt_text}; ответ: {answer_text}")
+        if examples:
+            learning_context = (
+                "\\n\\nОБРАТНАЯ СВЯЗЬ ДЛЯ ТВОЕГО ПРОФИЛЯ (учитывай как примеры предпочтений, "
+                "не копируй ответы дословно и не считай одну оценку универсальным правилом):\\n"
+                + "\\n".join(examples)
+            )
+
     memory_context = ""
     if user.get("memory_enabled"):
         with db() as con:
@@ -1351,6 +1426,8 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "Если спрашивают о технической основе, честно объясняй: moAI использует подключённую языковую модель и внешние сервисы; "
             "поставщик модели — техническая инфраструктура, а не владелец или создатель продукта moAI. "
             "Отвечай по-русски, ясно и честно. Не утверждай, что выполнил действия, если не выполнил их. "
+            "Работай внимательно: сначала пойми цель, учитывай контекст диалога, отделяй проверенные факты от предположений, "
+            "проверяй внутреннюю логику и расчёты, не выдумывай источники или возможности. Если данных недостаточно, задай один точный вопрос. "
             "АКТУАЛЬНАЯ ИНФОРМАЦИЯ: moAI может получать свежие данные через подключённый веб-поиск, а погоду — через Open-Meteo. "
             "Если ниже в контексте переданы результаты поиска или погоды, используй их и не говори, что у тебя нет доступа к интернету. "
             "Если поиск не запускался или сервис недоступен, честно скажи, что именно не удалось проверить; не выдумывай данные. "
@@ -1366,6 +1443,10 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "из проверенного источника или предоставленный пользователем; никогда не выдумывай ссылки на картинки. "
             "Если изображения нет, лучше дай полезную ссылку и качественное текстовое оформление. "
             "Не имитируй карточки HTML-разметкой — используй поддерживаемый Markdown. "
+            "МЕДИА: можешь показывать фото через ![описание](прямая_URL_изображения), видео через [video](прямая_URL_видео), "
+            "а музыку/аудио через [audio](прямая_URL_аудио). Используй только реальные прямые HTTP(S)-ссылки, "
+            "которые уже присутствуют в сообщениях или проверенных результатах поиска. Не придумывай URL и не выдавай страницу сайта за медиафайл. "
+            "Если прямой ссылки нет, дай обычную ссылку на источник и честно скажи, что встроенное воспроизведение недоступно. "
             "ПАМЯТЬ И ДАННЫЕ: moAI может сохранять полезные устойчивые сведения в персональной памяти, если автоматическая память включена. "
             "Память отличается от истории чатов. Не говори, что moAI ничего не сохраняет или не хранит данные пользователей. "
             "В приложении есть аккаунты, история переписок и отдельная персональная память; данные привязаны к аккаунту. "
@@ -1375,6 +1456,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "Если пользователь спрашивает, что именно хранится, объясни разницу между аккаунтом, чатами и памятью. "
             "Не утверждай, что память автоматически обучает или переобучает модель: она добавляет сохранённый контекст к будущим ответам."
             + personalization_context
+            + learning_context
             + memory_context
         ),
     }]
@@ -1435,6 +1517,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "Твой приоритет — программирование, архитектура, отладка, ревью, тестирование и объяснение кода. "
             "Давай рабочие решения, учитывай контекст проекта, показывай полные пути файлов и точные изменения. "
             "Не утверждай, что запускал или изменял код, если фактически этого не делал. "
+            "Перед ответом проверь постановку задачи, ограничения, возможные ошибки и безопасность. Для кода предлагай тесты и проверяй граничные случаи. "
             "Перед опасными действиями предупреждай о рисках."
         ),
     }
@@ -1452,18 +1535,13 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
 
     model_started = time.monotonic()
     try:
+        selected_model = (
+            os.getenv("MODEL_NAME_PRO", "").strip() if agent == "arina" and os.getenv("MODEL_NAME_PRO", "").strip()
+            else os.getenv("MODEL_NAME_CODE", "").strip() if agent == "nikita" and os.getenv("MODEL_NAME_CODE", "").strip()
+            else MODEL_NAME
+        )
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
-            api_response = await client.post(
-                MODEL_BASE_URL.rstrip("/") + "/chat/completions",
-                headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
-                json={"model": (
-                    os.getenv("MODEL_NAME_PRO", "").strip() if agent == "arina" and os.getenv("MODEL_NAME_PRO", "").strip()
-                    else os.getenv("MODEL_NAME_CODE", "").strip() if agent == "nikita" and os.getenv("MODEL_NAME_CODE", "").strip()
-                    else MODEL_NAME
-                ), "messages": messages, "temperature": 0.7},
-            )
-            api_response.raise_for_status()
-            payload = api_response.json()
+            payload, used_model = await request_model_completion(client, messages, selected_model)
             answer = payload["choices"][0]["message"]["content"]
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Провайдер вернул пустой ответ.")
@@ -1471,7 +1549,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         print(
             f"moAI timing: preparation={model_started - request_started:.2f}s; "
             f"model={time.monotonic() - model_started:.2f}s; "
-            f"total={time.monotonic() - request_started:.2f}s; agent={agent}"
+            f"total={time.monotonic() - request_started:.2f}s; agent={agent}; model_name={used_model}"
         )
     except httpx.HTTPStatusError as exc:
         # Keep the provider's actual validation message: HTTP 400 is often a
