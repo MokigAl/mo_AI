@@ -276,3 +276,41 @@ def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
         f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
     ).json()
     assert older["messages"][0]["agent"] == "nikita"
+
+def test_retention_cleanup_removes_old_chats_but_keeps_personal_memory(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "retention_user", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    old_time = now - main.CHAT_RETENTION_DAYS * 86400 - 1
+    with main.db() as con:
+        old_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Expired chat", old_time, old_time),
+        ).fetchone()["id"]
+        fresh_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Fresh chat", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO memories(user_id, category, content, importance, created_at, updated_at) VALUES (?, 'preference', ?, 5, ?, ?)",
+            (1, "Любит фиолетовый цвет", old_time, old_time),
+        )
+        con.execute(
+            "INSERT INTO sessions(user_id, token_hash, expires_at, created_at) VALUES (?, ?, ?, ?)",
+            (1, main.token_digest("expired-session"), now - 1, old_time),
+        )
+
+    main.cleanup_expired_records(now)
+
+    visible_chats = {item["id"] for item in client.get("/api/chats").json()}
+    assert old_chat not in visible_chats
+    assert fresh_chat in visible_chats
+    assert client.get("/api/memory").json()["items"][0]["content"] == "Любит фиолетовый цвет"
+    with main.db() as con:
+        assert con.execute(
+            "SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?",
+            (main.token_digest("expired-session"),),
+        ).fetchone()["n"] == 0
