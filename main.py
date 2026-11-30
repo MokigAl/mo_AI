@@ -1098,6 +1098,8 @@ def lock_email_slot(con, email_address: str):
     """Serialize account-slot allocation for a given email on PostgreSQL."""
     if DATABASE_URL:
         con.execute("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (email_address.lower(),))
+    else:
+        con.execute("BEGIN IMMEDIATE")
 
 
 def verify_turnstile(token: str, remote_ip: str):
