@@ -88,8 +88,6 @@ async def request_model_completion(client, messages, model, agent="mark"):
         body["tool_choice"] = "none"
         if model.startswith("openai/gpt-oss-"):
             body["reasoning_effort"] = "high" if agent in {"arina", "nikita"} else "medium"
-        elif agent == "anna":
-            body["reasoning_effort"] = "high"
     response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
