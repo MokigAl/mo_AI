@@ -828,6 +828,32 @@ def init_db():
             (now - CHAT_RETENTION_DAYS * 86400,),
         )
 
+        # Additive social MVP schema: initialize with every fresh/test database too.
+        con.execute("""CREATE TABLE IF NOT EXISTS social_profiles (
+            user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+            display_name TEXT NOT NULL DEFAULT '', bio TEXT NOT NULL DEFAULT '',
+            avatar_url TEXT NOT NULL DEFAULT '', is_private BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+        )""")
+        con.execute("""CREATE TABLE IF NOT EXISTS social_follows (
+            follower_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            following_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            status TEXT NOT NULL CHECK(status IN ('pending','accepted','rejected')),
+            created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+            PRIMARY KEY(follower_id, following_id), CHECK(follower_id <> following_id)
+        )""")
+        post_id_type = "BIGSERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        con.execute(f"""CREATE TABLE IF NOT EXISTS social_posts (
+            id {post_id_type}, author_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            body TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL,
+            deleted_at BIGINT
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_social_posts_created ON social_posts(created_at DESC, id DESC)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_social_follows_target ON social_follows(following_id, status)")
+        con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
+            SELECT id, username, created_at, created_at FROM users WHERE TRUE
+            ON CONFLICT(user_id) DO NOTHING""")
+
 
 def cleanup_expired_records(now: Optional[int] = None):
     """Enforce retention continuously, not only when the server starts."""
@@ -1117,6 +1143,9 @@ def register(data: Registration, request: Request, response: Response):
                 (username, password_hash, json.dumps(initial_preferences, ensure_ascii=False), now),
             )
             user_id = cursor.fetchone()["id"]
+            # Keep the social profile in sync with account creation (additive MVP migration).
+            con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING""", (user_id, username, now, now))
             raw_token = create_session_in_transaction(con, user_id)
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
@@ -2168,3 +2197,10 @@ def delete_account(
         secure=COOKIE_SECURE, samesite="lax",
     )
     return {"ok": True}
+
+
+# Social MVP is mounted after the existing account/chat application is fully defined.
+from social import init_social_db, router as social_router
+
+app.include_router(social_router)
+init_social_db()
