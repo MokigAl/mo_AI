@@ -765,6 +765,17 @@ def test_agent_tier_daily_limits_and_visual_permissions():
     assert 'agent in {"mark", "arina"} and data.images' in source
     assert 'elif agent == "nikita" and validated_images' in source
     frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
-    assert "До 100 запросов в день" in frontend
+    assert "до 100 запросов в день" in frontend
     shell = (root / "static" / "index.html").read_text(encoding="utf-8")
     assert shell.index('id="agentBadge"') > shell.index('id="chatForm"')
+
+def test_video_analysis_is_anna_only_and_frame_based():
+    root = Path(__file__).resolve().parents[1]
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    css = (root / "static" / "app.css").read_text(encoding="utf-8")
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "extractVideoFrames" in js
+    assert "Анализ видео доступен только Анне." in js
+    assert "кадры из одного видео" in js
+    assert ":root[data-agent=nikita] .composer #videoBtn" in css
+    assert 'id="videoInput"' in html
