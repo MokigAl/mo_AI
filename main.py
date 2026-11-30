@@ -546,6 +546,7 @@ class PersonalizationUpdate(BaseModel):
     use_emojis: Optional[bool] = None
     proactive: Optional[bool] = None
     web_search_enabled: Optional[bool] = None
+    theme: Optional[str] = None
 
 
 class MemoryUpdate(BaseModel):
@@ -765,6 +766,7 @@ DEFAULT_PERSONALIZATION = {
     "use_emojis": True,
     "proactive": True,
     "web_search_enabled": True,
+    "theme": "dark",
 }
 
 
@@ -787,6 +789,8 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
         raise HTTPException(status_code=422, detail="Неизвестный стиль ответа.")
     if settings["response_length"] not in {"concise", "balanced", "detailed"}:
         raise HTTPException(status_code=422, detail="Неизвестная длина ответа.")
+    if settings["theme"] not in {"dark", "light"}:
+        raise HTTPException(status_code=422, detail="Неизвестная тема оформления.")
     with db() as con:
         con.execute(
             "UPDATE users SET preferences_json = ? WHERE id = ?",
