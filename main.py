@@ -7,9 +7,6 @@ import socket
 import asyncio
 import re
 import secrets
-import smtplib
-import ssl
-from email.message import EmailMessage
 import sqlite3
 import time
 from contextlib import contextmanager
@@ -40,12 +37,6 @@ MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "").strip()
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
-SMTP_HOST = os.getenv("SMTP_HOST", "").strip()
-SMTP_PORT = int(os.getenv("SMTP_PORT", "587"))
-SMTP_USER = os.getenv("SMTP_USER", "").strip()
-SMTP_PASSWORD = os.getenv("SMTP_PASSWORD", "")
-SMTP_FROM = os.getenv("SMTP_FROM", SMTP_USER).strip()
-SMTP_STARTTLS = os.getenv("SMTP_STARTTLS", "true").lower() in {"1", "true", "yes"}
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
 # Anna prefers the private moAI inference server, then Gemini, then Z.AI.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
@@ -840,17 +831,8 @@ class Credentials(BaseModel):
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=24)
     password: str = Field(min_length=8, max_length=128)
-    email: str = Field(min_length=5, max_length=254)
     turnstile_token: str = Field(min_length=1, max_length=4096)
 
-
-class EmailVerifyInput(BaseModel):
-    code: str = Field(min_length=6, max_length=6, pattern=r"^[0-9]{6}$")
-
-
-class EmailStartInput(BaseModel):
-    email: str = Field(min_length=5, max_length=254)
-    turnstile_token: str = Field(min_length=1, max_length=4096)
 
 
 class ChatInput(BaseModel):
@@ -1002,33 +984,6 @@ def current_user(request: Request):
     return {"id": row["id"], "username": row["username"], "memory_enabled": bool(row["memory_enabled"]), "preferences": preferences}
 
 
-@app.middleware("http")
-async def require_verified_email(request: Request, call_next):
-    path = request.url.path
-    allowed = path == "/" or path.startswith("/static/") or path in {
-        "/api/status", "/api/public-config", "/api/register", "/api/login",
-        "/api/logout", "/api/me", "/api/account", "/api/email/start", "/api/email/verify",
-        "/privacy", "/terms",
-    }
-    if path.startswith("/api/") and not allowed:
-        token = request.cookies.get("moai_session")
-        if token:
-            try:
-                with db() as con:
-                    account = con.execute(
-                        "SELECT u.email_verified_at FROM sessions s JOIN users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?",
-                        (token_digest(token), int(time.time())),
-                    ).fetchone()
-                if account is not None and account["email_verified_at"] is None:
-                    return Response(
-                        content=json.dumps({"detail": "Подтверди почту, чтобы продолжить."}, ensure_ascii=False),
-                        status_code=403, media_type="application/json",
-                    )
-            except Exception:
-                pass
-    return await call_next(request)
-
-
 def create_session_in_transaction(con, user_id: int):
     raw_token = secrets.token_urlsafe(36)
     now = int(time.time())
@@ -1084,56 +1039,28 @@ def status():
     return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME, "database": database}
 
 
-def lock_email_slot(con, email_address: str):
-    """Serialize account-slot allocation for a given email on PostgreSQL."""
-    if DATABASE_URL:
-        con.execute("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", (email_address.lower(),))
-    else:
-        con.execute("BEGIN IMMEDIATE")
-
-
-def verify_turnstile(token: str, remote_ip: str = ""):
-    """Validate a single-use Turnstile token; remoteip is omitted behind proxy hosting."""
-    if not TURNSTILE_SECRET_KEY:
-        raise HTTPException(status_code=503, detail="CAPTCHA не настроена на сервере. Обратись к администратору.")
+def verify_turnstile(token: str, expected_action: str = "register"):
+    """Validate a single-use Turnstile token; fail closed if server keys are missing."""
+    if not TURNSTILE_SITE_KEY or not TURNSTILE_SECRET_KEY:
+        raise HTTPException(status_code=503, detail="CAPTCHA ещё не настроена. Администратору нужно добавить ключи Cloudflare Turnstile.")
     if not token or len(token) > 4096:
         raise HTTPException(status_code=400, detail="CAPTCHA истекла. Пройди проверку ещё раз.")
     try:
-        result = httpx.post("https://challenges.cloudflare.com/turnstile/v0/siteverify",
-            data={"secret": TURNSTILE_SECRET_KEY, "response": token}, timeout=12.0)
+        result = httpx.post(
+            "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+            data={"secret": TURNSTILE_SECRET_KEY, "response": token},
+            timeout=12.0,
+        )
         result.raise_for_status()
         payload = result.json()
     except httpx.TimeoutException:
         raise HTTPException(status_code=503, detail="Сервис CAPTCHA не ответил вовремя. Попробуй ещё раз.")
     except Exception:
         raise HTTPException(status_code=503, detail="Не удалось связаться с сервисом CAPTCHA. Попробуй позже.")
-    if payload.get("success") is not True:
+    if payload.get("success") is not True or payload.get("action") != expected_action:
         codes = payload.get("error-codes") or []
         print("Turnstile verification rejected token:", ",".join(str(code) for code in codes))
         raise HTTPException(status_code=400, detail="CAPTCHA не пройдена или срок её действия истёк. Обнови проверку и попробуй снова.")
-
-
-def send_email_code(email_address: str, code: str):
-    if not all([SMTP_HOST, SMTP_USER, SMTP_PASSWORD, SMTP_FROM]):
-        raise HTTPException(status_code=503, detail="Отправка почты пока не настроена. Регистрация временно недоступна.")
-    message = EmailMessage()
-    message["Subject"] = "Код подтверждения moAI"
-    message["From"] = SMTP_FROM
-    message["To"] = email_address
-    message.set_content(f"Код подтверждения moAI: {code}\n\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.")
-    try:
-        if SMTP_PORT == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=15, context=ssl.create_default_context()) as server:
-                server.ehlo(); server.login(SMTP_USER, SMTP_PASSWORD); server.send_message(message)
-        else:
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=15) as server:
-                server.ehlo()
-                if SMTP_STARTTLS:
-                    server.starttls(context=ssl.create_default_context()); server.ehlo()
-                server.login(SMTP_USER, SMTP_PASSWORD); server.send_message(message)
-    except (smtplib.SMTPException, OSError, TimeoutError) as error:
-        print(f"SMTP delivery failed ({type(error).__name__}): {error}")
-        raise HTTPException(status_code=502, detail="Не удалось отправить письмо. Проверь настройки почты и попробуй позже.")
 
 
 @app.post("/api/register")
@@ -1142,111 +1069,27 @@ def register(data: Registration, request: Request, response: Response):
     ip = client_ip(request)
     enforce_rate_limit("register:" + ip)
     username = data.username.strip()
-    email_address = data.email.strip().lower()
     if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
         raise HTTPException(status_code=400, detail="Логин: 3–24 символа, только латинские буквы, цифры и _.")
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email_address):
-        raise HTTPException(status_code=400, detail="Укажи корректный адрес электронной почты.")
-    verify_turnstile(data.turnstile_token, ip)
-    code = f"{secrets.randbelow(1000000):06d}"
+    verify_turnstile(data.turnstile_token, expected_action="register")
     now = int(time.time())
     password_hash = password_hasher.hash(data.password)
+    initial_preferences = dict(DEFAULT_PERSONALIZATION)
+    initial_preferences["onboarding_completed"] = False
     try:
         with db() as con:
-            lock_email_slot(con, email_address)
-            con.execute("DELETE FROM users WHERE email_verified_at IS NULL AND email IS NOT NULL AND created_at < ?", (now - 86400,))
-            linked = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email) = LOWER(?)", (email_address,)).fetchone()["n"]
-            if linked >= 3:
-                raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта — это максимум.")
-            initial_preferences = dict(DEFAULT_PERSONALIZATION)
-            initial_preferences["onboarding_completed"] = False
             cursor = con.execute(
-                """INSERT INTO users(username, password_hash, preferences_json, created_at, email)
-                   VALUES (?, ?, ?, ?, ?) RETURNING id""",
-                (username, password_hash, json.dumps(initial_preferences, ensure_ascii=False), now, email_address),
+                """INSERT INTO users(username, password_hash, preferences_json, created_at)
+                   VALUES (?, ?, ?, ?) RETURNING id""",
+                (username, password_hash, json.dumps(initial_preferences, ensure_ascii=False), now),
             )
             user_id = cursor.fetchone()["id"]
-            con.execute("INSERT INTO email_verifications(user_id,email,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)",
-                        (user_id, email_address, password_hasher.hash(code), now + 600, now))
+            raw_token = create_session_in_transaction(con, user_id)
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
-    try:
-        send_email_code(email_address, code)
-    except HTTPException:
-        # Do not leave an unusable, unverified account if mail delivery is unavailable.
-        with db() as con:
-            con.execute("DELETE FROM users WHERE id = ?", (user_id,))
-        raise
-    raw_token = None
-    with db() as con:
-        raw_token = create_session_in_transaction(con, user_id)
     set_session_cookie(response, raw_token)
-    return {"ok": True, "username": username, "email_verification_required": True}
-
-
-@app.post("/api/email/verify")
-def verify_email(data: EmailVerifyInput, request: Request, response: Response, user=Depends(current_user)):
-    check_same_origin(request)
-    code = data.code.strip()
-    if not re.fullmatch(r"[0-9]{6}", code):
-        raise HTTPException(status_code=400, detail="Введи шестизначный код из письма.")
-    now = int(time.time())
-    invalid = False
-    with db() as con:
-        pending = con.execute(
-            "SELECT id, email, code_hash, expires_at, attempts FROM email_verifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
-            (user["id"],),
-        ).fetchone()
-        if pending is None or pending["expires_at"] < now:
-            raise HTTPException(status_code=400, detail="Код истёк. Запроси новый.")
-        if pending["attempts"] >= 5:
-            raise HTTPException(status_code=429, detail="Слишком много попыток. Запроси новый код.")
-        try:
-            password_hasher.verify(pending["code_hash"], code)
-            code_valid = True
-        except VerificationError:
-            code_valid = False
-        if not code_valid:
-            con.execute("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?", (pending["id"],))
-            invalid = True
-        else:
-            lock_email_slot(con, pending["email"])
-            count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND id <> ?",
-                                (pending["email"], user["id"])).fetchone()["n"]
-            if count >= 3:
-                raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта.")
-            con.execute("UPDATE users SET email=?, email_verified_at=? WHERE id=?", (pending["email"], now, user["id"]))
-            con.execute("DELETE FROM email_verifications WHERE user_id=?", (user["id"],))
-    if invalid:
-        raise HTTPException(status_code=400, detail="Неверный код.")
-    return {"ok": True}
-
-@app.post("/api/email/start")
-def start_email_verification(data: EmailStartInput, request: Request, user=Depends(current_user)):
-    check_same_origin(request)
-    with db() as con:
-        existing = con.execute("SELECT email_verified_at FROM users WHERE id=?", (user["id"],)).fetchone()
-    if existing and existing["email_verified_at"]:
-        raise HTTPException(status_code=409, detail="Почта этого аккаунта уже подтверждена.")
-    ip = client_ip(request)
-    enforce_rate_limit("email-start:" + str(user["id"]), window_seconds=3600, max_attempts=5)
-    verify_turnstile(data.turnstile_token, ip)
-    email_address = data.email.strip().lower()
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email_address):
-        raise HTTPException(status_code=400, detail="Укажи корректный адрес электронной почты.")
-    with db() as con:
-        lock_email_slot(con, email_address)
-        count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
-                            (email_address, user["id"])).fetchone()["n"]
-        if count >= 3:
-            raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта.")
-        now = int(time.time())
-        code = f"{secrets.randbelow(1000000):06d}"
-        con.execute("DELETE FROM email_verifications WHERE user_id=?", (user["id"],))
-        con.execute("INSERT INTO email_verifications(user_id,email,code_hash,expires_at,created_at) VALUES (?,?,?,?,?)",
-                    (user["id"], email_address, password_hasher.hash(code), now+600, now))
-    send_email_code(email_address, code)
-    return {"ok": True}
+    clear_rate_limit("register:" + ip)
+    return {"ok": True, "username": username}
 
 
 @app.post("/api/login")
@@ -1299,16 +1142,19 @@ class AccountDeleteInput(BaseModel):
 
 @app.post("/api/accounts/switch")
 def switch_account(data: AccountSwitchInput, request: Request, response: Response, user=Depends(current_user)):
+    """Switch to another account after proving knowledge of its password."""
     check_same_origin(request)
     switch_ip_key = "account-switch-ip:" + client_ip(request)
     switch_user_key = "account-switch-user:" + hashlib.sha256(data.username.strip().lower().encode("utf-8")).hexdigest()
     enforce_rate_limit(switch_ip_key)
     enforce_rate_limit(switch_user_key)
     with db() as con:
-        current = con.execute("SELECT email, email_verified_at FROM users WHERE id=?", (user["id"],)).fetchone()
-        target = con.execute("SELECT id, username, password_hash, email, email_verified_at FROM users WHERE LOWER(username)=LOWER(?)", (data.username.strip(),)).fetchone()
-        if target is None or not target["email_verified_at"] or not current["email_verified_at"] or (target["email"] or "").lower() != (current["email"] or "").lower():
-            raise HTTPException(status_code=404, detail="Аккаунт не найден среди привязанных к этой почте.")
+        target = con.execute(
+            "SELECT id, username, password_hash FROM users WHERE LOWER(username)=LOWER(?)",
+            (data.username.strip(),),
+        ).fetchone()
+        if target is None:
+            raise HTTPException(status_code=404, detail="Аккаунт не найден.")
         try:
             password_hasher.verify(target["password_hash"], data.password)
         except VerificationError:
@@ -1371,11 +1217,9 @@ def logout(request: Request, response: Response, user=Depends(current_user)):
 @app.get("/api/me")
 def me(user=Depends(current_user)):
     with db() as con:
-        row = con.execute("SELECT email, email_verified_at, username_changed_at FROM users WHERE id=?", (user["id"],)).fetchone()
-        linked = con.execute("SELECT id, username FROM users WHERE email IS NOT NULL AND LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL ORDER BY created_at", (row["email"] or "",)).fetchall() if row["email_verified_at"] else []
+        row = con.execute("SELECT username_changed_at FROM users WHERE id = ?", (user["id"],)).fetchone()
     available_at = (row["username_changed_at"] + 604800) if row["username_changed_at"] else None
-    return {**user, "email": row["email"], "email_verified": bool(row["email_verified_at"]), "username_change_available_at": available_at, "linked_accounts": [{"id": a["id"], "username": a["username"]} for a in linked]}
-
+    return {**user, "username_change_available_at": available_at}
 
 DEFAULT_PERSONALIZATION = {
     "nickname": "",
