@@ -15,10 +15,13 @@
 Сейчас в Render Blueprint намеренно не прописан платный диск, чтобы не менять тариф или не создавать неожиданные расходы. SQLite по умолчанию хранится в `./data/moai.sqlite3`, а файловая система бесплатного Render-сервиса временная. Для сохранения аккаунтов и переписок после перезапуска подключи Persistent Disk в Render на платном плане и задай `DATA_DIR=/var/data` (mount path диска). Без этого данные могут исчезнуть при redeploy/restart.
 
 ## Переменные окружения
-- `MODEL_API_KEY` — API-ключ выбранного провайдера модели.
-- `MODEL_BASE_URL` — по умолчанию `https://api.groq.com/openai/v1`.
-- `MODEL_NAME` — имя модели, поддерживаемой провайдером.
+- `MODEL_API_KEY`, `MODEL_BASE_URL`, `MODEL_NAME` — текущая конфигурация Марка, Арины и Никиты.
+- `MOAI_MODEL_BASE_URL` — приватный OpenAI-compatible endpoint собственной модели moAI для Анны (обязателен для её работы).
+- `MOAI_MODEL_NAME` — имя модели на self-hosted сервере; по умолчанию `moai-anna`.
+- `MOAI_MODEL_API_KEY` — ключ доступа к собственному model server (если требуется сервером).
 - `COOKIE_SECURE=true` — включено для HTTPS на Render. Для локального HTTP-развёртывания можно временно задать `false`.
+
+Анна не переключается на сторонние ИИ API: если собственный model server не настроен, запрос завершается ошибкой. Архитектура, выбор стартовых весов и план обучения описаны в [docs/OWN_MODEL_ROADMAP.md](docs/OWN_MODEL_ROADMAP.md).
 
 ## Локальный запуск
 ```bash
