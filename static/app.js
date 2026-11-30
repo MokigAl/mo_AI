@@ -6,7 +6,7 @@ async function api(url,opts={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),75000);
  let response;
  const target=API_BASE_URL&&url.startsWith('/api/')?API_BASE_URL+url:url;
- try{response=await fetch(target,{...opts,signal:controller.signal,credentials:API_BASE_URL?'include':'same-origin',headers:{...(opts.body?{'Content-Type':'application/json'}:{}),...(opts.headers||{})}})}
+ try{response=await fetch(target,{...opts,signal:controller.signal,credentials:API_BASE_URL?'include':'same-origin',headers:{...(opts.body?{'Content-Type':'application/json'}:{}),...(API_BASE_URL?{'X-MoAI-Client':'capacitor'}:{}),...(opts.headers||{})}})}
  catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.')}
  finally{clearTimeout(timeout)}
  const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw.slice(0,180)}}
