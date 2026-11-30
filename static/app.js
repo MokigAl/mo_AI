@@ -1,5 +1,5 @@
 
-let mode='login',captchaSiteKey='',captchaWidgetId=null,captchaToken='',gateCaptchaWidgetId=null,gateCaptchaToken='',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
+let mode='login',captchaSiteKey='',captchaWidgetId=null,captchaToken='',gateCaptchaWidgetId=null,gateCaptchaToken='',captchaScriptPromise=null,currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
  const {timeoutMs=180000,...fetchOptions}=opts;
@@ -11,16 +11,66 @@ async function api(url,opts={}){
  const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw.slice(0,180)}}
  if(!response.ok)throw Error(data.detail||('Ошибка сервера HTTP '+response.status));return data;
 }
-function tabs(){$('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;$('authBtn').textContent=mode==='register'?'Создать аккаунт':'Войти';$('password').autocomplete=mode==='register'?'new-password':'current-password';$('registerFields').classList.toggle('hidden',mode!=='register');$('email').required=mode==='register';$('registerConsent').required=mode==='register';$('authError').textContent='';if(mode==='register')setTimeout(()=>{if(window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId)}else renderRegisterCaptcha()},250)}
-async function loadCaptchaConfig(){try{const cfg=await api('/api/public-config');captchaSiteKey=cfg.turnstile_site_key||'';}catch{}}
-function renderRegisterCaptcha(){if(!captchaSiteKey){$('authError').textContent='Регистрация временно недоступна: CAPTCHA не настроена.';return}if(!window.turnstile){setTimeout(renderRegisterCaptcha,300);return}if(captchaWidgetId!==null||!$('registerCaptcha'))return;captchaWidgetId=window.turnstile.render('#registerCaptcha',{sitekey:captchaSiteKey,callback:t=>captchaToken=t,'expired-callback':()=>captchaToken='','error-callback':()=>captchaToken=''})}
-function renderGateCaptcha(){if($('emailGateStart').classList.contains('hidden'))return;if(!captchaSiteKey){$('emailGateError').textContent='Подтверждение временно недоступно: CAPTCHA не настроена.';return}if(!window.turnstile){setTimeout(renderGateCaptcha,300);return}if(gateCaptchaWidgetId!==null||!$('gateCaptcha'))return;gateCaptchaWidgetId=window.turnstile.render('#gateCaptcha',{sitekey:captchaSiteKey,callback:t=>gateCaptchaToken=t,'expired-callback':()=>gateCaptchaToken='','error-callback':()=>gateCaptchaToken=''})}
-async function beginEmailGate(){const err=$('emailGateError');err.textContent='';try{if(!gateCaptchaToken)throw Error('Пройди CAPTCHA.');await api('/api/email/start',{method:'POST',body:JSON.stringify({email:$('gateEmail').value.trim(),personal_data_consent:$('gateConsent').checked,turnstile_token:gateCaptchaToken})});$('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden')}catch(e){err.textContent=e.message}finally{gateCaptchaToken='';if(window.turnstile&&gateCaptchaWidgetId!==null)window.turnstile.reset(gateCaptchaWidgetId)}}
-function resetEmailGateCode(){gateCaptchaToken='';$('emailGateStart').classList.remove('hidden');$('emailGateVerify').classList.add('hidden');if(window.turnstile&&gateCaptchaWidgetId!==null){window.turnstile.reset(gateCaptchaWidgetId)}setTimeout(renderGateCaptcha,200)}
-async function verifyEmailGate(){const err=$('emailGateError');err.textContent='';try{await api('/api/email/verify',{method:'POST',body:JSON.stringify({code:$('gateCode').value.trim()})});$('emailGate').classList.add('hidden');await start()}catch(e){err.textContent=e.message}}
-async function authSubmit(e){e.preventDefault();$('authBtn').disabled=true;$('authError').textContent='';try{let data={username:$('username').value.trim(),password:$('password').value};if(mode==='register'){if(!captchaToken)throw Error('Пройди CAPTCHA.');data={...data,email:$('email').value.trim(),personal_data_consent:$('registerConsent').checked,turnstile_token:captchaToken};}await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});$('password').value='';if(mode==='register'){$('authError').textContent='Код подтверждения отправлен на почту. Введи его в следующем окне.';}await start()}catch(e){$('authError').textContent=e.message}finally{$('authBtn').disabled=false;if(mode==='register'&&window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId)}}}
+function tabs(){
+ $('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;
+ $('authBtn').textContent=mode==='register'?'Создать аккаунт':'Войти';$('password').autocomplete=mode==='register'?'new-password':'current-password';
+ $('registerFields').classList.toggle('hidden',mode!=='register');$('email').required=mode==='register';$('authError').textContent='';
+ if(mode==='register')setTimeout(()=>{captchaToken='';renderRegisterCaptcha()},150);
+}
+async function loadCaptchaConfig(){
+ try{const cfg=await api('/api/public-config');captchaSiteKey=cfg.turnstile_site_key||'';
+  if(!captchaSiteKey){if(mode==='register')$('authError').textContent='CAPTCHA не настроена на сервере. Регистрация временно недоступна.';if(!$('emailGate').classList.contains('hidden'))$('emailGateError').textContent='CAPTCHA не настроена на сервере.';}
+ }catch(error){if(mode==='register')$('authError').textContent='Не удалось загрузить настройки CAPTCHA. Обнови страницу.';}
+}
+function loadTurnstileScript(){
+ if(window.turnstile)return Promise.resolve(true);if(captchaScriptPromise)return captchaScriptPromise;
+ captchaScriptPromise=new Promise(resolve=>{const script=document.createElement('script');script.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';script.async=true;script.defer=true;script.onload=()=>resolve(!!window.turnstile);script.onerror=()=>{captchaScriptPromise=null;resolve(false)};document.head.appendChild(script)});
+ return captchaScriptPromise;
+}
+async function renderRegisterCaptcha(){
+ if(!captchaSiteKey){await loadCaptchaConfig();if(!captchaSiteKey)return}if(captchaWidgetId!==null||!$('registerCaptcha'))return;
+ const loaded=await loadTurnstileScript();if(!loaded||!window.turnstile){$('authError').textContent='Не удалось загрузить CAPTCHA. Проверь подключение и обнови страницу.';return}
+ window.turnstile.ready(()=>{if(captchaWidgetId!==null||!$('registerCaptcha'))return;captchaWidgetId=window.turnstile.render('#registerCaptcha',{sitekey:captchaSiteKey,action:'register',
+  callback:token=>{captchaToken=token;$('authError').textContent=''},'expired-callback':()=>{captchaToken='';$('authError').textContent='Срок CAPTCHA истёк. Пройди проверку ещё раз.'},
+  'error-callback':()=>{captchaToken='';$('authError').textContent='Ошибка CAPTCHA. Попробуй обновить проверку.'}})});
+}
+async function renderGateCaptcha(){
+ if($('emailGateStart').classList.contains('hidden'))return;if(!captchaSiteKey){await loadCaptchaConfig();if(!captchaSiteKey)return}
+ if(gateCaptchaWidgetId!==null||!$('gateCaptcha'))return;const loaded=await loadTurnstileScript();
+ if(!loaded||!window.turnstile){$('emailGateError').textContent='Не удалось загрузить CAPTCHA. Проверь подключение и обнови страницу.';return}
+ window.turnstile.ready(()=>{if(gateCaptchaWidgetId!==null||!$('gateCaptcha')||$('emailGateStart').classList.contains('hidden'))return;gateCaptchaWidgetId=window.turnstile.render('#gateCaptcha',{sitekey:captchaSiteKey,action:'email_gate',
+  callback:token=>{gateCaptchaToken=token;$('emailGateError').textContent=''},'expired-callback':()=>{gateCaptchaToken='';$('emailGateError').textContent='Срок CAPTCHA истёк. Пройди проверку ещё раз.'},
+  'error-callback':()=>{gateCaptchaToken='';$('emailGateError').textContent='Ошибка CAPTCHA. Попробуй обновить проверку.'}})});
+}
+async function beginEmailGate(){
+ const err=$('emailGateError'),button=$('emailGateStart').querySelector('button');err.textContent='';
+ if(!gateCaptchaToken){err.textContent='Сначала пройди CAPTCHA.';return}button.disabled=true;
+ try{await api('/api/email/start',{method:'POST',body:JSON.stringify({email:$('gateEmail').value.trim(),turnstile_token:gateCaptchaToken})});
+  $('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden');$('gateCode').value='';$('gateCode').focus();
+ }catch(e){err.textContent=e.message}finally{button.disabled=false;gateCaptchaToken='';if(window.turnstile&&gateCaptchaWidgetId!==null)window.turnstile.reset(gateCaptchaWidgetId)}
+}
+function resetEmailGateCode(){
+ gateCaptchaToken='';$('emailGateError').textContent='';$('emailGateStart').classList.remove('hidden');$('emailGateVerify').classList.add('hidden');$('gateCode').value='';
+ if(window.turnstile&&gateCaptchaWidgetId!==null)window.turnstile.reset(gateCaptchaWidgetId);setTimeout(renderGateCaptcha,150);
+}
+async function verifyEmailGate(){
+ const err=$('emailGateError'),button=$('gateVerifyButton'),code=$('gateCode').value.replace(/\D/g,'').slice(0,6);err.textContent='';
+ if(!/^\d{6}$/.test(code)){err.textContent='Введи все 6 цифр из письма.';return}button.disabled=true;
+ try{await api('/api/email/verify',{method:'POST',body:JSON.stringify({code})});$('emailGate').classList.add('hidden');$('gateCode').value='';await start()}
+ catch(e){err.textContent=e.message}finally{button.disabled=false}
+}
+async function authSubmit(e){
+ e.preventDefault();$('authBtn').disabled=true;$('authError').textContent='';
+ try{let data={username:$('username').value.trim(),password:$('password').value};
+  if(mode==='register'){if(!captchaToken)throw Error('Сначала пройди CAPTCHA.');data={...data,email:$('email').value.trim(),turnstile_token:captchaToken}}
+  await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});$('password').value='';
+  if(mode==='register'){$('gateEmail').value=$('email').value.trim();$('gateCode').value='';$('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden');$('emailGate').classList.remove('hidden')}
+  await start();
+ }catch(e){$('authError').textContent=e.message}
+ finally{$('authBtn').disabled=false;if(mode==='register'&&window.turnstile&&captchaWidgetId!==null){captchaToken='';window.turnstile.reset(captchaWidgetId)}}
+}
 async function start(){
- try{const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Аккаунт: '+me.username;renderAccountControls(me);if(!me.email_verified){$('emailGate').classList.remove('hidden');if(me.email){$('gateEmail').value=me.email;$('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden')}setTimeout(renderGateCaptcha,500);return}else{$('emailGate').classList.add('hidden')}
+ try{const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Аккаунт: '+me.username;renderAccountControls(me);if(!me.email_verified){$('emailGate').classList.remove('hidden');if(me.email){$('gateEmail').value=me.email;$('emailGateStart').classList.add('hidden');$('emailGateVerify').classList.remove('hidden')}else{$('emailGateStart').classList.remove('hidden');$('emailGateVerify').classList.add('hidden');setTimeout(renderGateCaptcha,250)}return}else{$('emailGate').classList.add('hidden')}
  const results=await Promise.allSettled([loadSettings(),loadChats()]);
  const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
  if(userSettings.onboarding_completed===false)showOnboarding();else showReleaseNotes();
