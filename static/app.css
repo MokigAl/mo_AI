@@ -23,3 +23,26 @@
 .chatrow{position:relative;display:flex;align-items:center;gap:4px;margin:3px 0}.chatrow .chatitem{flex:1;min-width:0;margin:0}.chattools{display:flex;gap:2px;opacity:0;transition:opacity .15s}.chatrow:hover .chattools,.chatrow:focus-within .chattools{opacity:1}.chattools button{min-width:29px;min-height:30px;width:29px;height:30px;padding:0;border:0;background:transparent}.assistant-meta{display:flex;align-items:center;gap:8px;margin:0 0 7px;color:var(--muted);font-size:11px}.assistant-avatar{width:24px;height:24px;display:grid;place-items:center;border-radius:9px;background:var(--tint);color:var(--accent);font-weight:700}.msg-enter{animation:fadeUp .22s ease both}.icon-svg{width:18px;height:18px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.listening{color:#e77b86!important;border-color:#e77b86!important;background:rgba(231,123,134,.12)!important}.selected{background:var(--tint)!important;border-color:var(--accent)!important}
 
 .secondary{background:rgba(255,255,255,.045);color:var(--fg)}.switch{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.switch button{width:100%}.agent-choice-note{font-size:12px;color:var(--muted);line-height:1.5}.memory-meta{margin-top:12px}.memory-toggle{display:flex;align-items:center;gap:8px;white-space:nowrap;font-size:12px;color:var(--muted)}.memory-toggle input,.settings-check input{accent-color:var(--accent)}
+
+/* iOS keyboard stability: avoid Safari's automatic zoom on sub-16px form controls. */
+:root{--viewport-top:0px}
+.app{position:fixed;left:0;right:0;top:var(--viewport-top);height:var(--app-height,100dvh);width:100%;contain:layout paint}
+.top{position:relative;z-index:25;isolation:isolate;transform:translateZ(0)}
+.agent-menu,.tool-folder-menu{z-index:60}
+.composer{position:relative;z-index:12;transform:translateZ(0)}
+@media(max-width:760px){
+  input,textarea,select{font-size:16px!important}
+  .composer textarea{font-size:16px;line-height:1.4;min-height:44px;max-height:144px;overscroll-behavior:contain}
+  .top{position:sticky;top:0;z-index:25;height:58px;min-height:58px;padding-top:env(safe-area-inset-top,0px);-webkit-backdrop-filter:saturate(135%) blur(10px);backdrop-filter:saturate(135%) blur(10px);box-shadow:0 5px 20px rgba(0,0,0,.08)}
+  .top-title{flex:1;min-width:0;overflow:visible}
+  .top-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .agent-picker{flex:none}
+  .agent-picker-button{max-width:min(36vw,150px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .agent-menu{position:fixed;top:calc(env(safe-area-inset-top,0px) + 62px);right:12px;left:auto;width:min(250px,calc(100vw - 24px));z-index:80}
+  .messages{scroll-padding-bottom:16px}
+  .composer{margin-bottom:max(8px,env(safe-area-inset-bottom));-webkit-backdrop-filter:saturate(135%) blur(10px);backdrop-filter:saturate(135%) blur(10px)}
+  .side{padding-top:max(16px,env(safe-area-inset-top));padding-bottom:max(16px,env(safe-area-inset-bottom))}
+}
+@media(max-width:760px) and (prefers-reduced-motion:no-preference){
+  .side{will-change:transform}
+}
