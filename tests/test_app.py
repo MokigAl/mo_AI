@@ -730,6 +730,7 @@ def test_anna_completion_uses_only_the_private_moai_endpoint(monkeypatch):
 
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://private-moai.example/v1")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "fallback-zai-test-key")
 
     class FakeResponse:
         def raise_for_status(self):
