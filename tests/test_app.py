@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=5' in page.text
-    assert '/static/app.js?v=5' in page.text
+    assert '/static/app.css?v=6' in page.text
+    assert '/static/app.js?v=6' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
