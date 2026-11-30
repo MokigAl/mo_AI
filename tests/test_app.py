@@ -172,6 +172,45 @@ def test_logout_revokes_the_current_session(client):
     assert client.get("/api/me").status_code == 401
 
 
+def test_removed_agents_are_migrated_to_anna_and_rejected_as_choices(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_migration", "password": "strong-password-123"},
+    )
+    with main.db() as con:
+        con.execute(
+            "UPDATE users SET preferences_json = ? WHERE username = ?",
+            ('{"agent":"arina"}', "agent_migration"),
+        )
+    settings = client.get("/api/settings")
+    assert settings.status_code == 200
+    assert settings.json()["agent"] == "anna"
+
+    rejected_setting = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "arina"},
+    )
+    assert rejected_setting.status_code == 422
+    rejected_chat = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Привет", "agent": "nikita"},
+    )
+    assert rejected_chat.status_code == 422
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'data-agent="arina"' not in html
+    assert 'data-agent="nikita"' not in html
+    assert "Арина" not in html
+    assert "Никита" not in html
+    assert "Арина" not in js
+    assert "Никита" not in js
+
+
 def test_personalization_settings_are_validated_and_persisted(client):
     client.post(
         "/api/register",
