@@ -242,3 +242,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 @media(max-width:760px){.composer .agent-menu{position:fixed;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);left:12px;right:12px;width:auto;max-height:min(58vh,360px);z-index:90}}
 
 .account-controls{display:grid;gap:6px}.account-controls select{width:100%;min-height:38px;font-size:12px}.account-controls button{width:100%;font-size:12px;min-height:36px}.account-id-controls{display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--tint)}.account-id-controls input{width:100%;min-width:0;min-height:36px;font-size:12px}.account-id-controls button:disabled{opacity:.55;cursor:not-allowed}.auth label{line-height:1.45}.auth-links{font-size:11px;color:var(--muted);line-height:1.6}.auth-links a{color:var(--muted);text-decoration:none}.auth-links a:hover{color:var(--accent)}#registerCaptcha,#gateCaptcha{min-height:66px;display:flex;align-items:center;overflow:hidden}
+
+/* Close control for the What's New dialog */
+.release-card{position:relative}
+.release-close{position:absolute;top:14px;right:14px;width:36px;height:36px;padding:0;border-radius:50%;font-size:22px;line-height:1;display:grid;place-items:center;z-index:2}
+.release-kicker{padding-right:42px}
