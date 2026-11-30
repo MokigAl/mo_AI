@@ -763,20 +763,20 @@ def test_anna_completion_uses_only_the_private_moai_endpoint(monkeypatch):
     assert len(fake.calls) == 1
 
 
-def test_anna_uses_groq_free_multimodal_model_when_private_server_is_absent(monkeypatch):
+def test_anna_uses_zai_free_vision_model_when_private_server_is_absent(monkeypatch):
     import asyncio
 
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
-    monkeypatch.setattr(main, "ANNA_GROQ_API_KEY", "anna-groq-test-key")
-    monkeypatch.setattr(main, "ANNA_GROQ_MODEL", "qwen/qwen3.8-27b")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "anna-zai-test-key")
+    monkeypatch.setattr(main, "ANNA_ZAI_MODEL", "glm-4.6v-flash")
 
     class FakeResponse:
         def raise_for_status(self):
             return None
 
         def json(self):
-            return {"choices": [{"message": {"content": "Ответ бесплатной модели"}}]}
+            return {"choices": [{"message": {"content": "Ответ модели Z.AI"}}]}
 
     class FakeClient:
         def __init__(self):
@@ -786,22 +786,23 @@ def test_anna_uses_groq_free_multimodal_model_when_private_server_is_absent(monk
             self.calls.append((url, headers, json))
             return FakeResponse()
 
+    image = "data:image/jpeg;base64,/9j/test"
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": "Что на фото?"},
+        {"type": "image_url", "image_url": {"url": image}},
+    ]}]
     fake = FakeClient()
     payload, used_model = asyncio.run(
-        main.request_model_completion(
-            fake,
-            [{"role": "user", "content": [{"type": "text", "text": "Что на фото?"}]}],
-            "unused-default",
-            "anna",
-        )
+        main.request_model_completion(fake, messages, "unused-default", "anna")
     )
     url, headers, body = fake.calls[0]
-    assert url == "https://api.groq.com/openai/v1/chat/completions"
-    assert headers["Authorization"] == "Bearer anna-groq-test-key"
-    assert body["model"] == "qwen/qwen3.8-27b"
-    assert body["reasoning_effort"] == "medium"
-    assert used_model == "qwen/qwen3.8-27b"
-    assert payload["choices"][0]["message"]["content"] == "Ответ бесплатной модели"
+    assert url == "https://api.z.ai/api/paas/v4/chat/completions"
+    assert headers["Authorization"] == "Bearer anna-zai-test-key"
+    assert body["model"] == "glm-4.6v-flash"
+    assert body["messages"] == messages
+    assert "reasoning_effort" not in body
+    assert used_model == "glm-4.6v-flash"
+    assert payload["choices"][0]["message"]["content"] == "Ответ модели Z.AI"
 
 
 def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client, monkeypatch):
@@ -812,7 +813,7 @@ def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client,
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
-    monkeypatch.setattr(main, "ANNA_GROQ_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "")
     monkeypatch.setattr(main, "MODEL_API_KEY", "legacy-provider-key")
     response = client.post(
         "/api/chat",
@@ -820,7 +821,7 @@ def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client,
         json={"message": "Привет", "agent": "anna"},
     )
     assert response.status_code == 503
-    assert "ANNA_GROQ_API_KEY" in response.json()["detail"]
+    assert "ANNA_ZAI_API_KEY" in response.json()["detail"]
 
 
 def test_anna_setting_is_allowed(client):
