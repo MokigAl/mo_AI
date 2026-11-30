@@ -10,7 +10,7 @@ async function api(url,opts={}){
   const raw=await response.text();let data=null;
   try{data=raw?JSON.parse(raw):{}}catch{}
   const detail=data&&typeof data.detail==='string'?data.detail:'';
-  const html=/<!doctype|<html|<head|<body|<script|<style/i.test(detail)||/text\\/html/i.test(response.headers.get('content-type')||'')||/^\\s*(?:<!doctype html|<html\\b)/i.test(raw);
+  const html=/<!doctype|<html|<head|<body|<script|<style/i.test(detail)||/text\/html/i.test(response.headers.get('content-type')||'')||/^\s*(?:<!doctype html|<html\b)/i.test(raw);
   if(!response.ok){
    let message='';
    if(response.status===502)message='Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.';
