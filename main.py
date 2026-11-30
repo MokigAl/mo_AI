@@ -1043,6 +1043,17 @@ def status():
     return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME, "database": database}
 
 
+@app.get("/health")
+def health():
+    """Lightweight platform health check that also verifies database connectivity."""
+    try:
+        with db() as con:
+            con.execute("SELECT 1").fetchone()
+    except Exception:
+        raise HTTPException(status_code=503, detail="database_unavailable")
+    return {"ok": True, "database": "postgres" if DATABASE_URL else "sqlite"}
+
+
 def verify_turnstile(token: str, expected_action: str = "register"):
     """Validate a single-use Turnstile token; fail closed if server keys are missing."""
     if not TURNSTILE_SITE_KEY or not TURNSTILE_SECRET_KEY:
