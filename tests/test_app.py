@@ -1067,9 +1067,44 @@ def test_account_deletion_removes_user_and_revokes_session(client):
             "INSERT INTO chats(user_id,title,created_at,updated_at) VALUES (1,'Delete test',?,?)",
             (int(time.time()), int(time.time())),
         )
-    deleted = client.delete("/api/account", headers=same_origin())
+    wrong_password = client.request("DELETE", "/api/account", headers=same_origin(), json={"password": "wrong-password-123"})
+    assert wrong_password.status_code == 401
+    deleted = client.request("DELETE", "/api/account", headers=same_origin(), json={"password": "strong-password-123"})
     assert deleted.status_code == 200
     assert client.get("/api/me").status_code == 401
     with main.db() as con:
         assert con.execute("SELECT COUNT(*) AS n FROM users").fetchone()["n"] == 0
         assert con.execute("SELECT COUNT(*) AS n FROM chats").fetchone()["n"] == 0
+
+
+
+def test_username_change_requires_free_id_and_has_seven_day_cooldown(client):
+    assert register_account(client, "change_me").status_code == 200
+    headers = same_origin()
+    duplicate = client.patch(
+        "/api/account/username", headers=headers,
+        json={"username": "account_one", "password": "strong-password-123"},
+    )
+    assert duplicate.status_code == 409
+    changed = client.patch(
+        "/api/account/username", headers=headers,
+        json={"username": "fresh_id", "password": "strong-password-123"},
+    )
+    assert changed.status_code == 200
+    assert changed.json()["username"] == "fresh_id"
+    assert client.get("/api/me").json()["username"] == "fresh_id"
+    blocked = client.patch(
+        "/api/account/username", headers=headers,
+        json={"username": "another_id", "password": "strong-password-123"},
+    )
+    assert blocked.status_code == 429
+
+
+def test_username_change_requires_current_password(client):
+    assert register_account(client, "password_guard").status_code == 200
+    response = client.patch(
+        "/api/account/username", headers=same_origin(),
+        json={"username": "changed_guard", "password": "incorrect-password"},
+    )
+    assert response.status_code == 401
+    assert client.get("/api/me").json()["username"] == "password_guard"
