@@ -377,7 +377,7 @@ CAPACITOR_ALLOWED_ORIGINS = {
     item.strip().lower().rstrip("/")
     for item in os.getenv(
         "CAPACITOR_ALLOWED_ORIGINS",
-        "capacitor://localhost,https://localhost,http://localhost",
+        "capacitor://localhost,https://localhost",
     ).split(",")
     if item.strip()
 }
