@@ -1,0 +1,169 @@
+/* moAI Experience modules: UI, Router, Store, App. No external dependencies. */
+(()=>{
+'use strict';
+const $=id=>document.getElementById(id);
+const Store={
+  attachments:[],nextId:1,previousTitle:'Новый чат',glass:68,reduceMotion:false,
+  addFiles(files){
+    for(const file of Array.from(files||[])){
+      if(!file||!/^image\//.test(file.type)&&!/^video\//.test(file.type))continue;
+      if(this.attachments.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue;
+      let url;try{url=URL.createObjectURL(file)}catch{continue}
+      this.attachments.unshift({id:this.nextId++,file,url,name:file.name||'Без названия',size:file.size||0,lastModified:file.lastModified||Date.now(),type:file.type||''});
+    }
+    while(this.attachments.length>24){const old=this.attachments.pop();try{URL.revokeObjectURL(old.url)}catch{}}
+    UI.renderGallery();
+  },
+  remove(id){const index=this.attachments.findIndex(item=>item.id===id);if(index<0)return;const [item]=this.attachments.splice(index,1);try{URL.revokeObjectURL(item.url)}catch{}UI.renderGallery()},
+  clear(){this.attachments.forEach(item=>{try{URL.revokeObjectURL(item.url)}catch{}});this.attachments=[];UI.renderGallery()},
+  loadPreferences(){
+    try{this.glass=Math.max(35,Math.min(90,Number(localStorage.getItem('moai_glass_strength')||68)));this.reduceMotion=localStorage.getItem('moai_reduce_motion')==='1'}catch{}
+    this.applyPreferences();
+  },
+  applyPreferences(){
+    document.documentElement.style.setProperty('--experience-glass-alpha',(this.glass/100).toFixed(2));
+    document.documentElement.dataset.reduceMotion=this.reduceMotion?'true':'false';
+  }
+};
+const UI={
+  toastTimer:0,
+  toast(message){
+    let node=$('experienceToast');if(!node){node=document.createElement('div');node.id='experienceToast';node.className='experience-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');document.body.append(node)}
+    node.textContent=message;node.classList.add('visible');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>node.classList.remove('visible'),2200);
+  },
+  createGallery(){
+    const main=document.querySelector('#app .main'),messages=$('messages');if(!main||!messages||$('moaiGalleryScreen'))return;
+    const screen=document.createElement('section');screen.id='moaiGalleryScreen';screen.className='moai-gallery-screen experience-hidden';screen.setAttribute('aria-label','Галерея вложений moAI');
+    const head=document.createElement('header');head.className='moai-gallery-head';
+    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Галерея';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты добавлял в moAI в этой сессии. Файлы остаются на устройстве и не загружаются в галерею отдельно.';copy.append(title,desc);
+    const actions=document.createElement('div');actions.className='moai-gallery-actions';
+    const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryInput')?.click()});
+    const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(window.confirm('Очистить список файлов этой сессии?'))Store.clear()});
+    actions.append(add,clear);head.append(copy,actions);
+    const grid=document.createElement('div');grid.id='moaiGalleryGrid';grid.className='moai-gallery-grid';
+    screen.append(head,grid);messages.parentNode.insertBefore(screen,messages);this.renderGallery();
+  },
+  renderGallery(){
+    const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();
+    if(!Store.attachments.length){
+      const empty=document.createElement('div');empty.className='moai-gallery-empty';
+      const inner=document.createElement('div');const symbol=document.createElement('div');symbol.className='empty-symbol';symbol.textContent='▧';
+      const title=document.createElement('strong');title.textContent='Пока здесь пусто';
+      const text=document.createElement('p');text.textContent='Добавь фото или видео в чат — они появятся здесь, пока открыта эта вкладка приложения.';
+      const add=document.createElement('button');add.type='button';add.textContent='Выбрать файлы';add.addEventListener('click',()=>{$('galleryInput')?.click()});
+      inner.append(symbol,title,text,add);empty.append(inner);grid.append(empty);return;
+    }
+    Store.attachments.forEach(item=>{
+      const card=document.createElement('article');card.className='moai-gallery-card';
+      const preview=document.createElement('button');preview.type='button';preview.className='moai-gallery-preview';preview.setAttribute('aria-label','Открыть '+item.name);
+      if(item.type.startsWith('image/')){const image=document.createElement('img');image.src=item.url;image.alt=item.name;image.loading='lazy';preview.append(image)}
+      else{const video=document.createElement('video');video.src=item.url;video.muted=true;video.playsInline=true;video.preload='metadata';preview.append(video)}
+      preview.addEventListener('click',()=>this.openPreview(item));
+      const meta=document.createElement('div');meta.className='moai-gallery-meta';const copy=document.createElement('div');copy.className='moai-gallery-meta-copy';
+      const name=document.createElement('span');name.className='moai-gallery-name';name.textContent=item.name;
+      const sub=document.createElement('span');sub.className='moai-gallery-sub';sub.textContent=(item.type.startsWith('video/')?'Видео':'Фото')+' · '+this.formatSize(item.size);
+      copy.append(name,sub);const remove=document.createElement('button');remove.type='button';remove.className='moai-gallery-remove';remove.textContent='×';remove.title='Убрать из галереи';remove.setAttribute('aria-label','Убрать '+item.name);remove.addEventListener('click',()=>Store.remove(item.id));
+      meta.append(copy,remove);card.append(preview,meta);grid.append(card);
+    });
+  },
+  formatSize(size){if(size<1024)return size+' Б';if(size<1048576)return (size/1024).toFixed(1)+' КБ';return (size/1048576).toFixed(1)+' МБ'},
+  openPreview(item){
+    this.closePreview();const overlay=document.createElement('div');overlay.id='moaiGalleryPreview';overlay.className='moai-gallery-preview-overlay';overlay.addEventListener('click',event=>{if(event.target===overlay)this.closePreview()});
+    const panel=document.createElement('div');panel.className='moai-gallery-preview-panel';const close=document.createElement('button');close.type='button';close.className='moai-gallery-preview-close';close.textContent='×';close.setAttribute('aria-label','Закрыть просмотр');close.addEventListener('click',()=>this.closePreview());
+    let media;if(item.type.startsWith('image/')){media=document.createElement('img');media.src=item.url;media.alt=item.name}else{media=document.createElement('video');media.src=item.url;media.controls=true;media.autoplay=false;media.playsInline=true}
+    panel.append(close,media);overlay.append(panel);document.body.append(overlay);document.addEventListener('keydown',this.escapePreview,{once:true});
+  },
+  escapePreview(event){if(event.key==='Escape')UI.closePreview()},
+  closePreview(){$('moaiGalleryPreview')?.remove()},
+  exportChat(){
+    const title=$('chatTitle')?.textContent||'moAI';const messages=Array.from($('messages')?.querySelectorAll('.message-wrap')||[]).map(wrap=>{
+      const msg=wrap.querySelector('.msg.user,.msg.assistant');if(!msg)return null;
+      const role=msg.classList.contains('user')?'Ты':(msg.querySelector('.assistant-meta')?.textContent||'moAI');
+      const body=(msg.innerText||msg.textContent||'').trim();return body?role+':\n'+body:null;
+    }).filter(Boolean);
+    if(!messages.length){this.toast('В этом чате пока нет сообщений.');return}
+    const text='moAI · '+title+'\nЭкспортировано: '+new Date().toLocaleString()+'\n\n'+messages.join('\n\n---\n\n');
+    try{const blob=new Blob([text],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download=(title.replace(/[^\p{L}\p{N}_-]+/gu,'_').slice(0,48)||'moai-chat')+'.txt';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1200);this.toast('История чата подготовлена к сохранению.')}
+    catch{this.toast('Не удалось экспортировать чат в этом браузере.')}
+  },
+  addExportButton(){
+    const actions=document.querySelector('.top-actions');if(!actions||$('experienceExport'))return;
+    const button=document.createElement('button');button.id='experienceExport';button.type='button';button.className='experience-export';button.textContent='↓';button.title='Экспортировать чат';button.setAttribute('aria-label','Экспортировать чат');button.addEventListener('click',()=>this.exportChat());
+    actions.insertBefore(button,actions.firstChild);
+  },
+  addDockItem(){
+    const dock=$('liquidGlassDock');if(!dock||dock.querySelector('[data-view=gallery]'))return;
+    const button=document.createElement('button');button.type='button';button.dataset.view='gallery';button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>Галерея</span>';
+    button.addEventListener('click',()=>Router.go('gallery'));const history=dock.querySelector('[data-view=history]');dock.insertBefore(button,history||dock.children[1]||null);
+  },
+  injectAppearanceControls(){
+    const panel=document.querySelector('[data-settings-panel=personalization]');if(!panel||$('experienceAppearance'))return;
+    const card=document.createElement('div');card.id='experienceAppearance';card.className='experience-appearance-card';
+    const title=document.createElement('div');title.className='experience-appearance-title';title.textContent='Внешний вид и анимации';
+    const row=document.createElement('div');row.className='experience-appearance-row';const label=document.createElement('label');label.htmlFor='experienceGlassStrength';label.textContent='Интенсивность стекла';
+    const range=document.createElement('input');range.id='experienceGlassStrength';range.type='range';range.min='35';range.max='90';range.step='1';range.value=String(Store.glass);
+    range.addEventListener('input',()=>{Store.glass=Number(range.value);Store.applyPreferences()});
+    const toggle=document.createElement('label');toggle.className='experience-toggle';const check=document.createElement('input');check.type='checkbox';check.checked=Store.reduceMotion;check.addEventListener('change',()=>{Store.reduceMotion=check.checked;Store.applyPreferences();try{localStorage.setItem('moai_reduce_motion',check.checked?'1':'0')}catch{}});
+    const caption=document.createElement('span');caption.textContent='Уменьшить анимации';toggle.append(check,caption);row.append(label,range);card.append(title,row,toggle);
+    range.addEventListener('change',()=>{try{localStorage.setItem('moai_glass_strength',String(Store.glass))}catch{};this.toast('Внешний вид обновлён')});
+    panel.append(card);
+  }
+};
+const Router={
+  current:'chat',
+  setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
+  go(view){
+    const allowed=['chat','gallery','history','memory','settings'];if(!allowed.includes(view))view='chat';
+    if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
+    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('memory');return}
+    if(view==='history'){this.go('chat');if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('history');return}
+    const messages=$('messages'),composer=$('chatForm'),preview=$('imagePreview'),gallery=$('moaiGalleryScreen');
+    if(view==='gallery'){
+      if(this.current!=='gallery')Store.previousTitle=$('chatTitle')?.textContent||'Новый чат';
+      this.current='gallery';messages?.classList.add('experience-hidden');composer?.classList.add('experience-hidden');preview?.classList.add('experience-hidden');gallery?.classList.remove('experience-hidden');
+      if($('chatTitle'))$('chatTitle').textContent='Галерея';
+      UI.renderGallery();this.setActive('gallery');return;
+    }
+    this.current='chat';gallery?.classList.add('experience-hidden');messages?.classList.remove('experience-hidden');composer?.classList.remove('experience-hidden');preview?.classList.remove('experience-hidden');
+    if($('chatTitle'))$('chatTitle').textContent=Store.previousTitle||'Новый чат';
+    this.setActive('chat');$('prompt')?.focus({preventScroll:true});
+  }
+};
+const App={
+  init(){
+    if(!$('app')||!$('messages'))return;
+    Store.loadPreferences();UI.createGallery();UI.addDockItem();UI.addExportButton();UI.injectAppearanceControls();
+    ['cameraInput','galleryInput','videoInput'].forEach(id=>$(id)?.addEventListener('change',event=>Store.addFiles(event.target.files)));
+    const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
+    const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
+    const root=document.documentElement;
+    const themeObserver=new MutationObserver(()=>{root.classList.add('theme-transition');clearTimeout(App.themeTimer);App.themeTimer=setTimeout(()=>root.classList.remove('theme-transition'),300)});
+    themeObserver.observe(root,{attributes:true,attributeFilter:['data-theme']});
+    const overlayObserver=new MutationObserver(()=>{
+      if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))Router.setActive('settings');
+      else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))Router.setActive('memory');
+      else if(Router.current!=='gallery')Router.setActive('chat');
+    });
+    ['settingsOverlay','memoryOverlay'].forEach(id=>{const el=$(id);if(el)overlayObserver.observe(el,{attributes:true,attributeFilter:['class']})});
+    document.addEventListener('keydown',event=>{
+      const target=event.target,editing=target&&(/INPUT|TEXTAREA|SELECT/.test(target.tagName)||target.isContentEditable);
+      if(event.key==='Escape')UI.closePreview();
+      if(editing)return;
+      if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='e'){event.preventDefault();UI.exportChat()}
+      if(event.altKey&&event.key==='1'){event.preventDefault();Router.go('chat')}
+      if(event.altKey&&event.key==='2'){event.preventDefault();Router.go('gallery')}
+    });
+    let startX=0,startY=0;
+    document.querySelector('.main')?.addEventListener('touchstart',event=>{const touch=event.touches[0];startX=touch.clientX;startY=touch.clientY},{passive:true});
+    document.querySelector('.main')?.addEventListener('touchend',event=>{
+      const touch=event.changedTouches[0],dx=touch.clientX-startX,dy=touch.clientY-startY;
+      if(Math.abs(dx)<100||Math.abs(dx)<Math.abs(dy)*1.35)return;
+      if(dx<0&&Router.current==='gallery')Router.go('chat');
+      else if(dx>0&&Router.current==='chat'&&startX>70)Router.go('gallery');
+    },{passive:true});
+    window.moAIExperience={UI,Router,Store,App};
+  },
+  themeTimer:0
+};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',App.init,{once:true});else App.init();
+})();
