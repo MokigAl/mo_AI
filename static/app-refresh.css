@@ -8,8 +8,8 @@
   --fg:#f4f5fb;
   --muted:#9ba4b8;
   --line:rgba(190,201,230,.14);
-  --accent:#a995f5;
-  --tint:rgba(169,149,245,.16);
+  --accent:#0A84FF;
+  --tint:rgba(10,132,255,.16);
   --shadow:0 12px 32px rgba(0,0,0,.20);
 }
 :root[data-theme=light]{
@@ -21,8 +21,8 @@
   --fg:#202333;
   --muted:#737b8f;
   --line:rgba(45,53,78,.12);
-  --accent:#765bd1;
-  --tint:rgba(118,91,209,.11);
+  --accent:#007AFF;
+  --tint:rgba(0,122,255,.11);
   --shadow:0 10px 28px rgba(35,42,70,.08);
 }
 /* Blur-heavy glass was causing avoidable GPU work on mobile Safari. */
@@ -201,3 +201,31 @@ button{transition:background .12s,border-color .12s}
  .composer #photoAttachBtn,.composer .agent-picker-button{width:36px!important;min-width:36px!important;max-width:36px!important;height:38px}
  .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{width:36px;height:38px;min-width:36px;min-height:38px}
 }
+
+
+/* iOS 26-inspired Liquid Glass system surfaces and neutral blue accent. */
+:root{--accent:#0A84FF!important;--tint:rgba(10,132,255,.16)!important;--bg:#080c14;--side:rgba(20,28,42,.66);--panel:rgba(25,34,50,.62);--solid:rgba(29,40,58,.76);--input:rgba(12,20,33,.52);--fg:#f5f7fb;--muted:#a3afc0;--line:rgba(255,255,255,.15);--shadow:0 18px 54px rgba(0,0,0,.28),inset 0 1px 0 rgba(255,255,255,.09)}
+:root[data-theme=light]{--accent:#007AFF!important;--tint:rgba(0,122,255,.12)!important;--bg:#edf2f8;--side:rgba(255,255,255,.68);--panel:rgba(255,255,255,.64);--solid:rgba(255,255,255,.78);--input:rgba(255,255,255,.58);--fg:#172033;--muted:#68758a;--line:rgba(40,56,78,.13);--shadow:0 18px 48px rgba(30,48,75,.12),inset 0 1px 0 rgba(255,255,255,.82)}
+html{background:var(--bg);color-scheme:dark}:root[data-theme=light]{color-scheme:light}
+.app,.main{background:transparent!important}
+body{background:radial-gradient(ellipse at 12% 0%,rgba(10,132,255,.12),transparent 42%),radial-gradient(ellipse at 92% 100%,rgba(110,145,190,.10),transparent 38%),var(--bg);transition:background-color .25s ease,color .25s ease}
+.glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,.tool-folder-menu,.onboarding-card,.release-card,.media-menu,.memory-overlay,.memory-edit-overlay,.settings-overlay,.onboarding-overlay{background:color-mix(in srgb,var(--panel) 82%,transparent)!important;-webkit-backdrop-filter:blur(24px) saturate(180%)!important;backdrop-filter:blur(24px) saturate(180%)!important;border:1px solid var(--line)!important;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.075)!important}
+.auth,.memory-panel,.settings-panel,.memory-edit-panel,.onboarding-card,.release-card{border-radius:28px!important}
+.side{background:color-mix(in srgb,var(--side) 88%,transparent)!important;border-radius:0 26px 26px 0!important}
+.top{margin:8px 10px 0;width:calc(100% - 20px);height:58px;border-radius:20px!important}
+.composer{border-radius:26px!important;background:color-mix(in srgb,var(--solid) 78%,transparent)!important;border-color:rgba(255,255,255,.19)!important;box-shadow:0 12px 38px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.15)!important}
+button{border-radius:15px;transition:transform .22s cubic-bezier(.2,.8,.2,1),background .2s ease,border-color .2s ease,box-shadow .2s ease}button:active{transform:scale(.965)}
+button.primary,#sendBtn{background:linear-gradient(180deg,color-mix(in srgb,var(--accent) 94%,white),var(--accent))!important;color:white!important;border:1px solid color-mix(in srgb,var(--accent) 78%,white)!important;box-shadow:0 5px 16px color-mix(in srgb,var(--accent) 25%,transparent),inset 0 1px 0 rgba(255,255,255,.25)}
+button.secondary,.settings-tab.active,.chatitem.active{background:color-mix(in srgb,var(--panel) 75%,transparent);border-color:var(--line)}
+input,textarea,select{border-radius:15px;background:color-mix(in srgb,var(--input) 88%,transparent);border-color:var(--line)}
+input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 4px var(--tint),inset 0 1px 0 rgba(255,255,255,.08)}
+a{color:var(--accent)}
+.msg.user{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent) 30%,var(--line));border-radius:20px 20px 6px 20px}
+.chatitem.active,.composer .agent-menu button.active{background:color-mix(in srgb,var(--accent) 14%,var(--panel));border-color:color-mix(in srgb,var(--accent) 28%,var(--line))}
+.agent-picker-button,.media-menu-icon,.welcome-mark,.onboarding-illustration,.release-icon{color:var(--accent)!important;background:var(--tint)!important}
+:root[data-agent=anna] .agent-picker-button,:root[data-agent=anna] .assistant-avatar,:root[data-agent=anna] .agent-badge{background:var(--tint)!important;color:var(--accent)!important;border-color:color-mix(in srgb,var(--accent) 30%,var(--line))!important}
+:root[data-agent=anna] #sendBtn{background:var(--accent)!important;color:#fff!important}:root[data-agent=anna] #sendBtn .icon-svg{stroke:#fff!important}:root[data-agent=anna] .chat-group-title[data-agent=anna]{color:var(--accent)!important}
+.auth{border-radius:30px!important;padding:28px}.auth .logo span,.sidehead .logo span{color:var(--accent)}.auth-links{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+#registerCaptcha,#gateCaptcha{min-height:74px;padding:3px 0}#gateCode{text-align:center;letter-spacing:.28em;font-size:21px;font-weight:700}.error{color:#ff737d}
+@media(max-width:760px){.side{border-radius:0 24px 24px 0!important}.top{margin:env(safe-area-inset-top,0px) 7px 0;width:calc(100% - 14px);height:calc(58px + env(safe-area-inset-top,0px));min-height:calc(58px + env(safe-area-inset-top,0px));border-radius:0 0 20px 20px!important}.composer{margin-bottom:max(8px,env(safe-area-inset-bottom,0px));border-radius:22px!important}.messages{padding-top:16px}.auth{padding:24px 20px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
