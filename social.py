@@ -42,7 +42,7 @@ def init_social_db():
         con.execute("CREATE INDEX IF NOT EXISTS idx_social_posts_created ON social_posts(created_at DESC, id DESC)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_social_follows_target ON social_follows(following_id, status)")
         con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
-            SELECT id, username, created_at, created_at FROM users
+            SELECT id, username, created_at, created_at FROM users WHERE TRUE
             ON CONFLICT(user_id) DO NOTHING""")
 
 
