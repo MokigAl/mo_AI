@@ -171,6 +171,18 @@ function renderChats(){const q=($('chatSearch')?.value||'').trim().toLowerCase()
 async function renameChat(id,title){const next=prompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){alert(e.message)}}
 async function removeChat(id){if(!confirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){alert(e.message)}}
 function newChat(){currentChat=null;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="logo">mo<span>AI</span></div><h1>С чего начнём?</h1><p>Задай вопрос — и начнём диалог.</p></div>';toggleHistory(false);loadChats()}
+function renderMarkdown(source){
+ const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+ const url=s=>{try{const u=new URL(s);return /^https?:$/.test(u.protocol)?u.href:null}catch(e){return null}};
+ let x=esc(source);
+ x=x.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g,(m,a,u)=>{const v=url(u);return v?'<img src="'+esc(v)+'" alt="'+a+'" loading="lazy">':a});
+ x=x.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(m,a,u)=>{const v=url(u);return v?'<a href="'+esc(v)+'" target="_blank" rel="noopener noreferrer">'+a+'</a>':a});
+ x=x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<em>$2</em>");
+ x=x.replace(/^### (.+)$/gm,"<h3>$1</h3>").replace(/^## (.+)$/gm,"<h2>$1</h2>").replace(/^# (.+)$/gm,"<h1>$1</h1>");
+ x=x.replace(/^[-*] (.+)$/gm,"<li>$1</li>").replace(/(?:<li>.*<\/li>\n?)+/g,m=>"<ul>"+m+"</ul>");
+ x=x.split(/\n{2,}/).map(p=>/^<(h[1-3]|ul|img|blockquote|pre)/.test(p)?p:"<p>"+p.replace(/\n/g,"<br>")+"</p>").join("");
+ return x;
+}
 function addMsg(role,content,messageId=null,existingRating=null){
   const welcome=$('messages').querySelector('.welcome');
   if(welcome)welcome.remove();
@@ -178,7 +190,8 @@ function addMsg(role,content,messageId=null,existingRating=null){
   wrap.className='message-wrap msg-enter';
   const d=document.createElement('div');
   d.className='msg '+role;
-  d.textContent=content;
+  if(role==='assistant')d.innerHTML=renderMarkdown(content);
+  else d.textContent=content;
   wrap.append(d);
   if(role==='assistant'){
     const tools=document.createElement('div');
