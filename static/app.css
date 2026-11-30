@@ -47,3 +47,8 @@
 @media(max-width:760px) and (prefers-reduced-motion:no-preference){
   .side{will-change:transform}
 }
+
+/* Inline media shared by moAI agents */
+.msg img{display:block;max-width:min(100%,560px);max-height:420px;object-fit:contain;border-radius:16px;margin:10px 0}
+.msg .shared-video{display:block;width:min(100%,620px);max-height:420px;border-radius:16px;margin:10px 0;background:#000}
+.msg .shared-audio{display:block;width:min(100%,460px);max-width:100%;margin:10px 0}
