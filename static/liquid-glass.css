@@ -32,6 +32,11 @@ body:after{width:38vw;height:38vw;min-width:240px;min-height:240px;right:-14vw;b
  -webkit-backdrop-filter:blur(var(--lg-blur)) saturate(165%);
  backdrop-filter:blur(var(--lg-blur)) saturate(165%);
 }
+.top,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,.tool-folder-menu,
+.onboarding-card,.release-card,.media-menu{
+ background:var(--lg-glass)!important;
+}
+.side{background:color-mix(in srgb,var(--side) 88%,transparent)!important}
 .side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,
 .tool-folder-menu,.onboarding-card,.release-card,.media-menu{
  position:relative;overflow:hidden;
