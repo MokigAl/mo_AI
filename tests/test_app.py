@@ -410,7 +410,7 @@ def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
 
     chats = client.get("/api/chats").json()
     assert len(chats) == 2
-    assert {chat["agent"] for chat in chats} == {"mark", "arina"}
+    assert {chat["agent"] for chat in chats} == {"mark", "anna"}
     for chat in chats:
         detail = client.get(f"/api/chats/{chat['id']}").json()
         assert detail["chat"]["agent"] == chat["agent"]
