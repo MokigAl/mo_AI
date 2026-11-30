@@ -1142,3 +1142,13 @@ def test_liquid_glass_experience_assets_are_served(client):
         response = client.get(asset)
         assert response.status_code == 200
         assert response.content
+
+
+def test_release_notes_overlay_is_removed(client):
+    page = client.get("/")
+    assert page.status_code == 200
+    assert "releaseNotesOverlay" not in page.text
+    app_script = client.get("/static/app.js")
+    assert app_script.status_code == 200
+    assert "showReleaseNotes" not in app_script.text
+    assert "finishReleaseNotes" not in app_script.text
