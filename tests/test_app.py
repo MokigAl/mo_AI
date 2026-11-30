@@ -377,3 +377,65 @@ def test_ios_keyboard_and_header_stability_rules():
     assert "requestAnimationFrame" in js
     assert "Math.abs(height-lastHeight)>=24" in js
     assert "}else{\n    window.addEventListener('resize',update,{passive:true});\n  }" in js
+
+
+
+def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "split_agents", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Old shared chat", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'user', ?, 'mark', ?)",
+            (chat_id, 1, "Hello Mark", now),
+        )
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, 'arina', ?)",
+            (chat_id, 1, "Hello from Arina", now + 1),
+        )
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'user', ?, 'arina', ?)",
+            (chat_id, 1, "Arina follow-up", now + 2),
+        )
+
+    main.init_db()
+
+    chats = client.get("/api/chats").json()
+    assert len(chats) == 2
+    assert {chat["agent"] for chat in chats} == {"mark", "arina"}
+    for chat in chats:
+        detail = client.get(f"/api/chats/{chat['id']}").json()
+        assert detail["chat"]["agent"] == chat["agent"]
+        assert all(message["agent"] == chat["agent"] for message in detail["messages"])
+    all_contents = {
+        message["content"]
+        for chat in chats
+        for message in client.get(f"/api/chats/{chat['id']}").json()["messages"]
+    }
+    assert all_contents == {"Hello Mark", "Hello from Arina", "Arina follow-up"}
+
+
+def test_export_endpoint_is_removed(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "no_export", "password": "strong-password-123"},
+    )
+    assert client.get("/api/export").status_code == 404
+
+
+def test_agent_chat_frontend_isolated_and_export_free():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "exportData" not in app_js
+    assert "Экспорт данных" not in index_html
+    assert "agent:requestAgent" in app_js
+    assert "chat-group" in app_js
