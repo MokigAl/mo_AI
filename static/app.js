@@ -208,14 +208,34 @@ async function deleteMemory(id){
 }
 async function exportData(){try{const data=await api('/api/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='moAI-export.json';a.click();URL.revokeObjectURL(url)}catch(e){alert(e.message)}}
 
-// Keep the app inside the actually visible iPhone viewport when the keyboard opens.
+// Track the iPhone visual viewport without reacting to tiny keyboard/scroll jitter.
 (function syncVisibleViewport(){
   const vv=window.visualViewport;
-  let lastHeight=0;
-  const update=()=>{const height=Math.max(240,(vv?vv.height:window.innerHeight));if(Math.abs(height-lastHeight)>1){lastHeight=height;document.documentElement.style.setProperty('--app-height',height+'px')}};
+  let frame=0,lastHeight=0,lastTop=0;
+  const update=()=>{
+    if(frame)return;
+    frame=requestAnimationFrame(()=>{
+      frame=0;
+      const height=Math.max(280,Math.round(vv?vv.height:window.innerHeight));
+      const top=Math.max(0,Math.round(vv?vv.offsetTop:0));
+      // Ignore sub-pixel and toolbar animation noise; it causes needless layout work on iOS.
+      if(Math.abs(height-lastHeight)>=24){
+        lastHeight=height;
+        document.documentElement.style.setProperty('--app-height',height+'px');
+      }
+      if(Math.abs(top-lastTop)>=4){
+        lastTop=top;
+        document.documentElement.style.setProperty('--viewport-top',top+'px');
+      }
+    });
+  };
   update();
-  if(vv)vv.addEventListener('resize',update,{passive:true});
-  window.addEventListener('resize',update,{passive:true});
+  if(vv){
+    vv.addEventListener('resize',update,{passive:true});
+    vv.addEventListener('scroll',update,{passive:true});
+  }else{
+    window.addEventListener('resize',update,{passive:true});
+  }
 })();
 $('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
