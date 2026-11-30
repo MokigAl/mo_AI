@@ -156,3 +156,7 @@ button{transition:background .12s,border-color .12s}
 @media(max-width:760px){
  .composer{grid-template-columns:40px 40px minmax(0,1fr) 40px 40px 40px}
 }
+
+@media(max-width:360px){
+ .composer{grid-template-columns:34px 34px minmax(0,1fr) 34px 34px 34px}
+}
