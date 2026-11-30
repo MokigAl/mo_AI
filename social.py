@@ -4,7 +4,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from main import check_same_origin, current_user, db
+from main import DATABASE_URL, check_same_origin, current_user, db
 
 router = APIRouter(prefix="/api/social", tags=["social"])
 
@@ -30,7 +30,7 @@ def init_social_db():
             PRIMARY KEY(follower_id, following_id),
             CHECK(follower_id <> following_id)
         )""")
-        post_id_type = "BIGSERIAL PRIMARY KEY" if getattr(con, "connection", None) is not None else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        post_id_type = "BIGSERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
         con.execute(f"""CREATE TABLE IF NOT EXISTS social_posts (
             id {post_id_type},
             author_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
