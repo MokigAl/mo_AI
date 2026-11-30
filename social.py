@@ -30,8 +30,9 @@ def init_social_db():
             PRIMARY KEY(follower_id, following_id),
             CHECK(follower_id <> following_id)
         )""")
-        con.execute("""CREATE TABLE IF NOT EXISTS social_posts (
-            id BIGSERIAL PRIMARY KEY,
+        post_id_type = "BIGSERIAL PRIMARY KEY" if getattr(con, "connection", None) is not None else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        con.execute(f"""CREATE TABLE IF NOT EXISTS social_posts (
+            id {post_id_type},
             author_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
             body TEXT NOT NULL,
             created_at BIGINT NOT NULL,
