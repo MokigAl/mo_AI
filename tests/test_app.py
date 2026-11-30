@@ -371,7 +371,8 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert script.status_code == 200
     assert "--accent:#0A84FF" in stylesheet.text or "--accent:#007AFF" in stylesheet.text
     assert "async function send" in script.text
-    assert "180000" in script.text
+    assert "timeoutMs=30000" in script.text
+    assert "timeoutMs:100000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
     css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
