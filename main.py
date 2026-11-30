@@ -20,6 +20,7 @@ from psycopg.rows import dict_row
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -373,6 +374,13 @@ CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
 app = FastAPI(title="moAI")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=sorted(CAPACITOR_ALLOWED_ORIGINS),
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type"],
+)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -687,9 +695,25 @@ def token_digest(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+CAPACITOR_ALLOWED_ORIGINS = {
+    item.strip().lower().rstrip("/")
+    for item in os.getenv(
+        "CAPACITOR_ALLOWED_ORIGINS",
+        "capacitor://localhost,https://localhost,http://localhost",
+    ).split(",")
+    if item.strip()
+}
+
+
+def is_capacitor_origin(origin: Optional[str]) -> bool:
+    return bool(origin and origin.lower().rstrip("/") in CAPACITOR_ALLOWED_ORIGINS)
+
+
 def check_same_origin(request: Request):
-    """Reject browser requests initiated by another origin."""
+    """Allow the app's fixed Capacitor origins; reject other cross-origin writes."""
     origin = request.headers.get("origin")
+    if is_capacitor_origin(origin):
+        return
     if not origin:
         raise HTTPException(status_code=403, detail="Запрос без Origin отклонён.")
     parsed = urlsplit(origin)
@@ -775,14 +799,15 @@ def create_session_in_transaction(con, user_id: int):
     return raw_token
 
 
-def set_session_cookie(response: Response, raw_token: str):
+def set_session_cookie(response: Response, raw_token: str, request: Request):
+    mobile_origin = is_capacitor_origin(request.headers.get("origin"))
     response.set_cookie(
         key="moai_session",
         value=raw_token,
         max_age=SESSION_DAYS * 86400,
         httponly=True,
-        secure=COOKIE_SECURE,
-        samesite="lax",
+        secure=COOKIE_SECURE or mobile_origin,
+        samesite="none" if mobile_origin else "lax",
         path="/",
     )
 
@@ -828,7 +853,7 @@ def register(data: Credentials, request: Request, response: Response):
             raw_token = create_session_in_transaction(con, user_id)
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
-    set_session_cookie(response, raw_token)
+    set_session_cookie(response, raw_token, request)
     return {"ok": True, "username": username}
 
 
@@ -873,9 +898,11 @@ def logout(request: Request, response: Response, user=Depends(current_user)):
     if token:
         with db() as con:
             con.execute("DELETE FROM sessions WHERE token_hash = ?", (token_digest(token),))
+    mobile_origin = is_capacitor_origin(request.headers.get("origin"))
     response.delete_cookie(
         key="moai_session", path="/", httponly=True,
-        secure=COOKIE_SECURE, samesite="lax",
+        secure=COOKIE_SECURE or mobile_origin,
+        samesite="none" if mobile_origin else "lax",
     )
     return {"ok": True}
 
