@@ -1174,6 +1174,7 @@ def register(data: Registration, request: Request, response: Response):
 def verify_email(data: EmailVerifyInput, request: Request, response: Response, user=Depends(current_user)):
     check_same_origin(request)
     now = int(time.time())
+    invalid = False
     with db() as con:
         pending = con.execute(
             "SELECT id, email, code_hash, expires_at, attempts FROM email_verifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 1",
@@ -1185,15 +1186,17 @@ def verify_email(data: EmailVerifyInput, request: Request, response: Response, u
             raise HTTPException(status_code=429, detail="Слишком много попыток. Запроси новый код.")
         if not secrets.compare_digest(pending["code_hash"], hashlib.sha256(data.code.encode()).hexdigest()):
             con.execute("UPDATE email_verifications SET attempts = attempts + 1 WHERE id = ?", (pending["id"],))
-            raise HTTPException(status_code=400, detail="Неверный код.")
-        count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
-                            (pending["email"], user["id"])).fetchone()["n"]
-        if count >= 3:
-            raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта.")
-        con.execute("UPDATE users SET email=?, email_verified_at=? WHERE id=?", (pending["email"], now, user["id"]))
-        con.execute("DELETE FROM email_verifications WHERE user_id=?", (user["id"],))
+            invalid = True
+        else:
+            count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
+                                (pending["email"], user["id"])).fetchone()["n"]
+            if count >= 3:
+                raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта.")
+            con.execute("UPDATE users SET email=?, email_verified_at=? WHERE id=?", (pending["email"], now, user["id"]))
+            con.execute("DELETE FROM email_verifications WHERE user_id=?", (user["id"],))
+    if invalid:
+        raise HTTPException(status_code=400, detail="Неверный код.")
     return {"ok": True}
-
 
 @app.post("/api/email/start")
 def start_email_verification(data: EmailStartInput, request: Request, user=Depends(current_user)):
