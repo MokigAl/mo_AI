@@ -1117,6 +1117,9 @@ def register(data: Registration, request: Request, response: Response):
                 (username, password_hash, json.dumps(initial_preferences, ensure_ascii=False), now),
             )
             user_id = cursor.fetchone()["id"]
+            # Keep the social profile in sync with account creation (additive MVP migration).
+            con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
+                VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO NOTHING""", (user_id, username, now, now))
             raw_token = create_session_in_transaction(con, user_id)
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
@@ -2168,3 +2171,10 @@ def delete_account(
         secure=COOKIE_SECURE, samesite="lax",
     )
     return {"ok": True}
+
+
+# Social MVP is mounted after the existing account/chat application is fully defined.
+from social import init_social_db, router as social_router
+
+app.include_router(social_router)
+init_social_db()
