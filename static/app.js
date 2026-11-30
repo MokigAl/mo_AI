@@ -126,6 +126,8 @@ function renderMarkdown(source){
  x=esc(x);
  x=x.replace(/(^\|.+\|\n\|[\s:|\-]+\|\n(?:\|.+\|(?:\n|$))*)/gm,raw=>{const rows=raw.trim().split('\n').filter((_,i)=>i!==1).map(line=>line.replace(/^\||\|$/g,'').split('|').map(cell=>cell.trim()));if(!rows.length)return raw;return '<table><thead><tr>'+rows[0].map(cell=>'<th>'+cell+'</th>').join('')+'</tr></thead><tbody>'+rows.slice(1).map(row=>'<tr>'+row.map(cell=>'<td>'+cell+'</td>').join('')+'</tr>').join('')+'</tbody></table>'});
  x=x.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g,(m,a,u)=>{const v=safeUrl(u);return v?'<img src="'+esc(v)+'" alt="'+a+'" loading="lazy">':a});
+ x=x.replace(/\[(?:video|видео)\]\((https?:\/\/[^)\s]+)\)/gi,(m,u)=>{const v=safeUrl(u);if(!v)return m;const path=new URL(v).pathname.toLowerCase();return /\\.(mp4|webm|mov|m4v|ogv)$/.test(path)?'<video class="shared-video" controls playsinline preload="metadata"><source src="'+esc(v)+'"></video>':'<a href="'+esc(v)+'" target="_blank" rel="noopener noreferrer">Открыть видео</a>'});
+ x=x.replace(/\[(?:audio|music|музыка|аудио)\]\((https?:\/\/[^)\s]+)\)/gi,(m,u)=>{const v=safeUrl(u);if(!v)return m;const path=new URL(v).pathname.toLowerCase();return /\\.(mp3|m4a|aac|wav|ogg|flac)$/.test(path)?'<audio class="shared-audio" controls preload="metadata"><source src="'+esc(v)+'"></audio>':'<a href="'+esc(v)+'" target="_blank" rel="noopener noreferrer">Открыть аудио</a>'});
  x=x.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(m,a,u)=>{const v=safeUrl(u);return v?'<a href="'+esc(v)+'" target="_blank" rel="noopener noreferrer">'+a+'</a>':a});
  x=x.replace(/`([^`\n]+)`/g,'<code>$1</code>');
  x=x.replace(/\*\*(.+?)\*\*/g,"<strong>$1</strong>").replace(/(^|[^*])\*([^*\n]+)\*/g,"$1<em>$2</em>");
