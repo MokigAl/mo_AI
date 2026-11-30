@@ -27,12 +27,12 @@ function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d=
 function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
 function applyAgentUI(){
  const a=userSettings.agent||'mark';
- const data={mark:['Марк','I уровень','М'],arina:['Арина','II уровень','А'],nikita:['Никита','III уровень','Н'],anna:['Анна','IV уровень','✦']}[a]||['Марк','Обычный','М'];
+ const data={mark:['Марк','Обычный','М'],anna:['Анна','Главный агент','✦']}[a]||['Анна','Главный агент','✦'];
  document.documentElement.dataset.agent=a;
  $('agentBadge').dataset.agent=a;
  $('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';
- $('prompt').placeholder=a==='anna'?'Напиши вопрос или добавь фото/видео…':a==='nikita'?'Напиши задачу или добавь фото…':'Напиши сообщение…';
- document.querySelectorAll('[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
+ $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Напиши сообщение Марку…';
+ document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
   welcome.querySelector('.welcome-mark').textContent=data[2];
@@ -51,8 +51,8 @@ async function activateAgentChat(agent){
  if(recent)await openChat(recent.id);else newChat(true);
 }
 async function selectAgent(agent){
- if(!['mark','arina','nikita','anna'].includes(agent))return;
- const buttons=[...document.querySelectorAll('[data-agent]')];buttons.forEach(b=>b.disabled=true);
+ if(!['mark','anna'].includes(agent))return;
+ const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];buttons.forEach(b=>b.disabled=true);
  $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
  try{
   if((userSettings.agent||'mark')!==agent){
@@ -79,7 +79,7 @@ async function toggleTheme(){
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'mark';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
 function openSettings(){fillSettings();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
-function updateAgentDescription(){const descriptions={mark:'Уровень 1 · Базовый сильный ИИ. Короткие ответы на повседневные вопросы.',arina:'Уровень 2 · Продвинутый универсальный помощник. Глубокий анализ и до 100 запросов в день.',nikita:'Уровень 3 · Экспертный агент. Сложная математика, программирование и анализ фото. До 60 запросов в день.',anna:'Уровень 4 · Максимальный агент moAI. Сложные задачи, анализ фото и видео. До 15 запросов в день.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
+function updateAgentDescription(){const descriptions={anna:'Главный агент moAI · Самый мощный универсальный помощник. Глубокий анализ, математика, программирование, исследования, фото и видео. До 15 запросов в день.',mark:'Обычный помощник · Короткие ответы на повседневные вопросы. Без дневного лимита.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.2.0';
@@ -116,10 +116,8 @@ function renderChats(){
  const visible=allChats.filter(c=>c.search_match||!q||(c.title||'').toLowerCase().includes(q));
  const fragment=document.createDocumentFragment();
  const groups=[
-  {id:'mark',name:'Марк',kind:'Обычный'},
-  {id:'arina',name:'Арина',kind:'Pro'},
-  {id:'nikita',name:'Никита',kind:'Code'},
-  {id:'anna',name:'Анна',kind:'Vision'}
+  {id:'anna',name:'Анна',kind:'Главный агент'},
+  {id:'mark',name:'Марк',kind:'Обычный'}
  ];
  groups.forEach(group=>{
   const chats=visible.filter(c=>(c.agent||'mark')===group.id);
