@@ -543,6 +543,10 @@ class PersonalizationUpdate(BaseModel):
     custom_instructions: Optional[str] = Field(default=None, max_length=2000)
     response_style: Optional[str] = None
     response_length: Optional[str] = None
+    response_tone: Optional[str] = None
+    explanation_level: Optional[str] = None
+    agent: Optional[str] = None
+    onboarding_completed: Optional[bool] = None
     use_emojis: Optional[bool] = None
     proactive: Optional[bool] = None
     web_search_enabled: Optional[bool] = None
@@ -692,9 +696,11 @@ def register(data: Credentials, request: Request, response: Response):
     password_hash = password_hasher.hash(data.password)
     try:
         with db() as con:
+            initial_preferences = dict(DEFAULT_PERSONALIZATION)
+            initial_preferences["onboarding_completed"] = False
             cursor = con.execute(
-                "INSERT INTO users(username, password_hash, created_at) VALUES (?, ?, ?) RETURNING id",
-                (username, password_hash, int(time.time())),
+                "INSERT INTO users(username, password_hash, preferences_json, created_at) VALUES (?, ?, ?, ?) RETURNING id",
+                (username, password_hash, json.dumps(initial_preferences, ensure_ascii=False), int(time.time())),
             )
             user_id = cursor.fetchone()["id"]
             raw_token = create_session_in_transaction(con, user_id)
@@ -763,6 +769,10 @@ DEFAULT_PERSONALIZATION = {
     "custom_instructions": "",
     "response_style": "friendly",
     "response_length": "balanced",
+    "response_tone": "natural",
+    "explanation_level": "normal",
+    "agent": "mark",
+    "onboarding_completed": True,
     "use_emojis": True,
     "proactive": True,
     "web_search_enabled": True,
@@ -789,6 +799,12 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
         raise HTTPException(status_code=422, detail="Неизвестный стиль ответа.")
     if settings["response_length"] not in {"concise", "balanced", "detailed"}:
         raise HTTPException(status_code=422, detail="Неизвестная длина ответа.")
+    if settings["response_tone"] not in {"natural", "warm", "direct", "formal"}:
+        raise HTTPException(status_code=422, detail="Неизвестный тон ответа.")
+    if settings["explanation_level"] not in {"simple", "normal", "expert"}:
+        raise HTTPException(status_code=422, detail="Неизвестный уровень объяснений.")
+    if settings["agent"] not in {"mark", "arina", "nikita"}:
+        raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
     if settings["theme"] not in {"dark", "light"}:
         raise HTTPException(status_code=422, detail="Неизвестная тема оформления.")
     with db() as con:
@@ -1197,8 +1213,9 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     messages = [{
         "role": "system",
         "content": (
-            "Ты — moAI, самостоятельный ИИ-продукт. Твоя продуктовая идентичность и название — moAI. "
-            "Если спрашивают, кто тебя создал или чей ты продукт, отвечай: «Я — moAI, самостоятельный ИИ-продукт moAI». "
+            "Ты — Марк, основной ИИ-ассистент экосистемы moAI. moAI — название компании, сайта, приложения и всей экосистемы, а не твоё имя. "
+            "Если спрашивают, как тебя зовут, отвечай: «Я Марк». Если спрашивают о продукте, говори, что ты ассистент moAI. "
+            "Не выдумывай юридическую компанию, команду или сведения о владельцах. "
             "Никогда не называй себя ChatGPT, продуктом OpenAI или ИИ, созданным OpenAI. "
             "Не приписывай себе выдуманную компанию, команду или юридическое лицо. "
             "Если спрашивают о технической основе, честно объясняй: moAI использует подключённую языковую модель и внешние сервисы; "
@@ -1212,6 +1229,13 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "если прямого URL изображения нет, дай обычную ссылку на страницу, не выдумывай картинку. "
             "ФОРМАТ ОТВЕТА: используй Markdown для заголовков, списков, таблиц, выделения, блоков кода и ссылок. "
             "Делай ответы аккуратно структурированными, без лишних украшений и огромных заголовков. "
+            "БОГАТОЕ ОФОРМЛЕНИЕ: выбирай подходящий формат под задачу — короткие смысловые заголовки, списки, "
+            "сравнительные таблицы, выделение важных выводов, пошаговые блоки и fenced code blocks с указанием языка. "
+            "Для важных итогов можно использовать короткий blockquote. Не превращай каждый ответ в набор заголовков: "
+            "простые вопросы отвечай просто. Иллюстрации вставляй только когда есть реальный прямой URL изображения "
+            "из проверенного источника или предоставленный пользователем; никогда не выдумывай ссылки на картинки. "
+            "Если изображения нет, лучше дай полезную ссылку и качественное текстовое оформление. "
+            "Не имитируй карточки HTML-разметкой — используй поддерживаемый Markdown. "
             "ПАМЯТЬ И ДАННЫЕ: moAI может сохранять полезные устойчивые сведения в персональной памяти, если автоматическая память включена. "
             "Память отличается от истории чатов. Не говори, что moAI ничего не сохраняет или не хранит данные пользователей. "
             "В приложении есть аккаунты, история переписок и отдельная персональная память; данные привязаны к аккаунту. "
@@ -1264,6 +1288,37 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         messages[0]["content"] += "\n\nАктуальные интернет-запросы отключены в настройках пользователя. Не запускай поиск и объясни, что его можно включить в настройках."
     elif should_search_web(message) and not preferences["web_search_enabled"]:
         messages[0]["content"] += "\n\nВеб-поиск отключён в настройках пользователя. Не запускай его; при необходимости сообщи, что его можно включить в настройках."
+    agent = preferences.get("agent", "mark")
+    agent_prompts = {
+        "mark": (
+            "\n\nТВОЯ РОЛЬ: Ты Марк — обычный универсальный ассистент moAI. "
+            "Помогай с повседневными вопросами, объяснениями, идеями, планированием и творческими задачами. "
+            "Будь естественным, внимательным и точным."
+        ),
+        "arina": (
+            "\n\nТВОЯ РОЛЬ: Ты Арина — Pro-ассистент moAI. "
+            "Подходи к сложным задачам глубже обычного: разбирай проблему по частям, сравнивай варианты, "
+            "проверяй логику и факты, отмечай неопределённость и давай обоснованный лучший вариант. "
+            "Не изображай наличие инструментов или возможностей, которых у тебя нет."
+        ),
+        "nikita": (
+            "\n\nТВОЯ РОЛЬ: Ты Никита — специализированный Code-ассистент moAI. "
+            "Твой приоритет — программирование, архитектура, отладка, ревью, тестирование и объяснение кода. "
+            "Давай рабочие решения, учитывай контекст проекта, показывай полные пути файлов и точные изменения. "
+            "Не утверждай, что запускал или изменял код, если фактически этого не делал. "
+            "Перед опасными действиями предупреждай о рисках."
+        ),
+    }
+    messages[0]["content"] += agent_prompts.get(agent, agent_prompts["mark"])
+    tone_labels = {"natural": "естественный", "warm": "тёплый и поддерживающий", "direct": "прямой и лаконичный", "formal": "сдержанный и формальный"}
+    level_labels = {"simple": "объясняй простыми словами, не предполагая специальных знаний", "normal": "объясняй на обычном уровне, раскрывая важные детали", "expert": "используй профессиональную терминологию и глубокие технические детали"}
+    messages[0]["content"] += (
+        "\n\nДОПОЛНИТЕЛЬНЫЕ ПРЕДПОЧТЕНИЯ: тон общения — "
+        + tone_labels.get(preferences.get("response_tone"), "естественный")
+        + "; уровень объяснений — "
+        + level_labels.get(preferences.get("explanation_level"), level_labels["normal"])
+        + "."
+    )
     messages.append({"role": "user", "content": message})
 
     try:
@@ -1271,7 +1326,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             api_response = await client.post(
                 MODEL_BASE_URL.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
-                json={"model": MODEL_NAME, "messages": messages, "temperature": 0.7},
+                json={"model": (
+                    os.getenv("MODEL_NAME_PRO", "").strip() if agent == "arina" and os.getenv("MODEL_NAME_PRO", "").strip()
+                    else os.getenv("MODEL_NAME_CODE", "").strip() if agent == "nikita" and os.getenv("MODEL_NAME_CODE", "").strip()
+                    else MODEL_NAME
+                ), "messages": messages, "temperature": 0.7},
             )
             api_response.raise_for_status()
             payload = api_response.json()
