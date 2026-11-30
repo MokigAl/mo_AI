@@ -86,7 +86,7 @@ const RELEASE_VERSION='3.2.0';
 const onboardingSteps=[
  ['Добро пожаловать в moAI','Твой личный ИИ-помощник. Здесь можно задавать вопросы, придумывать идеи, учиться, планировать и создавать проекты.'],
  ['Твои чаты','Все диалоги сохраняются в боковой панели. Создавай новый чат, возвращайся к прошлым и ищи сообщения по всей истории.'],
- ['Четыре уровня ИИ','Марк — быстрый помощник, Арина — продвинутый эксперт, Никита — профессионал по сложным задачам и коду, Анна — самый мощный агент с анализом фото и видео. Переключайся рядом с полем ввода.'],
+ ['Два ИИ-агента','Анна — главный универсальный агент moAI для сложных задач, анализа, математики, программирования, фото и видео. Марк — быстрый помощник для повседневных вопросов. Переключайся рядом с полем ввода.'],
  ['Память moAI','Память сохраняет полезные факты о тебе. В разделе «Инструменты → Память» можно искать, добавлять, редактировать и удалять записи или отключить память.'],
  ['Настрой moAI под себя','В настройках выбери тему, стиль и длину ответов, тон общения и уровень объяснений. Вводи сообщение внизу и нажимай стрелку для отправки.']
 ];
@@ -101,7 +101,7 @@ function deferReleaseNotes(){$('releaseNotesOverlay').classList.add('hidden')}
 function closeSettings(){$('settingsOverlay').classList.add('hidden')}
 async function saveSettings(event){
  event.preventDefault();
- const previousAgent=userSettings.agent||'mark';
+ const previousAgent=userSettings.agent||'anna';
  const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};
  const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
  try{
@@ -307,7 +307,7 @@ async function extractVideoFrames(file){
 }
 async function handleVideoSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
- if((userSettings.agent||'mark')!=='anna'){alert('Анализ видео доступен только Анне.');return}
+ if((userSettings.agent||'anna')!=='anna'){alert('Анализ видео доступен только Анне.');return}
  if(!file.type.startsWith('video/')){alert('Выбери видеофайл.');return}
  const button=$('videoBtn');button.disabled=true;
  try{selectedImages=await extractVideoFrames(file);renderSelectedImages()}
