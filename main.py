@@ -1158,6 +1158,10 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
 
     preferences = dict(DEFAULT_PERSONALIZATION)
     preferences.update(user.get("preferences") or {})
+    if preferences.get("response_style") not in {"friendly", "professional", "creative"}:
+        preferences["response_style"] = "friendly"
+    if preferences.get("response_length") not in {"concise", "balanced", "detailed"}:
+        preferences["response_length"] = "balanced"
     style_labels = {"friendly": "дружелюбный и естественный", "professional": "профессиональный и деловой", "creative": "творческий и образный"}
     length_labels = {"concise": "кратко и по делу", "balanced": "сбалансированно", "detailed": "подробно"}
     personalization_context = (
