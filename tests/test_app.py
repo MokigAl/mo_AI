@@ -780,3 +780,14 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert "кадры из одного видео" in js
     assert ":root[data-agent=nikita] .composer #videoBtn" in css
     assert 'id="videoInput"' in html
+
+
+def test_frontend_assets_are_cache_busted_and_agent_picker_targets_only_menu_buttons():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    css = (root / "static" / "app.css").read_text(encoding="utf-8")
+    assert "/static/app.js?v=12" in html
+    assert "/static/app.css?v=12" in html
+    assert "document.querySelectorAll('#agentMenu button[data-agent]')" in js
+    assert ".composer .agent-menu{position:fixed" in css
