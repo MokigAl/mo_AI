@@ -1064,3 +1064,22 @@ def test_anna_falls_back_to_zai_when_gemini_rejects_image_payload(monkeypatch):
     assert fake.calls[1][2]["model"] == "glm-4.6v-flash"
     assert used_model == "glm-4.6v-flash"
     assert payload["choices"][0]["message"]["content"] == "Разбор изображения"
+
+
+def test_agent_picker_has_one_media_button_and_clear_provider_learning_truth():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    css = (root / "static" / "app-refresh.css").read_text(encoding="utf-8")
+    backend = (root / "main.py").read_text(encoding="utf-8")
+
+    assert 'id="photoAttachBtn"' in html
+    assert 'id="photoCameraBtn"' not in html
+    assert 'id="photoGalleryBtn"' not in html
+    assert 'id="mediaMenu"' in html
+    assert "function toggleMediaMenu" in app_js
+    assert ".composer .agent-picker-button{display:grid!important" in css
+    assert ".agent-option-status" in css
+    assert "def provider_disclosure(agent: str)" in backend
+    assert "не говори, что moAI совсем не учится" in backend
+    assert "закрытой базы данных OpenAI" in backend
