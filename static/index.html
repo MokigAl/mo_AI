@@ -1,33 +1,33 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#11111b"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="moAI"><meta name="mobile-web-app-capable" content="yes"><meta name="application-name" content="moAI"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/static/moai-icon.svg"><link rel="apple-touch-icon" href="/static/moai-icon.svg"><title>moAI</title>
-<link rel="stylesheet" href="/static/app.css?v=8"></head><body>
+<link rel="stylesheet" href="/static/app.css?v=9"></head><body>
 <div id="auth" class="center"><section class="auth glass"><div class="logo">mo<span>AI</span></div><p>Твой личный ИИ-помощник</p><div class="switch"><button id="loginTab" class="secondary" type="button" onclick="mode='login';tabs()">Войти</button><button id="regTab" class="secondary" type="button" onclick="mode='register';tabs()">Создать аккаунт</button></div><form id="authForm"><label for="username">Логин</label><input id="username" autocomplete="username" minlength="3" maxlength="24" required placeholder="Твой логин"><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Минимум 8 символов"><button id="authBtn" style="width:100%" type="submit">Войти</button></form><div id="authError" class="error" role="alert"></div><div class="small">Логин: латинские буквы, цифры и _. Не используй пароль от других сервисов.</div></section></div>
 <div id="app" class="app hidden"><div id="scrim" class="scrim" onclick="toggleHistory(false)"></div><aside id="sidebar" class="side glass"><div class="sidehead"><div class="logo">mo<span>AI</span></div><button class="secondary" type="button" onclick="newChat()">＋ Новый чат</button><button class="secondary drawer-close" type="button" aria-label="Закрыть историю" onclick="toggleHistory(false)">✕</button></div><div class="small">СОХРАНЁННЫЕ ЧАТЫ</div><input id="chatSearch" class="chat-search" placeholder="Поиск по чатам и сообщениям…" aria-label="Поиск по чатам"><div id="chatList" class="chats"></div><div class="side-footer"><div id="who" class="small"></div><div class="tool-folder"><button id="toolFolderToggle" class="tool-folder-toggle" type="button" aria-expanded="false" onclick="toggleToolFolder()"><span>▦ Инструменты</span><span aria-hidden="true">⌃</span></button><div id="toolFolderMenu" class="tool-folder-menu hidden"><button class="secondary" type="button" onclick="showMemory();toggleToolFolder(false)">◷ Память</button><button class="secondary" type="button" onclick="openSettings();toggleToolFolder(false)">⚙ Настройки</button></div></div><button class="secondary" style="width:100%" type="button" onclick="logout()">Выйти</button></div></aside><main class="main"><header class="top"><div class="top-title"><button class="secondary mobile-history" type="button" aria-label="Открыть историю чатов" onclick="toggleHistory(true)">☰</button><b id="chatTitle">Новый чат</b><div class="agent-picker"><button id="agentBadge" class="agent-picker-button" type="button" aria-haspopup="true" aria-expanded="false" onclick="toggleAgentMenu()">Марк · Обычный ▾</button><div id="agentMenu" class="agent-menu hidden"><button type="button" data-agent="mark" onclick="selectAgent('mark')">Марк · Обычный<small>Повседневные вопросы и идеи</small></button><button type="button" data-agent="arina" onclick="selectAgent('arina')">Арина · Pro<small>Глубокий анализ и сложные задачи</small></button><button type="button" data-agent="nikita" onclick="selectAgent('nikita')">Никита · Code<small>Программирование и разработка</small></button></div></div></div><div class="top-actions"><button id="themeToggle" class="secondary" type="button" onclick="toggleTheme()" title="Переключить тему" aria-label="Переключить тему"></button><button class="secondary" type="button" onclick="newChat()" aria-label="Новый чат" title="Новый чат">＋</button></div></header><section id="messages" class="messages" aria-live="polite"><div class="welcome"><div class="welcome-mark">М</div><h1>Привет! Я Марк.</h1><p>Твой ИИ-помощник от moAI. С чего начнём?</p></div></section><form id="chatForm" class="composer"><textarea id="prompt" placeholder="Напиши сообщение..." rows="1" maxlength="8000"></textarea><button id="voiceBtn" type="button" title="Голосовой ввод" aria-label="Голосовой ввод" onclick="startVoiceInput()"></button><button id="sendBtn" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение"></button></form></main></div>
 <div id="memoryOverlay" class="memory-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="memoryTitle" onclick="if(event.target===this)closeMemory()">
   <section class="memory-panel glass">
     <header class="memory-head">
-      <div><h2 id="memoryTitle">Память moAI</h2><p>Важные сведения, которые moAI запоминает из ваших разговоров</p></div>
+      <div><h2 id="memoryTitle">Память</h2><p>Информация, которую moAI может учитывать в будущих ответах</p></div>
       <button class="secondary" type="button" aria-label="Закрыть память" onclick="closeMemory()">✕</button>
     </header>
-    <div class="memory-controls">
-      <label class="memory-toggle"><input id="memoryEnabled" type="checkbox" onchange="toggleMemory(this.checked)"><span>Автоматическая память</span></label>
-      <input id="memorySearch" class="memory-search" placeholder="Найти в памяти…" oninput="renderMemory()" aria-label="Поиск по памяти">
+    <div class="memory-intro"><div class="memory-intro-icon">✧</div><div><strong>Твоя память moAI</strong><p>Управляй тем, что помощник запоминает о тебе. Ты можешь изменить или удалить любую запись.</p></div></div>
+    <div class="memory-settings-row"><div><strong>Использовать сохранённую память</strong><p class="small">moAI будет учитывать эти сведения в подходящих ответах и пополнять память после разговоров.</p></div><label class="memory-switch"><input id="memoryEnabled" type="checkbox" onchange="toggleMemory(this.checked)"><span></span></label></div>
+    <div class="memory-toolbar">
+      <input id="memorySearch" class="memory-search" placeholder="Поиск по памяти" oninput="renderMemory()" aria-label="Поиск по памяти">
+      <select id="memoryCategoryFilter" aria-label="Фильтр по категории" onchange="renderMemory()"><option value="all">Все категории</option><option value="preference">Предпочтения</option><option value="interest">Интересы</option><option value="goal">Цели</option><option value="project">Проекты</option><option value="context">Контекст</option><option value="other">Другое</option></select>
     </div>
-    <div id="memoryMeta" class="memory-meta small">Загрузка…</div>
+    <div class="memory-list-heading"><div><strong>Сохранённые воспоминания</strong><div id="memoryMeta" class="small">Загрузка…</div></div><div class="memory-heading-actions"><button type="button" class="secondary" onclick="openMemoryCreate()">＋ Добавить</button><button type="button" class="secondary memory-danger" onclick="clearAllMemory()">Очистить всё</button></div></div>
     <div id="memoryList" class="memory-list"></div>
-    <div class="memory-foot">moAI сам выделяет важные факты после разговоров и использует их в будущих ответах. Это не переобучение модели. Отдельно оценки ответов помогают каждому агенту учитывать, что тебе было полезно. Не сохраняй здесь пароли и секретные ключи.</div>
+    <div class="memory-foot">Память не переобучает модель. Она добавляет полезный контекст к ответам. Не сохраняй пароли, ключи доступа и другие секреты.</div>
   </section>
 </div>
 <div id="memoryEditOverlay" class="memory-edit-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="memoryEditTitle">
   <form class="memory-edit-panel" onsubmit="saveMemoryEdit(event)">
-    <h3 id="memoryEditTitle">Изменить факт</h3>
+    <h3 id="memoryEditTitle">Изменить воспоминание</h3><p class="small">Запись будет доступна только в твоём аккаунте.</p>
     <label for="memoryEditCategory" class="small">Категория</label>
-    <select id="memoryEditCategory">
-      <option value="preference">Предпочтения</option><option value="interest">Интересы</option><option value="goal">Цели</option><option value="project">Проекты</option><option value="context">Контекст</option><option value="other">Другое</option>
-    </select>
+    <select id="memoryEditCategory"><option value="preference">Предпочтения</option><option value="interest">Интересы</option><option value="goal">Цели</option><option value="project">Проекты</option><option value="context">Контекст</option><option value="other">Другое</option></select>
     <label for="memoryEditContent" class="small">Что moAI должен помнить</label>
     <textarea id="memoryEditContent" rows="4" maxlength="500" required></textarea>
-    <div class="memory-edit-actions"><button class="secondary" type="button" onclick="closeMemoryEdit()">Отмена</button><button type="submit">Сохранить</button></div>
+    <div class="memory-edit-actions"><button class="secondary" type="button" onclick="closeMemoryEdit()">Отмена</button><button class="primary" type="submit">Сохранить</button></div>
   </form>
 </div>
 <div id="settingsOverlay" class="settings-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" onclick="if(event.target===this)closeSettings()">
@@ -54,11 +54,19 @@
 </div>
 <div id="onboardingOverlay" class="onboarding-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="onboardingTitle">
  <section class="onboarding-card">
-  <div class="onboarding-brand">moAI · знакомство</div>
-  <div class="onboarding-progress"><i id="onboardDot0" class="active"></i><i id="onboardDot1"></i><i id="onboardDot2"></i></div>
-  <h2 id="onboardingTitle">Добро пожаловать в moAI</h2>
-  <p id="onboardingText">Здесь находятся твои чаты. Создавай новые диалоги, возвращайся к прошлым и ищи сообщения.</p>
+  <div class="onboarding-brand">moAI · знакомство</div><div class="onboarding-illustration" id="onboardingIllustration">✦</div>
+  <div class="onboarding-progress"><i id="onboardDot0" class="active"></i><i id="onboardDot1"></i><i id="onboardDot2"></i><i id="onboardDot3"></i><i id="onboardDot4"></i></div>
+  <h2 id="onboardingTitle">Добро пожаловать в moAI</h2><p id="onboardingText">Познакомимся с основными возможностями.</p>
   <div class="onboarding-actions"><button class="secondary" type="button" onclick="skipOnboarding()">Пропустить</button><button id="onboardingNext" class="primary" type="button" onclick="nextOnboarding()">Далее</button></div>
  </section>
 </div>
-<script src="/static/app.js?v=8" defer></script></body></html>
+<div id="releaseNotesOverlay" class="onboarding-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="releaseNotesTitle">
+ <section class="release-card glass">
+  <div class="release-kicker">moAI · обновление <span id="releaseVersion">3.1.0</span></div><div class="release-icon">✧</div>
+  <h2 id="releaseNotesTitle">Что нового в moAI</h2><p class="release-subtitle">Коротко о том, что добавлено и что стало лучше.</p>
+  <div class="release-section"><h3><span>✦</span> Добавлено</h3><ul><li>Пошаговое знакомство с moAI для новых пользователей.</li><li>Обзор изменений после обновлений — теперь его увидят все пользователи.</li><li>Расширенное управление памятью: поиск, категории, ручное добавление и очистка записей.</li></ul></div>
+  <div class="release-section"><h3><span>✓</span> Улучшено и исправлено</h3><ul><li>Память получила более понятную структуру и управление.</li><li>Настройки показа заметок об обновлениях сохраняются в аккаунте.</li><li>Подсказки обучения стали подробнее и понятнее.</li></ul></div>
+  <div class="release-actions"><button class="secondary" type="button" onclick="deferReleaseNotes()">Позже</button><button class="primary" type="button" onclick="finishReleaseNotes()">Понятно</button></div>
+ </section>
+</div>
+<script src="/static/app.js?v=9" defer></script></body></html>
