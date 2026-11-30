@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="120" y1="70" x2="900" y2="980" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#29233F"/>
+      <stop offset=".52" stop-color="#11131F"/>
+      <stop offset="1" stop-color="#080A10"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="240" y1="210" x2="790" y2="820" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F5F0FF" stop-opacity=".98"/>
+      <stop offset=".42" stop-color="#C5B6FF" stop-opacity=".88"/>
+      <stop offset="1" stop-color="#8B72E8" stop-opacity=".96"/>
+    </linearGradient>
+    <linearGradient id="shine" x1="300" y1="270" x2="720" y2="700" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFFFFF" stop-opacity=".78"/>
+      <stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="100" y="100" width="824" height="824" color-interpolation-filters="sRGB" filterUnits="userSpaceOnUse">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+  <rect width="1024" height="1024" rx="228" fill="url(#bg)"/>
+  <circle cx="512" cy="500" r="290" fill="#9B83F2" opacity=".22" filter="url(#shadow)"/>
+  <rect x="118" y="118" width="788" height="788" rx="220" fill="none" stroke="#FFFFFF" stroke-opacity=".10" stroke-width="3"/>
+  <path d="M253 710V390c0-63 76-94 120-49l139 141 139-141c44-45 120-14 120 49v320h-126V492L512 630 379 492v218H253Z" fill="url(#glass)"/>
+  <path d="M253 390c0-63 76-94 120-49l139 141 139-141c44-45 120-14 120 49" fill="none" stroke="url(#shine)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M512 273l18 57 57 18-57 18-18 57-18-57-57-18 57-18 18-57Z" fill="#FFFFFF" fill-opacity=".92"/>
+  <circle cx="771" cy="741" r="24" fill="#D9D0FF" fill-opacity=".9"/>
+</svg>
