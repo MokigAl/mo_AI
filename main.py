@@ -36,21 +36,21 @@ MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
-# Prefer the private moAI model when configured; otherwise Anna can use Groq's free multimodal tier.
+# Anna prefers the private moAI inference server; Z.AI is the explicit hosted fallback.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
 MOAI_MODEL_API_KEY = os.getenv("MOAI_MODEL_API_KEY", "").strip()
 MOAI_MODEL_NAME = os.getenv("MOAI_MODEL_NAME", "moai-anna").strip()
-ANNA_GROQ_API_KEY = os.getenv("ANNA_GROQ_API_KEY", "").strip()
-ANNA_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
-ANNA_GROQ_MODEL = os.getenv("ANNA_GROQ_MODEL", "qwen/qwen3.8-27b").strip()
+ANNA_ZAI_API_KEY = os.getenv("ANNA_ZAI_API_KEY", "").strip()
+ANNA_ZAI_BASE_URL = "https://api.z.ai/api/paas/v4"
+ANNA_ZAI_MODEL = os.getenv("ANNA_ZAI_MODEL", "glm-4.6v-flash").strip()
 
 
 def anna_provider_config():
-    """Return the preferred configured provider for Anna without silently reusing Mark's key."""
+    """Prefer the private moAI endpoint, otherwise use Anna's dedicated Z.AI key."""
     if MOAI_MODEL_BASE_URL and MOAI_MODEL_API_KEY:
         return MOAI_MODEL_BASE_URL, MOAI_MODEL_API_KEY, MOAI_MODEL_NAME
-    if ANNA_GROQ_API_KEY:
-        return ANNA_GROQ_BASE_URL, ANNA_GROQ_API_KEY, ANNA_GROQ_MODEL
+    if ANNA_ZAI_API_KEY:
+        return ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL
     return "", "", ""
 
 
@@ -82,7 +82,7 @@ def groq_fallback_model(primary_model):
 
 
 async def request_model_completion(client, messages, model, agent="mark"):
-    """Request a completion from the private moAI server or Anna's explicitly configured free Groq route."""
+    """Request a completion from the private moAI server or Anna's dedicated Z.AI route."""
     if agent == "anna":
         base_url, api_key, configured_model = anna_provider_config()
         if not base_url or not api_key:
@@ -100,8 +100,6 @@ async def request_model_completion(client, messages, model, agent="mark"):
         body["tool_choice"] = "none"
         if model.startswith("openai/gpt-oss-"):
             body["reasoning_effort"] = "medium"
-    elif is_groq and agent == "anna":
-        body["reasoning_effort"] = "medium"
     response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
@@ -1485,7 +1483,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     if agent == "anna" and not anna_provider_config()[0]:
         raise HTTPException(
             status_code=503,
-            detail="Анна пока не подключена. Добавь ANNA_GROQ_API_KEY в переменные окружения Render или настрой собственный сервер moAI.",
+            detail="Анна пока не подключена. Добавь ANNA_ZAI_API_KEY в переменные окружения Render или настрой собственный сервер moAI.",
         )
     if agent != "anna" and not MODEL_API_KEY:
         raise HTTPException(status_code=503, detail="Модель не подключена. Проверь MODEL_API_KEY в Render.")
