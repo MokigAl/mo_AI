@@ -648,6 +648,7 @@ def init_db():
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS pd_consent_version TEXT")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS pd_consent_ip TEXT")
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS pd_consent_user_agent TEXT")
+            con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS username_changed_at BIGINT")
             con.execute("CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users (LOWER(email))")
             con.execute("CREATE TABLE IF NOT EXISTS email_verifications (id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE, email TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at BIGINT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)")
             con.execute("ALTER TABLE messages ADD COLUMN IF NOT EXISTS agent TEXT NOT NULL DEFAULT 'mark'")
@@ -727,7 +728,7 @@ def init_db():
             CREATE INDEX IF NOT EXISTS idx_messages_chat_id ON messages(chat_id, id);
             """)
             user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
-            for column, definition in [("email", "TEXT"), ("email_verified_at", "INTEGER"), ("pd_consent_at", "INTEGER"), ("pd_consent_version", "TEXT"), ("pd_consent_ip", "TEXT"), ("pd_consent_user_agent", "TEXT")]:
+            for column, definition in [("email", "TEXT"), ("email_verified_at", "INTEGER"), ("pd_consent_at", "INTEGER"), ("pd_consent_version", "TEXT"), ("pd_consent_ip", "TEXT"), ("pd_consent_user_agent", "TEXT"), ("username_changed_at", "INTEGER")]:
                 if column not in user_columns:
                     con.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
             con.execute("CREATE INDEX IF NOT EXISTS idx_users_email_lower ON users(email COLLATE NOCASE)")
@@ -1292,6 +1293,15 @@ class AccountSwitchInput(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class AccountUsernameChangeInput(BaseModel):
+    username: str = Field(min_length=3, max_length=24)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class AccountDeleteInput(BaseModel):
+    password: str = Field(min_length=8, max_length=128)
+
+
 @app.post("/api/accounts/switch")
 def switch_account(data: AccountSwitchInput, request: Request, response: Response, user=Depends(current_user)):
     check_same_origin(request)
@@ -1314,6 +1324,41 @@ def switch_account(data: AccountSwitchInput, request: Request, response: Respons
     return {"ok": True, "username": target["username"]}
 
 
+@app.patch("/api/account/username")
+def change_account_username(data: AccountUsernameChangeInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    new_username = data.username.strip()
+    if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", new_username):
+        raise HTTPException(status_code=400, detail="ID: 3–24 символа, только латинские буквы, цифры и _.")
+    now = int(time.time())
+    with db() as con:
+        if DATABASE_URL:
+            row = con.execute("SELECT username, password_hash, username_changed_at FROM users WHERE id=? FOR UPDATE", (user["id"],)).fetchone()
+        else:
+            con.execute("BEGIN IMMEDIATE")
+            row = con.execute("SELECT username, password_hash, username_changed_at FROM users WHERE id=?", (user["id"],)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=401, detail="Аккаунт не найден. Войди снова.")
+        try:
+            password_hasher.verify(row["password_hash"], data.password)
+        except VerificationError:
+            raise HTTPException(status_code=401, detail="Неверный пароль.")
+        if new_username.lower() == row["username"].lower():
+            return {"ok": True, "username": row["username"], "username_change_available_at": (row["username_changed_at"] + 604800) if row["username_changed_at"] else None}
+        changed_at = row["username_changed_at"]
+        available_at = changed_at + 604800 if changed_at else None
+        if available_at and now < available_at:
+            raise HTTPException(status_code=429, detail=f"ID можно менять раз в 7 дней. Следующая смена будет доступна: {time.strftime('%d.%m.%Y %H:%M UTC', time.gmtime(available_at))}.")
+        occupied = con.execute("SELECT id FROM users WHERE LOWER(username)=LOWER(?) AND id<>?", (new_username, user["id"])).fetchone()
+        if occupied:
+            raise HTTPException(status_code=409, detail="Этот ID уже занят. Выбери другой.")
+        try:
+            con.execute("UPDATE users SET username=?, username_changed_at=? WHERE id=?", (new_username, now, user["id"]))
+        except (sqlite3.IntegrityError, psycopg.IntegrityError):
+            raise HTTPException(status_code=409, detail="Этот ID уже занят. Выбери другой.")
+    return {"ok": True, "username": new_username, "username_change_available_at": now + 604800}
+
+
 @app.post("/api/logout")
 def logout(request: Request, response: Response, user=Depends(current_user)):
     check_same_origin(request)
@@ -1331,9 +1376,10 @@ def logout(request: Request, response: Response, user=Depends(current_user)):
 @app.get("/api/me")
 def me(user=Depends(current_user)):
     with db() as con:
-        row = con.execute("SELECT email, email_verified_at, pd_consent_at FROM users WHERE id=?", (user["id"],)).fetchone()
+        row = con.execute("SELECT email, email_verified_at, pd_consent_at, username_changed_at FROM users WHERE id=?", (user["id"],)).fetchone()
         linked = con.execute("SELECT id, username FROM users WHERE email IS NOT NULL AND LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL ORDER BY created_at", (row["email"] or "",)).fetchall() if row["email_verified_at"] else []
-    return {**user, "email": row["email"], "email_verified": bool(row["email_verified_at"]), "personal_data_consent": bool(row["pd_consent_at"]), "linked_accounts": [{"id": a["id"], "username": a["username"]} for a in linked]}
+    available_at = (row["username_changed_at"] + 604800) if row["username_changed_at"] else None
+    return {**user, "email": row["email"], "email_verified": bool(row["email_verified_at"]), "personal_data_consent": bool(row["pd_consent_at"]), "username_change_available_at": available_at, "linked_accounts": [{"id": a["id"], "username": a["username"]} for a in linked]}
 
 
 DEFAULT_PERSONALIZATION = {
@@ -2243,12 +2289,20 @@ def save_feedback(data: FeedbackInput, request: Request, user=Depends(current_us
 
 @app.delete("/api/account")
 def delete_account(
+    data: AccountDeleteInput,
     request: Request,
     response: Response,
     user=Depends(current_user),
 ):
     check_same_origin(request)
     with db() as con:
+        row = con.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=401, detail="Аккаунт не найден. Войди снова.")
+        try:
+            password_hasher.verify(row["password_hash"], data.password)
+        except VerificationError:
+            raise HTTPException(status_code=401, detail="Неверный пароль. Аккаунт не удалён.")
         con.execute("DELETE FROM users WHERE id = ?", (user["id"],))
     response.delete_cookie(
         key="moai_session", path="/", httponly=True,
