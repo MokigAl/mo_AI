@@ -32,7 +32,7 @@ function applyAgentUI(){
  $('agentBadge').dataset.agent=a;
  $('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';
  $('prompt').placeholder=a==='anna'?'Напиши вопрос или добавь фото/видео…':a==='nikita'?'Напиши задачу или добавь фото…':'Напиши сообщение…';
- document.querySelectorAll('[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
+ document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
   welcome.querySelector('.welcome-mark').textContent=data[2];
