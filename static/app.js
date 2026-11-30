@@ -289,12 +289,39 @@ async function handleImageSelection(event){
  }catch(error){alert(error.message)}
  finally{button.disabled=false}
 }
+
+async function extractVideoFrames(file){
+ if(file.size>30*1024*1024)throw Error('Видео должно быть не больше 30 МБ.');
+ const url=URL.createObjectURL(file),video=document.createElement('video');video.preload='metadata';video.muted=true;video.playsInline=true;video.src=url;
+ try{
+  await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Не удалось открыть видео.'));});
+  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60)throw Error('Пока можно анализировать видео длительностью до 60 секунд.');
+  const frames=[];
+  for(const time of [...new Set([Math.min(.1,video.duration/4),video.duration/2,Math.max(0,video.duration-.15)])]){
+   video.currentTime=time;await new Promise((resolve,reject)=>{video.onseeked=resolve;video.onerror=()=>reject(Error('Не удалось прочитать кадр видео.'));});
+   const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight)),canvas=document.createElement('canvas');
+   canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
+   const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось обработать кадр видео.');
+   ctx.drawImage(video,0,0,canvas.width,canvas.height);frames.push({data:canvas.toDataURL('image/jpeg',.82),fromVideo:true});
+  }
+  return frames;
+ }finally{URL.revokeObjectURL(url);video.removeAttribute('src');video.load();}
+}
+async function handleVideoSelection(event){
+ const file=event.target.files?.[0];event.target.value='';if(!file)return;
+ if((userSettings.agent||'mark')!=='anna'){alert('Анализ видео доступен только Анне.');return}
+ if(!file.type.startsWith('video/')){alert('Выбери видеофайл.');return}
+ const button=$('videoBtn');button.disabled=true;
+ try{selectedImages=await extractVideoFrames(file);renderSelectedImages()}
+ catch(error){alert(error.message)}finally{button.disabled=false}
+}
+
 async function send(e){
  e.preventDefault();if(busy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'mark';
  if(!['anna','nikita'].includes(requestAgent)&&selectedImages.length){alert('Работа с фото доступна только Никите и Анне.');return}
  if(!message&&!selectedImages.length)return;
- const finalMessage=message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.');
+ const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
@@ -424,6 +451,6 @@ async function clearAllMemory(){
     window.addEventListener('resize',update,{passive:true});
   }
 })();
-$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('photoCameraBtn').innerHTML=iconSvg('camera');$('photoGalleryBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
+$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('videoBtn').textContent='▣';$('photoCameraBtn').innerHTML=iconSvg('camera');$('photoGalleryBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
 $('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');tabs();start();
