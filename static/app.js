@@ -1,5 +1,5 @@
 
-let mode='login',currentChat=null,busy=false,allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null;
+let mode='login',currentChat=null,busy=false,allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),75000);
@@ -24,14 +24,44 @@ function toggleHistory(open){$('sidebar').classList.toggle('mobile-open',open);$
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
 function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
-function applyTheme(theme){const selected=theme==='light'?'light':'dark';document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
+function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
 function applyAgentUI(){const a=userSettings.agent||'mark',data={mark:['Марк','Обычный','М'],arina:['Арина','Pro','А'],nikita:['Никита','Code','Н']}[a]||['Марк','Обычный','М'];document.documentElement.dataset.agent=a;$('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';document.querySelectorAll('[data-agent]').forEach(b=>b.classList.toggle('active',b.dataset.agent===a));const welcome=$('messages').querySelector('.welcome');if(welcome){welcome.querySelector('.welcome-mark').textContent=data[2];welcome.querySelector('h1').textContent='Привет! Я '+data[0]+'.';welcome.querySelector('p').textContent='Твой '+data[1]+' ИИ-ассистент от moAI. С чего начнём?'}}
 function toggleAgentMenu(){const menu=$('agentMenu');menu.classList.toggle('hidden');$('agentBadge').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))}
-async function selectAgent(agent){if(!['mark','arina','nikita'].includes(agent))return;const buttons=[...document.querySelectorAll('[data-agent]')];buttons.forEach(b=>b.disabled=true);try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});userSettings=result.settings;fillSettings();applyAgentUI();$('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false')}catch(e){alert('Не удалось сменить ИИ-агента: '+e.message)}finally{buttons.forEach(b=>b.disabled=false)}}
+async function activateAgentChat(agent){
+ chatOpenToken++;currentChat=null;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
+ $('chatSearch').value='';allChats=[];baseChats=[];
+ userSettings.agent=agent;applyAgentUI();$('messages').replaceChildren();
+ $('chatTitle').textContent='Новый чат';$('messages').scrollTop=0;
+ await loadChats();
+ const recent=baseChats.find(chat=>(chat.agent||'mark')===agent);
+ if(recent)await openChat(recent.id);else newChat(true);
+}
+async function selectAgent(agent){
+ if(!['mark','arina','nikita'].includes(agent))return;
+ const buttons=[...document.querySelectorAll('[data-agent]')];buttons.forEach(b=>b.disabled=true);
+ $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
+ try{
+  if((userSettings.agent||'mark')!==agent){
+   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
+   userSettings=result.settings;
+   $('settingAgent').value=agent;
+   await activateAgentChat(agent);
+  }
+ }catch(e){alert('Не удалось сменить ИИ-агента: '+e.message)}
+ finally{buttons.forEach(b=>b.disabled=false)}
+}
 function toggleToolFolder(force){const menu=$('toolFolderMenu'),open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('toolFolderToggle').setAttribute('aria-expanded',String(open))}
 document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false')}if(!e.target.closest('.tool-folder'))toggleToolFolder(false)});
 
-async function toggleTheme(){const previous=userSettings.theme==='light'?'light':'dark';const next=previous==='dark'?'light':'dark';applyTheme(next);try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({theme:next})});userSettings=result.settings;$('settingTheme').value=next}catch(e){applyTheme(previous);alert('Не удалось сохранить тему: '+e.message)}}
+async function toggleTheme(){
+ if(themeSaving)return;
+ themeSaving=true;
+ const previous=userSettings.theme==='light'?'light':'dark',next=previous==='dark'?'light':'dark';
+ applyTheme(next);$('themeToggle').disabled=true;
+ try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({theme:next})});userSettings=result.settings;$('settingTheme').value=next}
+ catch(e){applyTheme(previous);alert('Не удалось сохранить тему: '+e.message)}
+ finally{themeSaving=false;$('themeToggle').disabled=false}
+}
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'mark';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
 function openSettings(){fillSettings();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
@@ -45,23 +75,49 @@ async function finishOnboarding(){try{await api('/api/settings',{method:'PATCH',
 function nextOnboarding(){if(onboardingStep<2){onboardingStep++;renderOnboarding()}else finishOnboarding()}
 function skipOnboarding(){finishOnboarding()}
 function closeSettings(){$('settingsOverlay').classList.add('hidden')}
-async function saveSettings(event){event.preventDefault();const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings;applyTheme(userSettings.theme);applyAgentUI();$('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)}catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}finally{button.disabled=false}}
+async function saveSettings(event){
+ event.preventDefault();
+ const previousAgent=userSettings.agent||'mark';
+ const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};
+ const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
+ try{
+  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings;applyTheme(userSettings.theme);
+  if(previousAgent!==userSettings.agent)await activateAgentChat(userSettings.agent);else applyAgentUI();
+  $('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)
+ }catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}
+ finally{button.disabled=false}
+}
 function renderChats(){
  const q=($('chatSearch')?.value||'').trim().toLowerCase();
+ const visible=allChats.filter(c=>c.search_match||!q||(c.title||'').toLowerCase().includes(q));
  const fragment=document.createDocumentFragment();
- allChats.filter(c=>c.search_match||!q||c.title.toLowerCase().includes(q)).forEach(c=>{
-  const row=document.createElement('div');row.className='chatrow';
-  const b=document.createElement('button');b.type='button';b.className='chatitem'+(c.id===currentChat?' active':'');b.textContent=c.title;b.onclick=()=>openChat(c.id);row.append(b);
-  const tools=document.createElement('div');tools.className='chattools';
-  const rename=document.createElement('button');rename.className='secondary';rename.textContent='✎';rename.title='Переименовать';rename.onclick=()=>renameChat(c.id,c.title);
-  const del=document.createElement('button');del.className='secondary';del.textContent='×';del.title='Удалить чат';del.onclick=()=>removeChat(c.id);
-  tools.append(rename,del);row.append(tools);fragment.append(row);
+ const groups=[
+  {id:'mark',name:'Марк',kind:'Обычный'},
+  {id:'arina',name:'Арина',kind:'Pro'},
+  {id:'nikita',name:'Никита',kind:'Code'}
+ ];
+ groups.forEach(group=>{
+  const chats=visible.filter(c=>(c.agent||'mark')===group.id);
+  if(!chats.length)return;
+  const section=document.createElement('section');section.className='chat-group';
+  const heading=document.createElement('div');heading.className='chat-group-title';heading.dataset.agent=group.id;
+  heading.textContent=group.name+' · '+group.kind;section.append(heading);
+  chats.forEach(c=>{
+   const row=document.createElement('div');row.className='chatrow';
+   const b=document.createElement('button');b.type='button';b.className='chatitem'+(c.id===currentChat?' active':'');b.textContent=c.title;b.onclick=()=>openChat(c.id);row.append(b);
+   const tools=document.createElement('div');tools.className='chattools';
+   const rename=document.createElement('button');rename.className='secondary';rename.textContent='✎';rename.title='Переименовать';rename.onclick=()=>renameChat(c.id,c.title);
+   const del=document.createElement('button');del.className='secondary';del.textContent='×';del.title='Удалить чат';del.onclick=()=>removeChat(c.id);
+   tools.append(rename,del);row.append(tools);section.append(row);
+  });
+  fragment.append(section);
  });
+ if(!visible.length){const empty=document.createElement('div');empty.className='small chat-empty';empty.textContent=q?'Ничего не найдено.':'Пока нет сохранённых чатов.';fragment.append(empty)}
  $('chatList').replaceChildren(fragment);
 }
 async function renameChat(id,title){const next=prompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){alert(e.message)}}
 async function removeChat(id){if(!confirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){alert(e.message)}}
-function newChat(){currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">М</div><h1>Привет! Я Марк.</h1><p>Твой ИИ-помощник от moAI. С чего начнём?</p></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);loadChats()}
+function newChat(skipRefresh=false){currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">М</div><h1>Привет! Я Марк.</h1><p>Твой ИИ-помощник от moAI. С чего начнём?</p></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);if(!skipRefresh)loadChats()}
 function renderMarkdown(source){
  const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
  const safeUrl=s=>{try{const u=new URL(s);return /^https?:$/.test(u.protocol)?u.href:null}catch(e){return null}};
@@ -134,18 +190,30 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   target.append(wrap);
   if(shouldScroll&&target===$('messages'))$('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
-async function openChat(id){const token=++chatOpenToken;try{const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;$('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats()}catch(e){if(token===chatOpenToken)alert(e.message)}}
-async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
+async function openChat(id){
+ const token=++chatOpenToken;
+ try{
+  const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;
+  const chatAgent=d.chat.agent||'mark';const changedAgent=(userSettings.agent||'mark')!==chatAgent;
+  currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;
+  if(changedAgent){userSettings.agent=chatAgent;$('settingAgent').value=chatAgent;applyAgentUI();api('/api/settings',{method:'PATCH',body:JSON.stringify({agent:chatAgent})}).catch(e=>console.warn('Could not persist active agent',e))}
+  $('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();
+  const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));
+  $('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);
+  if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats();
+ }catch(e){if(token===chatOpenToken)alert(e.message)}
+}
+async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
 async function send(e){
  e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;
- const requestChatId=currentChat,requestOpenToken=chatOpenToken;
+ const requestChatId=currentChat,requestOpenToken=chatOpenToken,requestAgent=userSettings.agent||'mark';
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();addMsg('user',message);
  const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
  const wait=document.createElement('div');wait.className='msg assistant';
- wait.setAttribute('aria-label',(userSettings.agent==='arina'?'Арина':userSettings.agent==='nikita'?'Никита':'Марк')+' печатает');
+ wait.setAttribute('aria-label',(requestAgent==='arina'?'Арина':requestAgent==='nikita'?'Никита':'Марк')+' печатает');
  wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
- try{const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:requestChatId})});
+ try{const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:requestChatId,agent:requestAgent})});
  if(stillShowingRequest()){waitWrap.remove();currentChat=data.chat_id;addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent)}else waitWrap.remove();
  busy=false;$('sendBtn').disabled=false;
  const query=($('chatSearch').value||'').trim();if(query.length>=2)searchChats();else loadChats().catch(error=>console.warn('Chat list refresh failed',error));
@@ -206,8 +274,6 @@ async function deleteMemory(id){
   try{await api('/api/memory/'+id,{method:'DELETE'});memoryItems=memoryItems.filter(x=>x.id!==id);renderMemory()}
   catch(e){alert(e.message)}
 }
-async function exportData(){try{const data=await api('/api/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='moAI-export.json';a.click();URL.revokeObjectURL(url)}catch(e){alert(e.message)}}
-
 // Track the iPhone visual viewport without reacting to tiny keyboard/scroll jitter.
 (function syncVisibleViewport(){
   const vv=window.visualViewport;
