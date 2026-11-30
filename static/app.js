@@ -2,9 +2,10 @@
 let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),180000);
+ const {timeoutMs=180000,...fetchOptions}=opts;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
  let response;
- try{response=await fetch(url,{...opts,signal:controller.signal,credentials:'same-origin',headers:{...(opts.body?{'Content-Type':'application/json'}:{}),...(opts.headers||{})}})}
+ try{response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}})}
  catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.')}
  finally{clearTimeout(timeout)}
  const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw.slice(0,180)}}
@@ -214,6 +215,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   }
   target.append(wrap);
   if(shouldScroll&&target===$('messages'))$('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  return wrap;
 }
 async function openChat(id){
  clearSelectedImages();const token=++chatOpenToken;
@@ -296,7 +298,14 @@ async function extractVideoFrames(file){
   if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60)throw Error('Пока можно анализировать видео длительностью до 60 секунд.');
   const frames=[];
   for(const time of [...new Set([Math.min(.1,video.duration/4),video.duration/2,Math.max(0,video.duration-.15)])]){
-   video.currentTime=time;await new Promise((resolve,reject)=>{video.onseeked=resolve;video.onerror=()=>reject(Error('Не удалось прочитать кадр видео.'));});
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>finish(Error('Видео слишком долго обрабатывается. Попробуй короткий MP4 или WebM.')),12000);
+    const finish=error=>{clearTimeout(timer);video.removeEventListener('seeked',onSeeked);video.removeEventListener('error',onError);error?reject(error):resolve()};
+    const onSeeked=()=>finish();
+    const onError=()=>finish(Error('Не удалось прочитать кадр видео.'));
+    video.addEventListener('seeked',onSeeked,{once:true});video.addEventListener('error',onError,{once:true});
+    try{video.currentTime=time}catch(error){finish(Error('Не удалось перейти к кадру видео.'))}
+   });
    const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight)),canvas=document.createElement('canvas');
    canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось обработать кадр видео.');
@@ -323,7 +332,12 @@ async function send(e){
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- addMsg('user',finalMessage+(requestImages.length?'  📷 '+requestImages.length+' фото':''));
+ const userWrap=addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
+ if(requestImages.length&&userWrap){
+  const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
+  requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
+  bubble.append(media);
+ }
  const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
  const wait=document.createElement('div');wait.className='msg assistant';
  const agentName={anna:'Анна',mark:'Марк'}[requestAgent]||'Анна';
@@ -332,7 +346,7 @@ async function send(e){
  waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  try{
-  const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})});
+  const data=await api('/api/chat',{method:'POST',timeoutMs:100000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})});
   if(stillShowingRequest()){
    waitWrap.remove();currentChat=data.chat_id;
    addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
