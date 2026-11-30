@@ -1171,7 +1171,13 @@ def register(data: Registration, request: Request, response: Response):
                         (user_id, email_address, password_hasher.hash(code), now + 600, now))
     except (sqlite3.IntegrityError, psycopg.IntegrityError):
         raise HTTPException(status_code=409, detail="Этот логин уже занят.")
-    send_email_code(email_address, code)
+    try:
+        send_email_code(email_address, code)
+    except HTTPException:
+        # Do not leave an unusable, unverified account if mail delivery is unavailable.
+        with db() as con:
+            con.execute("DELETE FROM users WHERE id = ?", (user_id,))
+        raise
     raw_token = None
     with db() as con:
         raw_token = create_session_in_transaction(con, user_id)
