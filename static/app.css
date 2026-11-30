@@ -1,6 +1,6 @@
-:root{color-scheme:dark;--bg:#090a0f;--side:rgba(22,24,33,.78);--panel:rgba(29,31,43,.74);--solid:rgba(35,38,52,.92);--input:rgba(15,17,25,.72);--fg:#f4f3fa;--muted:#a2a3b4;--line:rgba(255,255,255,.105);--accent:#a18cf4;--tint:rgba(161,140,244,.17);--shadow:0 18px 55px rgba(0,0,0,.24);--app-height:100dvh;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif}
-:root[data-theme=light]{color-scheme:light;--bg:#eef0f6;--side:rgba(255,255,255,.78);--panel:rgba(255,255,255,.76);--solid:rgba(255,255,255,.94);--input:rgba(255,255,255,.88);--fg:#20212a;--muted:#727584;--line:rgba(35,39,55,.10);--accent:#8068d5;--tint:rgba(128,104,213,.13);--shadow:0 18px 55px rgba(44,48,70,.12)}
-:root[data-agent=mark]{--accent:#a18cf4;--tint:rgba(161,140,244,.16)}:root[data-agent=anna]{--accent:#8d79c7;--tint:rgba(141,121,199,.16)}
+:root{color-scheme:dark;--bg:#090a0f;--side:rgba(22,24,33,.78);--panel:rgba(29,31,43,.74);--solid:rgba(35,38,52,.92);--input:rgba(15,17,25,.72);--fg:#f4f3fa;--muted:#a2a3b4;--line:rgba(255,255,255,.105);--accent:#0A84FF;--tint:rgba(10,132,255,.17);--shadow:0 18px 55px rgba(0,0,0,.24);--app-height:100dvh;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",sans-serif}
+:root[data-theme=light]{color-scheme:light;--bg:#eef0f6;--side:rgba(255,255,255,.78);--panel:rgba(255,255,255,.76);--solid:rgba(255,255,255,.94);--input:rgba(255,255,255,.88);--fg:#20212a;--muted:#727584;--line:rgba(35,39,55,.10);--accent:#007AFF;--tint:rgba(0,122,255,.13);--shadow:0 18px 55px rgba(44,48,70,.12)}
+:root[data-agent=mark]{--accent:#0A84FF;--tint:rgba(10,132,255,.16)}:root[data-agent=anna]{--accent:#0A84FF;--tint:rgba(10,132,255,.16)}
 *{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden}body{background:var(--bg);color:var(--fg);font-size:14px;letter-spacing:-.012em;-webkit-font-smoothing:antialiased}button,input,textarea,select{font:inherit;color:inherit}button{border:1px solid var(--line);background:rgba(255,255,255,.055);border-radius:13px;min-height:40px;padding:8px 12px;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}button:hover{background:var(--tint);border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}button:active{transform:scale(.97)}button:disabled{opacity:.42;cursor:default;transform:none}input,textarea,select{background:var(--input);border:1px solid var(--line);border-radius:13px;padding:11px 13px;outline:none}input:focus,textarea:focus,select:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--tint)}a{color:var(--accent)}.hidden{display:none!important}.small{font-size:12px;color:var(--muted)}.error{color:#e77b86;font-size:13px;min-height:18px}
 .glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,.agent-menu,.tool-folder-menu,.onboarding-card{background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow);-webkit-backdrop-filter:saturate(125%) blur(9px);backdrop-filter:saturate(125%) blur(9px)}
 .auth{position:fixed;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(420px,calc(100vw - 32px));padding:30px;border-radius:26px}.auth .logo{font-size:28px;font-weight:750;letter-spacing:-1.5px;margin-bottom:8px}.auth form{display:grid;gap:12px}.auth input{width:100%;min-height:46px}.primary{background:var(--accent);color:#171421;border-color:transparent;font-weight:650}.center{display:flex;justify-content:center;align-items:center}
@@ -198,11 +198,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 
 /* Anna — rainbow visual assistant and image-first composer */
-:root[data-agent=anna]{--accent:#8d79c7;--tint:rgba(141,121,199,.16)}
-:root[data-agent=anna] .agent-picker-button{border:1px solid rgba(141,121,199,.42);background:linear-gradient(135deg,rgba(115,91,170,.20),rgba(92,105,158,.13));color:var(--fg)}
-:root[data-agent=anna] .chat-group-title[data-agent=anna]{color:#a998db}
-:root[data-agent=anna] .assistant-avatar{background:linear-gradient(135deg,#7966b0,#596b9c);color:#fff}
-:root[data-agent=anna] .agent-badge{background:linear-gradient(110deg,rgba(121,102,176,.20),rgba(89,107,156,.16));color:#b6a8e4;border-color:rgba(141,121,199,.32)}
+:root[data-agent=anna]{--accent:#0A84FF;--tint:rgba(10,132,255,.16)}
+:root[data-agent=anna] .agent-picker-button{border:1px solid rgba(10,132,255,.42);background:linear-gradient(135deg,rgba(115,91,170,.20),rgba(92,105,158,.13));color:var(--fg)}
+:root[data-agent=anna] .chat-group-title[data-agent=anna]{color:#69B4FF}
+:root[data-agent=anna] .assistant-avatar{background:linear-gradient(135deg,#0A84FF,#0066CC);color:#fff}
+:root[data-agent=anna] .agent-badge{background:linear-gradient(110deg,rgba(10,132,255,.20),rgba(0,102,204,.16));color:#69B4FF;border-color:rgba(10,132,255,.32)}
 .photo-action{display:none!important;flex:none;border:1px solid var(--line);border-radius:14px;background:var(--tint);color:var(--accent)}
 :root[data-agent=anna] .photo-action{display:grid!important}
 :root[data-agent=anna] #voiceBtn{display:none}
@@ -212,8 +212,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .image-preview-item{position:relative;flex:none;width:68px;height:68px;border-radius:13px;overflow:hidden;border:1px solid var(--line);background:var(--panel)}
 .image-preview-item img{width:100%;height:100%;object-fit:cover}
 .image-remove{position:absolute;top:3px;right:3px;width:23px;height:23px;min-width:23px!important;height:23px!important;border:0;border-radius:50%;background:rgba(10,10,16,.76);color:white;font-size:17px;line-height:1}
-:root[data-agent=anna] .composer{border-color:rgba(161,140,244,.35);box-shadow:0 0 0 1px rgba(161,140,244,.08),var(--shadow)}
-:root[data-agent=anna] #sendBtn{background:linear-gradient(135deg,#7966b0,#596b9c);color:#fff;border:0}
+:root[data-agent=anna] .composer{border-color:rgba(10,132,255,.35);box-shadow:0 0 0 1px rgba(10,132,255,.08),var(--shadow)}
+:root[data-agent=anna] #sendBtn{background:linear-gradient(135deg,#0A84FF,#0066CC);color:#fff;border:0}
 :root[data-agent=anna] #sendBtn .icon-svg{stroke:#fff}
 @media(max-width:520px){
  .image-preview{width:calc(100% - 22px)}
@@ -231,7 +231,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .composer .photo-action{display:none!important}
 :root[data-agent=anna] .composer .photo-action{display:grid!important}
 
-:root[data-agent=anna] .composer{border-color:rgba(141,121,199,.38);box-shadow:0 0 0 1px rgba(141,121,199,.08),var(--shadow)}
+:root[data-agent=anna] .composer{border-color:rgba(10,132,255,.38);box-shadow:0 0 0 1px rgba(10,132,255,.08),var(--shadow)}
 @media(max-width:520px){.composer .agent-picker-button{max-width:105px;padding:6px 7px;font-size:11px}.composer .agent-menu{left:0;right:auto}}
 
 #videoInput{display:none!important}
@@ -241,4 +241,4 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 /* Keep the agent picker above the mobile composer and outside clipped stacking contexts. */
 @media(max-width:760px){.composer .agent-menu{position:fixed;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);left:12px;right:12px;width:auto;max-height:min(58vh,360px);z-index:90}}
 
-.account-controls{display:grid;gap:6px}.account-controls select{width:100%;min-height:38px;font-size:12px}.account-controls button{width:100%;font-size:12px;min-height:36px}.account-id-controls{display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--tint)}.account-id-controls input{width:100%;min-width:0;min-height:36px;font-size:12px}.account-id-controls button:disabled{opacity:.55;cursor:not-allowed}.auth label{line-height:1.45}.auth label input[type=checkbox]{width:auto;min-height:0;vertical-align:middle;margin-right:6px}.memory-panel label input[type=checkbox]{width:auto;min-height:0;vertical-align:middle;margin-right:6px}#registerCaptcha,#gateCaptcha{min-height:66px;display:flex;align-items:center;overflow:hidden}
+.account-controls{display:grid;gap:6px}.account-controls select{width:100%;min-height:38px;font-size:12px}.account-controls button{width:100%;font-size:12px;min-height:36px}.account-id-controls{display:grid;gap:6px;padding:8px;border:1px solid var(--line);border-radius:12px;background:var(--tint)}.account-id-controls input{width:100%;min-width:0;min-height:36px;font-size:12px}.account-id-controls button:disabled{opacity:.55;cursor:not-allowed}.auth label{line-height:1.45}.auth-links{font-size:11px;color:var(--muted);line-height:1.6}.auth-links a{color:var(--muted);text-decoration:none}.auth-links a:hover{color:var(--accent)}#registerCaptcha,#gateCaptcha{min-height:66px;display:flex;align-items:center;overflow:hidden}
