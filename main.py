@@ -675,7 +675,7 @@ async def extract_memory(user_id: int, user_message: str, assistant_answer: str)
             for row in existing
         ]
         forget_requested = bool(re.search(
-            r"(забудь\\s+(?:что|про|о|этот|эту)|удали\\s+(?:это\\s+)?из\\s+памяти|не\\s+запоминай|forget\\s+(?:that|about)|remove\\s+from\\s+memory)",
+            r"(забудь\s+(?:что|про|о|этот|эту)|удали\s+(?:это\s+)?из\s+памяти|не\s+запоминай|forget\s+(?:that|about)|remove\s+from\s+memory)",
             user_message,
             re.IGNORECASE,
         ))
@@ -732,7 +732,7 @@ async def extract_memory(user_id: int, user_message: str, assistant_answer: str)
             for item in upserts[:12]:
                 if not isinstance(item, dict):
                     continue
-                content = re.sub(r"\\s+", " ", str(item.get("content", ""))).strip()
+                content = re.sub(r"\s+", " ", str(item.get("content", ""))).strip()
                 category = str(item.get("category", "other")).lower().strip()
                 try:
                     importance = max(1, min(5, int(item.get("importance", 3))))
