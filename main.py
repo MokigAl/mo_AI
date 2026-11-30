@@ -1012,7 +1012,7 @@ async def require_verified_email(request: Request, call_next):
     path = request.url.path
     allowed = path == "/" or path.startswith("/static/") or path in {
         "/api/status", "/api/public-config", "/api/register", "/api/login",
-        "/api/logout", "/api/me", "/api/email/start", "/api/email/verify",
+        "/api/logout", "/api/me", "/api/account", "/api/email/start", "/api/email/verify",
         "/privacy", "/personal-data-consent", "/terms",
     }
     if path.startswith("/api/") and not allowed:
@@ -1202,6 +1202,10 @@ def verify_email(data: EmailVerifyInput, request: Request, response: Response, u
 @app.post("/api/email/start")
 def start_email_verification(data: EmailStartInput, request: Request, user=Depends(current_user)):
     check_same_origin(request)
+    with db() as con:
+        existing = con.execute("SELECT email_verified_at FROM users WHERE id=?", (user["id"],)).fetchone()
+    if existing and existing["email_verified_at"]:
+        raise HTTPException(status_code=409, detail="Почта этого аккаунта уже подтверждена.")
     if not data.personal_data_consent:
         raise HTTPException(status_code=400, detail="Подтверди согласие на обработку персональных данных.")
     ip = client_ip(request)
