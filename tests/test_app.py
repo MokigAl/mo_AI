@@ -314,3 +314,21 @@ def test_retention_cleanup_removes_old_chats_but_keeps_personal_memory(client):
             "SELECT COUNT(*) AS n FROM sessions WHERE token_hash = ?",
             (main.token_digest("expired-session"),),
         ).fetchone()["n"] == 0
+
+def test_public_search_rejects_private_and_malformed_urls():
+    for url in (
+        "http://127.0.0.1",
+        "http://10.0.0.1",
+        "http://localhost",
+        "http://[::1]",
+        "file:///etc/passwd",
+        "http://[malformed",
+    ):
+        assert main.is_public_web_url(url) is False
+    assert main.resolve_search_url("http://[malformed") == ""
+
+
+def test_weather_location_parser_handles_common_russian_phrasing():
+    assert main.extract_weather_location("Какая погода в Москве сегодня?") == "Москва"
+    assert main.extract_weather_location("Погода в Саранске") == "Саранск"
+    assert main.extract_weather_location("Какая погода?") == ""
