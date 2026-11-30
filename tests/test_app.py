@@ -647,7 +647,8 @@ def test_anna_vision_request_uses_vision_model_and_sends_image(client, monkeypat
         headers=same_origin(),
         json={"username": "anna_vision", "password": "strong-password-123"},
     )
-    monkeypatch.setattr(main, "MODEL_API_KEY", "test-key")
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_NAME", "moai-anna-test")
     captured = {}
 
     async def fake_completion(api_client, messages, model, agent):
@@ -666,7 +667,7 @@ def test_anna_vision_request_uses_vision_model_and_sends_image(client, monkeypat
     assert response.status_code == 200
     assert response.json()["agent"] == "anna"
     assert captured["agent"] == "anna"
-    assert captured["model"] == main.VISION_MODEL
+    assert captured["model"] == "moai-anna-test"
     visual_content = captured["messages"][-1]["content"]
     assert visual_content[0]["text"] == "Что на фото?"
     assert visual_content[1]["image_url"]["url"] == image
@@ -676,6 +677,27 @@ def test_anna_vision_request_uses_vision_model_and_sends_image(client, monkeypat
         ).fetchone()["content"]
     assert "Изображений: 1" in saved
     assert image not in saved
+
+
+def test_anna_fails_closed_when_self_hosted_model_is_not_configured(client, monkeypatch):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "anna_no_fallback", "password": "strong-password-123"},
+    )
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "legacy-provider-key")
+    response = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={
+            "message": "Что на фото?",
+            "agent": "anna",
+            "images": ["data:image/jpeg;base64,/9j/"],
+        },
+    )
+    assert response.status_code == 503
+    assert "не переключается на сторонние ИИ-сервисы" in response.json()["detail"]
 
 
 def test_anna_setting_is_allowed(client):
