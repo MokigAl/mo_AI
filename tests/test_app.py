@@ -334,7 +334,8 @@ def test_weather_location_parser_handles_common_russian_phrasing():
     assert main.extract_weather_location("Какая погода?") == ""
 
 def test_automatic_memory_rejects_sensitive_candidates():
-    assert main.is_sensitive_memory_candidate("Мой пароль: password-123")
+    assert main.is_sensitive_memory_candidate("Мой пароль")
+    assert main.is_sensitive_memory_candidate("My password: password-123")
     assert main.is_sensitive_memory_candidate("У меня астма")
     assert main.is_sensitive_memory_candidate("Мой email: user@example.com")
     assert main.is_sensitive_memory_candidate("Мой номер +7 999 123-45-67")
