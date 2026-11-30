@@ -16,7 +16,7 @@ async function start(){
  try{const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');$('who').textContent='Аккаунт: '+me.username;
  const results=await Promise.allSettled([loadSettings(),loadChats()]);
  const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
- if(userSettings.onboarding_completed===false)showOnboarding();
+ if(userSettings.onboarding_completed===false)showOnboarding();else showReleaseNotes();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}chatOpenToken++;currentChat=null;userSettings={};allChats=[];$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
@@ -68,12 +68,22 @@ function openSettings(){fillSettings();$('settingsStatus').textContent='Изме
 function updateAgentDescription(){const descriptions={mark:'Марк — универсальный помощник для повседневных вопросов, идей и планирования.',arina:'Арина Pro — глубокий анализ, сложные задачи, сравнение вариантов и проверка логики.',nikita:'Никита Code — программирование, архитектура, отладка, ревью и тестирование кода.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
-const onboardingSteps=[['Твои чаты','Здесь находятся диалоги. Создавай новые, возвращайся к прошлым и ищи нужные сообщения.'],['Выбери своего ИИ','В настройках можно переключаться между Марком, Ариной Pro и Никитой Code — у каждого своя специализация.'],['Настрой moAI под себя','Выбери стиль и тон ответов, уровень объяснений, тему приложения и персональную память. Настройки сохраняются в аккаунте.']];
+const RELEASE_VERSION='3.1.0';
+const onboardingSteps=[
+ ['Добро пожаловать в moAI','Твой личный ИИ-помощник. Здесь можно задавать вопросы, придумывать идеи, учиться, планировать и создавать проекты.'],
+ ['Твои чаты','Все диалоги сохраняются в боковой панели. Создавай новый чат, возвращайся к прошлым и ищи сообщения по всей истории.'],
+ ['Три ИИ-ассистента','Марк помогает с повседневными задачами, Арина Pro — с анализом и сложными вопросами, Никита Code — с программированием. Переключайся в верхней панели.'],
+ ['Память moAI','Память сохраняет полезные факты о тебе. В разделе «Инструменты → Память» можно искать, добавлять, редактировать и удалять записи или отключить память.'],
+ ['Настрой moAI под себя','В настройках выбери тему, стиль и длину ответов, тон общения и уровень объяснений. Вводи сообщение внизу и нажимай стрелку для отправки.']
+];
 function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
-function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];for(let i=0;i<3;i++)$('onboardDot'+i).classList.toggle('active',i<=onboardingStep);$('onboardingNext').textContent=onboardingStep===2?'Начать':'Далее'}
-async function finishOnboarding(){try{await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings.onboarding_completed=true;$('onboardingOverlay').classList.add('hidden')}catch(e){alert('Не удалось сохранить обучение: '+e.message)}}
-function nextOnboarding(){if(onboardingStep<2){onboardingStep++;renderOnboarding()}else finishOnboarding()}
+function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
+async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings;$('onboardingOverlay').classList.add('hidden');showReleaseNotes()}catch(e){alert('Не удалось сохранить обучение: '+e.message)}}
+function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
 function skipOnboarding(){finishOnboarding()}
+function showReleaseNotes(){if(userSettings.release_notes_seen===RELEASE_VERSION)return;$('releaseNotesOverlay').classList.remove('hidden')}
+async function finishReleaseNotes(){const button=$('releaseNotesOverlay').querySelector('.release-actions .primary');button.disabled=true;try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({release_notes_seen:RELEASE_VERSION})});userSettings=result.settings;$('releaseNotesOverlay').classList.add('hidden')}catch(e){alert('Не удалось сохранить просмотр обновления: '+e.message)}finally{button.disabled=false}}
+function deferReleaseNotes(){$('releaseNotesOverlay').classList.add('hidden')}
 function closeSettings(){$('settingsOverlay').classList.add('hidden')}
 async function saveSettings(event){
  event.preventDefault();
@@ -231,6 +241,7 @@ async function showMemory(){
     memoryItems=data.items||[];
     $('memoryEnabled').checked=!!data.enabled;
     $('memorySearch').value='';
+    $('memoryCategoryFilter').value='all';
     renderMemory();
     $('memoryOverlay').classList.remove('hidden');
   }catch(e){alert(e.message)}
@@ -238,42 +249,62 @@ async function showMemory(){
 function closeMemory(){$('memoryOverlay').classList.add('hidden');closeMemoryEdit()}
 function renderMemory(){
   const q=($('memorySearch').value||'').trim().toLowerCase();
-  const items=memoryItems.filter(x=>(x.content+' '+(memoryLabels[x.category]||x.category)).toLowerCase().includes(q));
-  $('memoryMeta').textContent=memoryItems.length+' '+(memoryItems.length===1?'факт сохранён':'фактов сохранено')+' · '+( $('memoryEnabled').checked?'память включена':'память выключена');
-  $('memoryList').innerHTML='';
-  if(!items.length){$('memoryList').innerHTML='<div class="memory-empty">'+(memoryItems.length?'Ничего не найдено.':'Пока moAI ничего важного не сохранил. Продолжай общаться — он сам выделит полезные сведения.')+'</div>';return}
+  const category=$('memoryCategoryFilter').value;
+  const items=memoryItems.filter(x=>(category==='all'||x.category===category)&&(x.content+' '+(memoryLabels[x.category]||x.category)).toLowerCase().includes(q));
+  $('memoryMeta').textContent=memoryItems.length+' '+(memoryItems.length===1?'запись':memoryItems.length<5?'записи':'записей')+' · '+($('memoryEnabled').checked?'память включена':'память выключена');
+  $('memoryList').replaceChildren();
+  if(!items.length){
+    const empty=document.createElement('div');empty.className='memory-empty';
+    empty.textContent=memoryItems.length?'По этому запросу ничего не найдено.':'Здесь пока пусто. moAI будет сохранять важные факты из разговоров, а ты можешь добавить запись вручную.';
+    $('memoryList').append(empty);return;
+  }
   for(const item of items){
     const card=document.createElement('article');card.className='memory-item';
     const top=document.createElement('div');top.className='memory-item-top';
-    const category=document.createElement('span');category.className='memory-category';category.textContent=memoryLabels[item.category]||'Другое';
+    const categoryLabel=document.createElement('span');categoryLabel.className='memory-category';categoryLabel.textContent=memoryLabels[item.category]||'Другое';
     const importance=document.createElement('span');importance.className='small';importance.textContent='Важность '+item.importance+'/5';
-    top.append(category,importance);
-    const content=document.createElement('p');content.textContent=item.content;
+    top.append(categoryLabel,importance);
+    const content=document.createElement('p');content.className='memory-item-content';content.textContent=item.content;
     const actions=document.createElement('div');actions.className='memory-item-actions';
     const edit=document.createElement('button');edit.className='secondary';edit.type='button';edit.textContent='Изменить';edit.onclick=()=>openMemoryEdit(item);
-    const del=document.createElement('button');del.className='secondary';del.type='button';del.textContent='Удалить';del.onclick=()=>deleteMemory(item.id);
+    const del=document.createElement('button');del.className='secondary memory-danger';del.type='button';del.textContent='Удалить';del.onclick=()=>deleteMemory(item.id);
     actions.append(edit,del);card.append(top,content,actions);$('memoryList').append(card);
   }
 }
 async function toggleMemory(enabled){
-  try{await api('/api/memory/settings',{method:'PATCH',body:JSON.stringify({enabled})});$('memoryMeta').textContent=enabled?'Автоматическая память включена.':'Автоматическая память выключена.';}
+  try{await api('/api/memory/settings',{method:'PATCH',body:JSON.stringify({enabled})});$('memoryMeta').textContent=enabled?'Память включена — moAI будет учитывать сохранённые факты.':'Память выключена — новые факты сохраняться не будут.';}
   catch(e){$('memoryEnabled').checked=!enabled;alert(e.message)}
 }
+function openMemoryCreate(){
+  editingMemoryId=null;$('memoryEditTitle').textContent='Добавить воспоминание';$('memoryEditContent').value='';$('memoryEditCategory').value='other';$('memoryEditOverlay').classList.remove('hidden');$('memoryEditContent').focus();
+}
 function openMemoryEdit(item){
-  editingMemoryId=item.id;$('memoryEditContent').value=item.content;$('memoryEditCategory').value=item.category||'other';$('memoryEditOverlay').classList.remove('hidden');
+  editingMemoryId=item.id;$('memoryEditTitle').textContent='Изменить воспоминание';$('memoryEditContent').value=item.content;$('memoryEditCategory').value=item.category||'other';$('memoryEditOverlay').classList.remove('hidden');
 }
 function closeMemoryEdit(){editingMemoryId=null;$('memoryEditOverlay').classList.add('hidden')}
 async function saveMemoryEdit(event){
-  event.preventDefault();if(!editingMemoryId)return;
+  event.preventDefault();
+  const content=$('memoryEditContent').value.trim(),category=$('memoryEditCategory').value;
   try{
-    await api('/api/memory/'+editingMemoryId,{method:'PATCH',body:JSON.stringify({content:$('memoryEditContent').value,category:$('memoryEditCategory').value})});
-    memoryItems=memoryItems.map(x=>x.id===editingMemoryId?{...x,content:$('memoryEditContent').value,category:$('memoryEditCategory').value}:x);
+    if(editingMemoryId){
+      await api('/api/memory/'+editingMemoryId,{method:'PATCH',body:JSON.stringify({content,category})});
+      memoryItems=memoryItems.map(x=>x.id===editingMemoryId?{...x,content,category}:x);
+    }else{
+      const result=await api('/api/memory',{method:'POST',body:JSON.stringify({content,category})});
+      memoryItems.unshift({id:result.id,content,category,importance:3,created_at:Date.now()/1000,updated_at:Date.now()/1000});
+    }
     closeMemoryEdit();renderMemory();
   }catch(e){alert(e.message)}
 }
 async function deleteMemory(id){
-  if(!confirm('Удалить этот факт из памяти moAI?'))return;
+  if(!confirm('Удалить это воспоминание?'))return;
   try{await api('/api/memory/'+id,{method:'DELETE'});memoryItems=memoryItems.filter(x=>x.id!==id);renderMemory()}
+  catch(e){alert(e.message)}
+}
+async function clearAllMemory(){
+  if(!memoryItems.length)return;
+  if(!confirm('Удалить все сохранённые воспоминания? Это действие нельзя отменить.'))return;
+  try{await api('/api/memory',{method:'DELETE'});memoryItems=[];renderMemory()}
   catch(e){alert(e.message)}
 }
 // Track the iPhone visual viewport without reacting to tiny keyboard/scroll jitter.

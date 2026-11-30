@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=8' in page.text
-    assert '/static/app.js?v=8' in page.text
+    assert '/static/app.css?v=9' in page.text
+    assert '/static/app.js?v=9' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -553,9 +553,69 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=8" in index_html
+    assert "/static/app.js?v=9" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
 
 # Frontend cache-busting version checks are updated with the app shell.
+
+
+def test_memory_can_be_added_and_cleared(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "memory_manage", "password": "strong-password-123"},
+    )
+    created = client.post(
+        "/api/memory",
+        headers=same_origin(),
+        json={"content": "Предпочитает краткие ответы", "category": "preference"},
+    )
+    assert created.status_code == 200
+    assert len(client.get("/api/memory").json()["items"]) == 1
+    duplicate = client.post(
+        "/api/memory",
+        headers=same_origin(),
+        json={"content": "Предпочитает краткие ответы", "category": "preference"},
+    )
+    assert duplicate.status_code == 409
+    cleared = client.delete("/api/memory", headers=same_origin())
+    assert cleared.status_code == 200
+    assert cleared.json()["deleted"] == 1
+    assert client.get("/api/memory").json()["items"] == []
+
+
+def test_manual_memory_rejects_sensitive_content(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "memory_sensitive", "password": "strong-password-123"},
+    )
+    response = client.post(
+        "/api/memory",
+        headers=same_origin(),
+        json={"content": "Мой пароль: password-123", "category": "other"},
+    )
+    assert response.status_code == 422
+
+
+def test_release_notes_version_is_saved_per_account(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "release_notes_user", "password": "strong-password-123"},
+    )
+    updated = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"release_notes_seen": "3.1.0"},
+    )
+    assert updated.status_code == 200
+    assert client.get("/api/settings").json()["release_notes_seen"] == "3.1.0"
+    invalid = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"release_notes_seen": "new-version"},
+    )
+    assert invalid.status_code == 422
