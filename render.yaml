@@ -10,3 +10,5 @@ services:
         sync: false
       - key: TURNSTILE_SECRET_KEY
         sync: false
+      - key: TURNSTILE_ALLOWED_HOSTNAMES
+        value: "my-ai-cloud-uodc.onrender.com,my-ai-cloud-1.onrender.com"
