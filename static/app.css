@@ -237,3 +237,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 #videoInput{display:none!important}
 :root[data-agent=anna] .composer #videoBtn{display:grid!important}
 :root[data-agent=nikita] .composer #photoCameraBtn,:root[data-agent=nikita] .composer #videoBtn{display:none!important}
+
+/* Keep the agent picker above the mobile composer and outside its stacking layer. */
+@media(max-width:760px){.composer .agent-menu{position:fixed;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);left:12px;right:12px;width:auto;max-height:min(58vh,360px);z-index:90}}
