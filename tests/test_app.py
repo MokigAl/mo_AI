@@ -557,3 +557,61 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
+
+
+def test_capacitor_cors_allows_only_fixed_native_origins(client):
+    allowed = client.options(
+        "/api/register",
+        headers={
+            "Origin": "capacitor://localhost",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-moai-client",
+        },
+    )
+    assert allowed.status_code == 200
+    assert allowed.headers.get("access-control-allow-origin") == "capacitor://localhost"
+    assert allowed.headers.get("access-control-allow-credentials") == "true"
+
+    blocked = client.options(
+        "/api/register",
+        headers={
+            "Origin": "https://attacker.example",
+            "Access-Control-Request-Method": "POST",
+            "Access-Control-Request-Headers": "content-type,x-moai-client",
+        },
+    )
+    assert blocked.status_code == 400
+
+
+def test_native_registration_uses_secure_cross_site_session_cookie(client):
+    response = client.post(
+        "/api/register",
+        headers={"Origin": "capacitor://localhost"},
+        json={"username": "native_user", "password": "strong-password-123"},
+    )
+    assert response.status_code == 200
+    cookie = response.headers["set-cookie"].lower()
+    assert "httponly" in cookie
+    assert "secure" in cookie
+    assert "samesite=none" in cookie
+
+
+def test_native_request_marker_is_only_accepted_without_origin(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "native_marker_user", "password": "strong-password-123"},
+    )
+    allowed = client.post("/api/logout", headers={"X-MoAI-Client": "capacitor"})
+    assert allowed.status_code == 200
+
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "native_marker_attack", "password": "strong-password-123"},
+    )
+    blocked = client.post(
+        "/api/logout",
+        headers={"Origin": "https://attacker.example", "X-MoAI-Client": "capacitor"},
+    )
+    assert blocked.status_code == 403
