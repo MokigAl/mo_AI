@@ -343,11 +343,29 @@ def test_automatic_memory_rejects_sensitive_candidates():
     assert not main.is_sensitive_memory_candidate("Пользователь любит фиолетовый цвет")
 
 
+def test_frontend_api_handles_proxy_html_errors_without_exposing_markup():
+    root = Path(__file__).resolve().parents[1]
+    frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert "Сервер moAI временно недоступен (502)." in frontend
+    assert "isHtmlError" in frontend
+    assert "raw.slice(0,180)" not in frontend
+    glass = (root / "static" / "liquid-glass.css").read_text(encoding="utf-8")
+    assert ".side{position:fixed!important}" in glass
+    assert ".top{position:sticky!important;top:0}" in glass
+    assert "padding-bottom:78px" not in glass
+
+
+def test_health_endpoint_checks_database(client):
+    response = client.get("/health")
+    assert response.status_code == 200
+    assert response.json()["ok"] is True
+
+
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=18' in page.text
-    assert '/static/app.js?v=23' in page.text
+    assert '/static/app.css?v=19' in page.text
+    assert '/static/app.js?v=24' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -357,7 +375,8 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert script.status_code == 200
     assert "--accent:#0A84FF" in stylesheet.text or "--accent:#007AFF" in stylesheet.text
     assert "async function send" in script.text
-    assert "180000" in script.text
+    assert "timeoutMs=30000" in script.text
+    assert "timeoutMs:100000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
     css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
@@ -545,7 +564,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=23" in index_html
+    assert "/static/app.js?v=24" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend

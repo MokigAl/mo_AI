@@ -9,7 +9,7 @@ import re
 import secrets
 import sqlite3
 import time
-from contextlib import contextmanager
+from contextlib import asynccontextmanager, contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
 from typing import Optional
@@ -513,7 +513,27 @@ CHAT_WINDOW_SECONDS = 60
 CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
-app = FastAPI(title="moAI")
+_memory_worker_task = None
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global _memory_worker_task
+    if _memory_worker_task is None or _memory_worker_task.done():
+        _memory_worker_task = asyncio.create_task(memory_worker())
+    try:
+        yield
+    finally:
+        if _memory_worker_task is not None:
+            _memory_worker_task.cancel()
+            try:
+                await _memory_worker_task
+            except asyncio.CancelledError:
+                pass
+            _memory_worker_task = None
+
+
+app = FastAPI(title="moAI", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
@@ -1041,6 +1061,17 @@ def status():
     except Exception:
         pass
     return {"app": "moAI", "ready": bool(MODEL_API_KEY), "model": MODEL_NAME, "database": database}
+
+
+@app.get("/health")
+def health():
+    """Lightweight platform health check that also verifies database connectivity."""
+    try:
+        with db() as con:
+            con.execute("SELECT 1").fetchone()
+    except Exception:
+        raise HTTPException(status_code=503, detail="database_unavailable")
+    return {"ok": True, "database": "postgres" if DATABASE_URL else "sqlite"}
 
 
 def verify_turnstile(token: str, expected_action: str = "register"):
@@ -1603,28 +1634,6 @@ async def memory_worker():
             # Maintenance or memory extraction must never stop the worker loop.
             pass
         await asyncio.sleep(5)
-
-
-_memory_worker_task = None
-
-
-@app.on_event("startup")
-async def start_memory_worker():
-    global _memory_worker_task
-    if _memory_worker_task is None or _memory_worker_task.done():
-        _memory_worker_task = asyncio.create_task(memory_worker())
-
-
-@app.on_event("shutdown")
-async def stop_memory_worker():
-    global _memory_worker_task
-    if _memory_worker_task is not None:
-        _memory_worker_task.cancel()
-        try:
-            await _memory_worker_task
-        except asyncio.CancelledError:
-            pass
-        _memory_worker_task = None
 
 
 def is_sensitive_memory_candidate(content: str) -> bool:
