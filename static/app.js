@@ -1,7 +1,7 @@
 
 let mode='login',currentChat=null,busy=false,allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
-const API_BASE_URL=String(window.MOAI_API_BASE_URL||'').replace(/\\/+$/,'');
+const API_BASE_URL=String(window.MOAI_API_BASE_URL||'').replace(/\/+$/,'');
 async function api(url,opts={}){
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),75000);
  let response;
