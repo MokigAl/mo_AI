@@ -1064,7 +1064,7 @@ def test_account_deletion_removes_user_and_revokes_session(client):
     assert register_account(client, "delete_me").status_code == 200
     with main.db() as con:
         con.execute(
-            "INSERT INTO chats(user_id,title,created_at,updated_at) VALUES (1,'Delete test',?,?,?)".replace(",?,?,?)", ",?,?)"),
+            "INSERT INTO chats(user_id,title,created_at,updated_at) VALUES (1,'Delete test',?,?)",
             (int(time.time()), int(time.time())),
         )
     deleted = client.delete("/api/account", headers=same_origin())
