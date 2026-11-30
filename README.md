@@ -15,13 +15,13 @@
 Сейчас в Render Blueprint намеренно не прописан платный диск, чтобы не менять тариф или не создавать неожиданные расходы. SQLite по умолчанию хранится в `./data/moai.sqlite3`, а файловая система бесплатного Render-сервиса временная. Для сохранения аккаунтов и переписок после перезапуска подключи Persistent Disk в Render на платном плане и задай `DATA_DIR=/var/data` (mount path диска). Без этого данные могут исчезнуть при redeploy/restart.
 
 ## Переменные окружения
-- `MODEL_API_KEY`, `MODEL_BASE_URL`, `MODEL_NAME` — текущая конфигурация Марка, Арины и Никиты.
-- `MOAI_MODEL_BASE_URL` — приватный OpenAI-compatible endpoint собственной модели moAI для Анны (обязателен для её работы).
-- `MOAI_MODEL_NAME` — имя модели на self-hosted сервере; по умолчанию `moai-anna`.
-- `MOAI_MODEL_API_KEY` — ключ доступа к собственному model server (если требуется сервером).
+- `MODEL_API_KEY`, `MODEL_BASE_URL`, `MODEL_NAME` — конфигурация модели Марка.
+- `MOAI_MODEL_BASE_URL`, `MOAI_MODEL_NAME`, `MOAI_MODEL_API_KEY` — приватный OpenAI-compatible endpoint собственной модели moAI для Анны. Если он настроен полностью, используется в первую очередь.
+- `ANNA_ZAI_API_KEY` — отдельный API-ключ Z.AI для Анны, используется только если собственный сервер moAI не настроен.
+- `ANNA_ZAI_MODEL` — модель Z.AI для Анны; по умолчанию `glm-4.6v-flash` (поддерживает изображения).
 - `COOKIE_SECURE=true` — включено для HTTPS на Render. Для локального HTTP-развёртывания можно временно задать `false`.
 
-Анна не переключается на сторонние ИИ API: если собственный model server не настроен, запрос завершается ошибкой. Архитектура, выбор стартовых весов и план обучения описаны в [docs/OWN_MODEL_ROADMAP.md](docs/OWN_MODEL_ROADMAP.md).
+Ключ Анны не берётся из `MODEL_API_KEY` и не должен публиковаться в GitHub или чате. Для Render добавь `ANNA_ZAI_API_KEY` в Environment Variables. Анна предпочитает собственный сервер moAI, затем использует отдельно настроенный Z.AI. Архитектура собственной модели описана в [docs/OWN_MODEL_ROADMAP.md](docs/OWN_MODEL_ROADMAP.md).
 
 ## Локальный запуск
 ```bash
