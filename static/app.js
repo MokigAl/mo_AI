@@ -25,10 +25,24 @@ async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
 function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
 function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
-function applyAgentUI(){const a=userSettings.agent||'mark',data={mark:['Марк','Обычный','М'],arina:['Арина','Pro','А'],nikita:['Никита','Code','Н']}[a]||['Марк','Обычный','М'];document.documentElement.dataset.agent=a;$('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';document.querySelectorAll('[data-agent]').forEach(b=>b.classList.toggle('active',b.dataset.agent===a));const welcome=$('messages').querySelector('.welcome');if(welcome){welcome.querySelector('.welcome-mark').textContent=data[2];welcome.querySelector('h1').textContent='Привет! Я '+data[0]+'.';welcome.querySelector('p').textContent='Твой '+data[1]+' ИИ-ассистент от moAI. С чего начнём?'}}
+function applyAgentUI(){
+ const a=userSettings.agent||'mark';
+ const data={mark:['Марк','Обычный','М'],arina:['Арина','Pro','А'],nikita:['Никита','Code','Н'],anna:['Анна','Vision','✦']}[a]||['Марк','Обычный','М'];
+ document.documentElement.dataset.agent=a;
+ $('agentBadge').dataset.agent=a;
+ $('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';
+ $('prompt').placeholder=a==='anna'?'Добавь фото и задай вопрос Анне…':'Напиши сообщение…';
+ document.querySelectorAll('[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
+ const welcome=$('messages').querySelector('.welcome');
+ if(welcome){
+  welcome.querySelector('.welcome-mark').textContent=data[2];
+  welcome.querySelector('h1').textContent='Привет! Я '+data[0]+'.';
+  welcome.querySelector('p').textContent=a==='anna'?'Визуальный ассистент moAI. Пришли фото — я внимательно его изучу.':'Твой '+data[1]+' ИИ-ассистент от moAI. С чего начнём?';
+ }
+}
 function toggleAgentMenu(){const menu=$('agentMenu');menu.classList.toggle('hidden');$('agentBadge').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))}
 async function activateAgentChat(agent){
- chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;currentChat=null;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
+ clearSelectedImages();chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;currentChat=null;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
  $('chatSearch').value='';allChats=[];baseChats=[];
  userSettings.agent=agent;applyAgentUI();$('messages').replaceChildren();
  $('chatTitle').textContent='Новый чат';$('messages').scrollTop=0;
