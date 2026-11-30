@@ -98,14 +98,20 @@ class PageTextParser(HTMLParser):
 
 
 def resolve_search_url(url):
+    if not isinstance(url, str) or not url:
+        return ""
     if url.startswith("//"):
         url = "https:" + url
-    parsed = urlsplit(url)
-    if parsed.hostname and parsed.hostname.endswith("duckduckgo.com") and parsed.path == "/l/":
-        target = parse_qs(parsed.query).get("uddg", [""])[0]
-        if target:
-            return target
-    return url
+    try:
+        parsed = urlsplit(url)
+        if parsed.hostname and parsed.hostname.endswith("duckduckgo.com") and parsed.path == "/l/":
+            target = parse_qs(parsed.query).get("uddg", [""])[0]
+            if target:
+                return target
+        return url
+    except (TypeError, ValueError):
+        # Search results and redirect targets are untrusted input.
+        return ""
 
 
 def is_public_web_url(url):
