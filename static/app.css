@@ -240,3 +240,5 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 
 /* Keep the agent picker above the mobile composer and outside clipped stacking contexts. */
 @media(max-width:760px){.composer .agent-menu{position:fixed;top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 72px);left:12px;right:12px;width:auto;max-height:min(58vh,360px);z-index:90}}
+
+.account-controls{display:grid;gap:6px}.account-controls select{width:100%;min-height:38px;font-size:12px}.account-controls button{width:100%;font-size:12px;min-height:36px}.auth label{line-height:1.45}.auth label input[type=checkbox]{width:auto;min-height:0;vertical-align:middle;margin-right:6px}.memory-panel label input[type=checkbox]{width:auto;min-height:0;vertical-align:middle;margin-right:6px}#registerCaptcha,#gateCaptcha{min-height:66px;display:flex;align-items:center;overflow:hidden}
