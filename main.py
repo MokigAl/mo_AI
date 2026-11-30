@@ -1256,6 +1256,28 @@ def login(data: Credentials, request: Request, response: Response):
     return {"ok": True, "username": row["username"]}
 
 
+class AccountSwitchInput(BaseModel):
+    username: str = Field(min_length=3, max_length=24)
+    password: str = Field(min_length=8, max_length=128)
+
+
+@app.post("/api/accounts/switch")
+def switch_account(data: AccountSwitchInput, request: Request, response: Response, user=Depends(current_user)):
+    check_same_origin(request)
+    with db() as con:
+        current = con.execute("SELECT email, email_verified_at FROM users WHERE id=?", (user["id"],)).fetchone()
+        target = con.execute("SELECT id, username, password_hash, email, email_verified_at FROM users WHERE LOWER(username)=LOWER(?)", (data.username.strip(),)).fetchone()
+        if target is None or not target["email_verified_at"] or not current["email_verified_at"] or (target["email"] or "").lower() != (current["email"] or "").lower():
+            raise HTTPException(status_code=404, detail="Аккаунт не найден среди привязанных к этой почте.")
+        try:
+            password_hasher.verify(target["password_hash"], data.password)
+        except VerificationError:
+            raise HTTPException(status_code=401, detail="Неверный пароль аккаунта.")
+        raw_token = create_session_in_transaction(con, target["id"])
+    set_session_cookie(response, raw_token)
+    return {"ok": True, "username": target["username"]}
+
+
 @app.post("/api/logout")
 def logout(request: Request, response: Response, user=Depends(current_user)):
     check_same_origin(request)
