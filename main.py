@@ -70,7 +70,7 @@ def provider_disclosure(agent: str) -> str:
         return "Провайдер генерации сейчас не настроен."
     if host == "generativelanguage.googleapis.com":
         provider = f"Google Gemini (модель {model})"
-        fallback = " При временной ошибке может использоваться резервный провайдер Z.AI."
+        fallback = " При временной ошибке может использоваться резервный провайдер Z.AI." if ANNA_ZAI_API_KEY else ""
     elif host == "api.z.ai":
         provider = f"Z.AI (модель {model})"
         fallback = ""
