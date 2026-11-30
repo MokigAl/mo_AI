@@ -1026,3 +1026,35 @@ def test_provider_disclosure_explains_gpt_oss_hosting_without_claiming_openai_da
     assert "gpt-oss" in disclosure
     assert "инфраструктуру Groq" in disclosure
     assert "закрытой базы данных OpenAI" in disclosure
+
+
+def test_email_accounts_are_limited_to_three_and_can_switch(client):
+    assert register_account(client, "account_one").status_code == 200
+    assert register_account(client, "account_two").status_code == 200
+    assert register_account(client, "account_three").status_code == 200
+    blocked = client.post(
+        "/api/register", headers=same_origin(),
+        json={"username":"account_four","password":"strong-password-123","email":"shared@example.com",
+              "turnstile_token":"test-token","personal_data_consent":True},
+    )
+    assert blocked.status_code == 409
+    switched = client.post(
+        "/api/accounts/switch", headers=same_origin(),
+        json={"username":"account_one","password":"strong-password-123"},
+    )
+    assert switched.status_code == 200
+    assert client.get("/api/me").json()["username"] == "account_one"
+
+
+def test_unverified_account_is_blocked_from_app_api(client):
+    response = client.post(
+        "/api/register", headers=same_origin(),
+        json={"username":"pending_user","password":"strong-password-123","email":"pending@example.com",
+              "turnstile_token":"test-token","personal_data_consent":True},
+    )
+    assert response.status_code == 200
+    assert client.get("/api/me").json()["email_verified"] is False
+    blocked = client.get("/api/chats")
+    assert blocked.status_code == 403
+    assert client.post("/api/email/verify", headers=same_origin(), json={"code":main._TEST_EMAIL_CODE}).status_code == 200
+    assert client.get("/api/chats").status_code == 200
