@@ -621,18 +621,22 @@ def test_release_notes_version_is_saved_per_account(client):
     assert invalid.status_code == 422
 
 
-def test_anna_requires_an_image_and_rejects_images_for_other_agents(client):
+def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monkeypatch):
     client.post(
         "/api/register",
         headers=same_origin(),
         json={"username": "anna_rules", "password": "strong-password-123"},
     )
-    missing = client.post(
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    async def fake_completion(api_client, messages, model, agent):
+        return {"choices": [{"message": {"content": "Анна ответила."}}]}, model
+    monkeypatch.setattr(main, "request_model_completion", fake_completion)
+    text_only = client.post(
         "/api/chat",
         headers=same_origin(),
         json={"message": "Привет", "agent": "anna"},
     )
-    assert missing.status_code == 422
+    assert text_only.status_code == 200
     wrong_agent = client.post(
         "/api/chat",
         headers=same_origin(),
