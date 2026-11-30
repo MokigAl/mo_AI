@@ -552,3 +552,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
+    assert "/static/app.js?v=6" in index_html
+    backend = (root / "main.py").read_text(encoding="utf-8")
+    assert "reasoning_effort" in backend
+    assert "get_agent_feedback_context" in backend
