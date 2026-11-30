@@ -101,7 +101,7 @@ function renderChats(){const q=($('chatSearch')?.value||'').trim().toLowerCase()
 async function renameChat(id,title){const next=prompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){alert(e.message)}}
 async function removeChat(id){if(!confirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){alert(e.message)}}
 function newChat(){currentChat=null;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="logo">mo<span>AI</span></div><h1>С чего начнём?</h1><p>Задай вопрос — и начнём диалог.</p></div>';toggleHistory(false);loadChats()}
-function addMsg(role,content){
+function addMsg(role,content,messageId=null,existingRating=null){
   const welcome=$('messages').querySelector('.welcome');
   if(welcome)welcome.remove();
   const wrap=document.createElement('div');
@@ -120,6 +120,7 @@ function addMsg(role,content){
       b.className='secondary';
       b.textContent=label;
       b.setAttribute('aria-pressed','false');
+      if(existingRating!==null){b.disabled=true;if(existingRating===rating){b.classList.add('selected');b.textContent=rating===1?'Оценено 👍':'Оценено 👎';b.setAttribute('aria-pressed','true');}}
       b.onclick=async()=>{
         if(choices.some(x=>x.disabled))return;
         choices.forEach(x=>x.disabled=true);
@@ -127,7 +128,7 @@ function addMsg(role,content){
         b.setAttribute('aria-pressed','true');
         b.textContent=rating===1?'Спасибо за оценку 👍':'Спасибо за отзыв 👎';
         try{
-          await api('/api/feedback',{method:'POST',body:JSON.stringify({rating,chat_id:currentChat})});
+          await api('/api/feedback',{method:'POST',body:JSON.stringify({rating,chat_id:currentChat,message_id:messageId})});
         }catch(e){
           choices.forEach(x=>{x.disabled=false;x.classList.remove('selected');x.setAttribute('aria-pressed','false')});
           b.textContent=label;
@@ -142,8 +143,8 @@ function addMsg(role,content){
   $('messages').append(wrap);
   $('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
-async function openChat(id){try{const d=await api('/api/chats/'+id);currentChat=id;$('chatTitle').textContent=d.chat.title;$('messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.content));toggleHistory(false);await loadChats()}catch(e){alert(e.message)}}
-async function send(e){e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;busy=true;$('sendBtn').disabled=true;$('prompt').value='';addMsg('user',message);const wait=document.createElement('div');wait.className='msg assistant';wait.textContent='Думаю…';$('messages').append(wait);try{const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:currentChat})});wait.remove();currentChat=d.chat_id;addMsg('assistant',d.answer);await loadChats()}catch(err){wait.textContent='Ошибка: '+err.message}finally{busy=false;$('sendBtn').disabled=false}}
+async function openChat(id){try{const d=await api('/api/chats/'+id);currentChat=id;$('chatTitle').textContent=d.chat.title;$('messages').innerHTML='';d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating));toggleHistory(false);await loadChats()}catch(e){alert(e.message)}}
+async function send(e){e.preventDefault();if(busy)return;const message=$('prompt').value.trim();if(!message)return;busy=true;$('sendBtn').disabled=true;$('prompt').value='';addMsg('user',message);const wait=document.createElement('div');wait.className='msg assistant';wait.textContent='Думаю…';$('messages').append(wait);try{const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:currentChat})});wait.remove();currentChat=d.chat_id;addMsg('assistant',d.answer,d.message_id);await loadChats()}catch(err){wait.textContent='Ошибка: '+err.message}finally{busy=false;$('sendBtn').disabled=false}}
 
 async function showMemory(){try{const rows=await api('/api/memory');const current=rows.map(x=>'• '+x.content).join('\\n')||'Пока пусто';const choice=prompt('ТВОЯ ПАМЯТЬ\\n'+current+'\\n\\nВведи новую заметку, чтобы добавить её:', '');if(choice&&choice.trim()){await api('/api/memory',{method:'POST',body:JSON.stringify({content:choice.trim()})});alert('Запись добавлена.')}else if(rows.length&&confirm('Удалить первую запись памяти?')){await api('/api/memory/'+rows[0].id,{method:'DELETE'});alert('Запись удалена.')}}catch(e){alert(e.message)}}
 async function exportData(){try{const data=await api('/api/export');const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='moAI-export.json';a.click();URL.revokeObjectURL(url)}catch(e){alert(e.message)}}
