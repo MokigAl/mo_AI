@@ -1,4 +1,5 @@
 import hashlib
+import json
 import ipaddress
 import os
 import socket
@@ -366,6 +367,7 @@ def init_db():
                     username TEXT NOT NULL,
                     password_hash TEXT NOT NULL,
                     memory_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+                    preferences_json TEXT NOT NULL DEFAULT '{}',
                     created_at BIGINT NOT NULL
                 )""",
                 """CREATE UNIQUE INDEX IF NOT EXISTS idx_users_username_lower
@@ -424,6 +426,7 @@ def init_db():
             for statement in statements:
                 con.execute(statement)
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
+            con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS preferences_json TEXT NOT NULL DEFAULT '{}'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'")
             con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS importance SMALLINT NOT NULL DEFAULT 3")
             con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
@@ -436,6 +439,7 @@ def init_db():
               username TEXT NOT NULL COLLATE NOCASE UNIQUE,
               password_hash TEXT NOT NULL,
               memory_enabled INTEGER NOT NULL DEFAULT 1,
+              preferences_json TEXT NOT NULL DEFAULT '{}',
               created_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sessions (
@@ -494,6 +498,8 @@ def init_db():
             user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
             if "memory_enabled" not in user_columns:
                 con.execute("ALTER TABLE users ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1")
+            if "preferences_json" not in user_columns:
+                con.execute("ALTER TABLE users ADD COLUMN preferences_json TEXT NOT NULL DEFAULT '{}'")
             memory_columns = {row["name"] for row in con.execute("PRAGMA table_info(memories)").fetchall()}
             if "category" not in memory_columns:
                 con.execute("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'other'")
@@ -529,6 +535,18 @@ class ChatTitle(BaseModel):
 
 class MemorySettings(BaseModel):
     enabled: bool
+
+
+class PersonalizationUpdate(BaseModel):
+    nickname: Optional[str] = Field(default=None, max_length=40)
+    about: Optional[str] = Field(default=None, max_length=1000)
+    custom_instructions: Optional[str] = Field(default=None, max_length=2000)
+    response_style: Optional[str] = None
+    response_length: Optional[str] = None
+    use_emojis: Optional[bool] = None
+    proactive: Optional[bool] = None
+    web_search_enabled: Optional[bool] = None
+
 
 class MemoryUpdate(BaseModel):
     content: str = Field(min_length=2, max_length=500)
@@ -605,14 +623,18 @@ def current_user(request: Request):
         raise HTTPException(status_code=401, detail="Войди в аккаунт.")
     with db() as con:
         row = con.execute(
-            """SELECT u.id, u.username, u.memory_enabled
+            """SELECT u.id, u.username, u.memory_enabled, u.preferences_json
                FROM sessions s JOIN users u ON u.id = s.user_id
                WHERE s.token_hash = ? AND s.expires_at > ?""",
             (token_digest(token), int(time.time())),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=401, detail="Сессия истекла. Войди снова.")
-    return {"id": row["id"], "username": row["username"], "memory_enabled": bool(row["memory_enabled"])}
+    try:
+        preferences = json.loads(row["preferences_json"] or "{}")
+    except (TypeError, ValueError):
+        preferences = {}
+    return {"id": row["id"], "username": row["username"], "memory_enabled": bool(row["memory_enabled"]), "preferences": preferences}
 
 
 def create_session_in_transaction(con, user_id: int):
@@ -732,6 +754,64 @@ def logout(request: Request, response: Response, user=Depends(current_user)):
 @app.get("/api/me")
 def me(user=Depends(current_user)):
     return user
+
+
+DEFAULT_PERSONALIZATION = {
+    "nickname": "",
+    "about": "",
+    "custom_instructions": "",
+    "response_style": "friendly",
+    "response_length": "balanced",
+    "use_emojis": True,
+    "proactive": True,
+    "web_search_enabled": True,
+}
+
+
+@app.get("/api/settings")
+def get_personalization_settings(user=Depends(current_user)):
+    settings = dict(DEFAULT_PERSONALIZATION)
+    settings.update(user.get("preferences") or {})
+    return settings
+
+
+@app.patch("/api/settings")
+def update_personalization_settings(data: PersonalizationUpdate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    settings = dict(DEFAULT_PERSONALIZATION)
+    settings.update(user.get("preferences") or {})
+    for key, value in data.model_dump(exclude_unset=True).items():
+        if value is not None:
+            settings[key] = value.strip() if isinstance(value, str) else value
+    if settings["response_style"] not in {"friendly", "professional", "creative"}:
+        raise HTTPException(status_code=422, detail="Неизвестный стиль ответа.")
+    if settings["response_length"] not in {"concise", "balanced", "detailed"}:
+        raise HTTPException(status_code=422, detail="Неизвестная длина ответа.")
+    with db() as con:
+        con.execute(
+            "UPDATE users SET preferences_json = ? WHERE id = ?",
+            (json.dumps(settings, ensure_ascii=False), user["id"]),
+        )
+    return {"ok": True, "settings": settings}
+
+
+@app.get("/api/search")
+def search_chats(q: str, user=Depends(current_user)):
+    query = q.strip()
+    if len(query) < 2:
+        return []
+    query = query[:100]
+    pattern = "%" + query.lower() + "%"
+    with db() as con:
+        rows = con.execute(
+            """SELECT DISTINCT c.id, c.title, c.created_at, c.updated_at
+               FROM chats c
+               LEFT JOIN messages m ON m.chat_id = c.id AND m.user_id = c.user_id
+               WHERE c.user_id = ? AND (LOWER(c.title) LIKE ? OR LOWER(m.content) LIKE ?)
+               ORDER BY c.updated_at DESC LIMIT 40""",
+            (user["id"], pattern, pattern),
+        ).fetchall()
+    return [dict(row) for row in rows]
 
 
 @app.get("/api/chats")
@@ -1076,6 +1156,20 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             ).fetchall()
         history = list(reversed(history))
 
+    preferences = dict(DEFAULT_PERSONALIZATION)
+    preferences.update(user.get("preferences") or {})
+    style_labels = {"friendly": "дружелюбный и естественный", "professional": "профессиональный и деловой", "creative": "творческий и образный"}
+    length_labels = {"concise": "кратко и по делу", "balanced": "сбалансированно", "detailed": "подробно"}
+    personalization_context = (
+        "\n\nПЕРСОНАЛИЗАЦИЯ ПОЛЬЗОВАТЕЛЯ (настройки его аккаунта):\n"
+        + (("Обращение/имя: " + preferences["nickname"] + ".\n") if preferences["nickname"] else "")
+        + (("О пользователе: " + preferences["about"] + ".\n") if preferences["about"] else "")
+        + "Предпочитаемый стиль: " + style_labels[preferences["response_style"]] + ".\n"
+        + "Длина ответов: " + length_labels[preferences["response_length"]] + ".\n"
+        + ("Эмодзи допустимы, если уместны.\n" if preferences["use_emojis"] else "Не используй эмодзи.\n")
+        + ("Проявляй инициативу и предлагай полезные следующие шаги, когда это действительно помогает.\n" if preferences["proactive"] else "Не добавляй инициативные предложения без просьбы.\n")
+        + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
+    )
     memory_context = ""
     if user.get("memory_enabled"):
         with db() as con:
@@ -1118,6 +1212,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             "Не обещай абсолютную конфиденциальность, сквозное шифрование или конкретные сроки, если они не подтверждены конфигурацией. "
             "Если пользователь спрашивает, что именно хранится, объясни разницу между аккаунтом, чатами и памятью. "
             "Не утверждай, что память автоматически обучает или переобучает модель: она добавляет сохранённый контекст к будущим ответам."
+            + personalization_context
             + memory_context
         ),
     }]
@@ -1125,7 +1220,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         {"role": item["role"], "content": item["content"]} for item in history
     )
     web_sources = []
-    if is_weather_request(message):
+    if is_weather_request(message) and preferences["web_search_enabled"]:
         weather_result = await get_current_weather(message)
         messages[0]["content"] += (
             "\n\nДАННЫЕ ПОГОДЫ (актуальный внешний источник):\n"
@@ -1133,7 +1228,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             + "\nИспользуй только эти данные. Не заявляй, что у тебя нет доступа к интернету, если данные получены. "
             + "Если город не определён или сервис недоступен, задай уточнение или честно сообщи о сбое."
         )
-    elif should_search_web(message):
+    elif should_search_web(message) and preferences["web_search_enabled"]:
         web_sources = await search_public_web(message)
         if web_sources:
             source_context = []
@@ -1157,6 +1252,10 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                 "Не выдумывай свежие данные и прямо скажи, что проверить их не удалось."
             )
 
+    if is_weather_request(message) and not preferences["web_search_enabled"]:
+        messages[0]["content"] += "\n\nАктуальные интернет-запросы отключены в настройках пользователя. Не запускай поиск и объясни, что его можно включить в настройках."
+    elif should_search_web(message) and not preferences["web_search_enabled"]:
+        messages[0]["content"] += "\n\nВеб-поиск отключён в настройках пользователя. Не запускай его; при необходимости сообщи, что его можно включить в настройках."
     messages.append({"role": "user", "content": message})
 
     try:
