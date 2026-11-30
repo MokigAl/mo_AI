@@ -336,7 +336,7 @@ function renderMarkdown(source){
  x=x.replace(/^&gt; ?(.+)$/gm,'<blockquote>$1</blockquote>').replace(/^---+$/gm,'<hr>');
  x=x.replace(/^[-*] (.+)$/gm,"<li>$1</li>").replace(/(?:<li>.*<\/li>\n?)+/g,m=>"<ul>"+m+"</ul>");
  x=x.replace(/^\d+\. (.+)$/gm,"<li>$1</li>");
- x=x.split(/\n{2,}/).map(p=>{if(/^@@BLOCK\d+@@$/.test(p.trim()))return p.trim();if(/^<(h[1-3]|ul|ol|li|img|blockquote|hr|pre)/.test(p))return p;return "<p>"+p.replace(/\n/g,"<br>")+"</p>"}).join("");
+ x=x.split(/\n{2,}/).map(p=>{if(/^@@BLOCK\d+@@$/.test(p.trim()))return p.trim();if(/^<(h[1-3]|ul|ol|li|img|table|blockquote|hr|pre)/.test(p))return p;return "<p>"+p.replace(/\n/g,"<br>")+"</p>"}).join("");
  return x.replace(/@@BLOCK(\d+)@@/g,(m,id)=>blocks[Number(id)]||"");
 }
 async function copyMessage(content,button){try{await navigator.clipboard.writeText(content);button.innerHTML=iconSvg('check');button.title='Скопировано';setTimeout(()=>{button.innerHTML=iconSvg('copy');button.title='Скопировать ответ'},1400)}catch(e){alert('Не удалось скопировать. Проверь разрешение буфера обмена.')}}
