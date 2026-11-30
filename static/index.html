@@ -411,7 +411,7 @@ function renderMarkdown(source){
 async function copyMessage(content,button){try{await navigator.clipboard.writeText(content);button.innerHTML=iconSvg('check');button.title='Скопировано';setTimeout(()=>{button.innerHTML=iconSvg('copy');button.title='Скопировать ответ'},1400)}catch(e){alert('Не удалось скопировать. Проверь разрешение буфера обмена.')}}
 
 function startVoiceInput(){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){alert('Голосовой ввод пока не поддерживается этим браузером. Попробуй Chrome или используй диктовку клавиатуры.');return}if(voiceRecognition){voiceRecognition.stop();return}const recognition=new SpeechRecognition();voiceRecognition=recognition;recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;$('voiceBtn').classList.add('listening');$('voiceBtn').innerHTML='●';recognition.onresult=e=>{const transcript=e.results[0][0].transcript;$('prompt').value=($('prompt').value.trim()+' '+transcript).trim()};recognition.onerror=()=>{};recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')};try{recognition.start()}catch(e){voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')}}
-function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages')){
+function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages'),messageAgent=null){
   const welcome=$('messages').querySelector('.welcome');
   if(welcome)welcome.remove();
   const wrap=document.createElement('div');
@@ -419,7 +419,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   const d=document.createElement('div');
   d.className='msg '+role;
   if(role==='assistant'){
-    const agent=(userSettings.agent||'mark');
+    const agent=(messageAgent||userSettings.agent||'mark');
     const identity={mark:['М','Марк'],arina:['А','Арина'],nikita:['Н','Никита']}[agent]||['М','Марк'];
     const meta=document.createElement('div');meta.className='assistant-meta';
     const avatar=document.createElement('span');avatar.className='assistant-avatar';avatar.textContent=identity[0];
@@ -462,7 +462,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   target.append(wrap);
   if(shouldScroll&&target===$('messages'))$('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
 }
-async function openChat(id){const token=++chatOpenToken;try{const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;$('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment));$('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats()}catch(e){if(token===chatOpenToken)alert(e.message)}}
+async function openChat(id){const token=++chatOpenToken;try{const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;$('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats()}catch(e){if(token===chatOpenToken)alert(e.message)}}
 async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
 async function send(e){
  e.preventDefault();
@@ -482,7 +482,7 @@ async function send(e){
  try{
   const d=await api('/api/chat',{method:'POST',body:JSON.stringify({message,chat_id:requestChatId})});
   if(stillShowingRequest()){
-   waitWrap.remove();currentChat=d.chat_id;addMsg('assistant',d.answer,d.message_id);
+   waitWrap.remove();currentChat=d.chat_id;addMsg('assistant',d.answer,d.message_id,null,true,$('messages'),d.agent);
   }else waitWrap.remove();
   if(($('chatSearch').value||'').trim().length>=2)await searchChats();else await loadChats();
  }catch(err){
