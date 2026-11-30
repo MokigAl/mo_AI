@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=10' in page.text
-    assert '/static/app.js?v=10' in page.text
+    assert '/static/app.css?v=11' in page.text
+    assert '/static/app.js?v=11' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -354,7 +354,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     script = client.get("/static/app.js")
     assert stylesheet.status_code == 200
     assert script.status_code == 200
-    assert "--accent:#a18cf4" in stylesheet.text
+    assert "--accent:#8d79c7" in stylesheet.text
     assert "async function send" in script.text
     assert "75000" in script.text
 
@@ -553,7 +553,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=10" in index_html
+    assert "/static/app.js?v=11" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -621,18 +621,22 @@ def test_release_notes_version_is_saved_per_account(client):
     assert invalid.status_code == 422
 
 
-def test_anna_requires_an_image_and_rejects_images_for_other_agents(client):
+def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monkeypatch):
     client.post(
         "/api/register",
         headers=same_origin(),
         json={"username": "anna_rules", "password": "strong-password-123"},
     )
-    missing = client.post(
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    async def fake_completion(api_client, messages, model, agent):
+        return {"choices": [{"message": {"content": "Анна ответила."}}]}, model
+    monkeypatch.setattr(main, "request_model_completion", fake_completion)
+    text_only = client.post(
         "/api/chat",
         headers=same_origin(),
         json={"message": "Привет", "agent": "anna"},
     )
-    assert missing.status_code == 422
+    assert text_only.status_code == 200
     wrong_agent = client.post(
         "/api/chat",
         headers=same_origin(),
@@ -751,3 +755,28 @@ def test_anna_setting_is_allowed(client):
     )
     assert response.status_code == 200
     assert response.json()["settings"]["agent"] == "anna"
+
+
+def test_agent_tier_daily_limits_and_visual_permissions():
+    root = Path(__file__).resolve().parents[1]
+    source = (root / "main.py").read_text(encoding="utf-8")
+    assert '"mark": None, "arina": 100, "nikita": 60, "anna": 15' in source
+    assert "agent_daily_usage" in source
+    assert '"max_tokens": {"mark": 500, "arina": 1100, "nikita": 2400, "anna": 3600}' in source
+    assert 'agent in {"mark", "arina"} and data.images' in source
+    assert 'elif agent == "nikita" and validated_images' in source
+    frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert "до 100 запросов в день" in frontend
+    shell = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert shell.index('id="agentBadge"') > shell.index('id="chatForm"')
+
+def test_video_analysis_is_anna_only_and_frame_based():
+    root = Path(__file__).resolve().parents[1]
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    css = (root / "static" / "app.css").read_text(encoding="utf-8")
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "extractVideoFrames" in js
+    assert "Анализ видео доступен только Анне." in js
+    assert "кадры из одного видео" in js
+    assert ":root[data-agent=nikita] .composer #videoBtn" in css
+    assert 'id="videoInput"' in html
