@@ -284,7 +284,8 @@ def init_db():
                 )""",
                 """CREATE TABLE IF NOT EXISTS memories (
                     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-                    content TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+                    category TEXT NOT NULL DEFAULT 'other', content TEXT NOT NULL,
+                    importance SMALLINT NOT NULL DEFAULT 3, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
                 )""",
                 """CREATE TABLE IF NOT EXISTS feedback (
                     id BIGSERIAL PRIMARY KEY, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -301,6 +302,8 @@ def init_db():
             for statement in statements:
                 con.execute(statement)
             con.execute("ALTER TABLE users ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE")
+            con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS category TEXT NOT NULL DEFAULT 'other'")
+            con.execute("ALTER TABLE memories ADD COLUMN IF NOT EXISTS importance SMALLINT NOT NULL DEFAULT 3")
             con.execute("ALTER TABLE feedback ADD COLUMN IF NOT EXISTS message_id BIGINT REFERENCES messages(id) ON DELETE CASCADE")
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
         else:
@@ -342,7 +345,8 @@ def init_db():
             );
             CREATE TABLE IF NOT EXISTS memories (
               id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-              content TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+              category TEXT NOT NULL DEFAULT 'other', content TEXT NOT NULL,
+              importance INTEGER NOT NULL DEFAULT 3, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
             );
             CREATE TABLE IF NOT EXISTS feedback (
               id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -357,6 +361,11 @@ def init_db():
             user_columns = {row["name"] for row in con.execute("PRAGMA table_info(users)").fetchall()}
             if "memory_enabled" not in user_columns:
                 con.execute("ALTER TABLE users ADD COLUMN memory_enabled INTEGER NOT NULL DEFAULT 1")
+            memory_columns = {row["name"] for row in con.execute("PRAGMA table_info(memories)").fetchall()}
+            if "category" not in memory_columns:
+                con.execute("ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'other'")
+            if "importance" not in memory_columns:
+                con.execute("ALTER TABLE memories ADD COLUMN importance INTEGER NOT NULL DEFAULT 3")
             feedback_columns = {row["name"] for row in con.execute("PRAGMA table_info(feedback)").fetchall()}
             if "message_id" not in feedback_columns:
                 con.execute("ALTER TABLE feedback ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE")
@@ -387,6 +396,10 @@ class ChatTitle(BaseModel):
 
 class MemorySettings(BaseModel):
     enabled: bool
+
+class MemoryUpdate(BaseModel):
+    content: str = Field(min_length=2, max_length=500)
+    category: str = Field(default="other", max_length=32)
 
 class FeedbackInput(BaseModel):
     rating: int = Field(ge=-1, le=1)
@@ -645,50 +658,112 @@ def delete_chat(chat_id: int, request: Request, user=Depends(current_user)):
 
 
 async def extract_memory(user_id: int, user_message: str, assistant_answer: str):
-    """Extract and reconcile durable user facts after a reply."""
+    """Incrementally extract durable facts; never replace the whole memory on a model omission."""
     try:
         with db() as con:
-            enabled = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
-            if enabled is None or not enabled["memory_enabled"]:
+            setting = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
+            if setting is None or not setting["memory_enabled"]:
                 return
-            existing = con.execute("SELECT content FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT 30", (user_id,)).fetchall()
+            existing = con.execute(
+                "SELECT id, category, content, importance FROM memories WHERE user_id = ? ORDER BY importance DESC, updated_at DESC LIMIT 80",
+                (user_id,),
+            ).fetchall()
+
         import json
+        existing_payload = [
+            {"id": row["id"], "category": row["category"], "content": row["content"], "importance": row["importance"]}
+            for row in existing
+        ]
+        forget_requested = bool(re.search(
+            r"(забудь\\s+(?:что|про|о|этот|эту)|удали\\s+(?:это\\s+)?из\\s+памяти|не\\s+запоминай|forget\\s+(?:that|about)|remove\\s+from\\s+memory)",
+            user_message,
+            re.IGNORECASE,
+        ))
         prompt = (
-            "Ты — модуль долговременной памяти moAI. Объедини текущую память с новыми сведениями из диалога. "
-            "Сохраняй только устойчивые полезные факты о пользователе: предпочтения, цели, долгосрочные проекты, ограничения. "
-            "Не сохраняй разовые вопросы, догадки, пароли, ключи, финансовые или медицинские секреты, интимные данные "
-            "и сведения о третьих лицах. Не выводи чувствительные характеристики. Учитывай явные просьбы забыть факт. "
-            "Убирай устаревшие и противоречивые формулировки. Верни максимум 30 коротких самостоятельных фактов. "
-            "Если сохранять нечего — пустой список. Ответь только JSON-массивом строк.\n\n"
-            f"ТЕКУЩАЯ ПАМЯТЬ: {json.dumps([r['content'] for r in existing], ensure_ascii=False)}\n"
+            "Ты — модуль долговременной персональной памяти moAI. Проанализируй только что завершённый обмен и текущую память. "
+            "Извлекай устойчивые полезные факты о самом пользователе: его предпочтения, интересы, цели, проекты, рабочие привычки и важные ограничения. "
+            "Не сохраняй разовые вопросы, предположения, пароли, API-ключи, токены, точные финансовые данные, медицинские/интимные сведения "
+            "или чувствительные характеристики. Не записывай данные третьих лиц как факты о пользователе. "
+            "Сохраняй только то, что пользователь явно сообщил или что надёжно следует из повторяющегося контекста. "
+            "Не удаляй существующие факты просто потому, что они не упомянуты в новом сообщении. "
+            "Если пользователь уточнил или изменил существующий факт, обнови его, указав ID существующей записи. "
+            "Новые факты добавляй с id=null. Не создавай дубликаты. Важность: 1 — низкая, 5 — очень высокая. "
+            "Категории: preference, interest, goal, project, context, other. "
+            "Верни только JSON-объект: {\\"upsert\\":[{\\"id\\":null,\\"category\\":\\"project\\",\\"content\\":\\"...\\",\\"importance\\":4}],\\"delete_ids\\":[]} . "
+            "delete_ids разрешены только если пользователь прямо просит забыть/удалить конкретную информацию из памяти. "
+            "Если сохранять нечего, верни пустые массивы.\n\n"
+            f"ПРЯМАЯ ПРОСЬБА ЗАБЫТЬ ОБ ИНФОРМАЦИИ: {'да' if forget_requested else 'нет'}\n"
+            f"ТЕКУЩАЯ ПАМЯТЬ: {json.dumps(existing_payload, ensure_ascii=False)}\n"
             f"СООБЩЕНИЕ ПОЛЬЗОВАТЕЛЯ: {user_message[:4000]}\nОТВЕТ moAI: {assistant_answer[:4000]}"
         )
         async with httpx.AsyncClient(timeout=httpx.Timeout(35.0, connect=10.0)) as client:
             response = await client.post(
                 MODEL_BASE_URL.rstrip("/") + "/chat/completions",
                 headers={"Authorization": f"Bearer {MODEL_API_KEY}"},
-                json={"model": MODEL_NAME, "messages":[
-                    {"role":"system","content":"Возвращай только валидный JSON."},
-                    {"role":"user","content":prompt}
-                ],"temperature":0.1},
+                json={"model": MODEL_NAME, "messages": [
+                    {"role": "system", "content": "Возвращай только валидный JSON, без Markdown и пояснений."},
+                    {"role": "user", "content": prompt},
+                ], "temperature": 0.1},
             )
             response.raise_for_status()
             raw = response.json()["choices"][0]["message"]["content"].strip()
         raw = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", raw, flags=re.IGNORECASE)
-        facts = json.loads(raw)
-        if not isinstance(facts, list) or not all(isinstance(x, str) for x in facts):
+        result = json.loads(raw)
+        if not isinstance(result, dict):
             return
-        cleaned = [re.sub(r"\s+", " ", x).strip() for x in facts[:30]]
-        cleaned = [x for x in cleaned if x and len(x) <= 500]
+        upserts = result.get("upsert", [])
+        delete_ids = result.get("delete_ids", [])
+        if not isinstance(upserts, list) or not isinstance(delete_ids, list):
+            return
+
+        allowed_categories = {"preference", "interest", "goal", "project", "context", "other"}
+        existing_ids = {row["id"] for row in existing}
+        now = int(time.time())
         with db() as con:
-            enabled = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
-            if enabled is None or not enabled["memory_enabled"]:
+            setting = con.execute("SELECT memory_enabled FROM users WHERE id = ?", (user_id,)).fetchone()
+            if setting is None or not setting["memory_enabled"]:
                 return
-            con.execute("DELETE FROM memories WHERE user_id = ?", (user_id,))
-            now = int(time.time())
-            con.executemany("INSERT INTO memories(user_id, content, created_at, updated_at) VALUES (?, ?, ?, ?)",
-                            [(user_id, x, now, now) for x in cleaned])
+            if forget_requested:
+                safe_ids = [int(x) for x in delete_ids if str(x).isdigit() and int(x) in existing_ids]
+                if safe_ids:
+                    placeholders = ",".join("?" for _ in safe_ids)
+                    con.execute(f"DELETE FROM memories WHERE user_id = ? AND id IN ({placeholders})", [user_id, *safe_ids])
+
+            for item in upserts[:12]:
+                if not isinstance(item, dict):
+                    continue
+                content = re.sub(r"\\s+", " ", str(item.get("content", ""))).strip()
+                category = str(item.get("category", "other")).lower().strip()
+                try:
+                    importance = max(1, min(5, int(item.get("importance", 3))))
+                except (TypeError, ValueError):
+                    importance = 3
+                if not content or len(content) > 500 or category not in allowed_categories:
+                    continue
+                # A model can update only a memory row belonging to this account.
+                memory_id = item.get("id")
+                if isinstance(memory_id, int) and memory_id in existing_ids:
+                    con.execute(
+                        "UPDATE memories SET category = ?, content = ?, importance = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                        (category, content, importance, now, memory_id, user_id),
+                    )
+                else:
+                    duplicate = con.execute(
+                        "SELECT id FROM memories WHERE user_id = ? AND LOWER(content) = LOWER(?) LIMIT 1",
+                        (user_id, content),
+                    ).fetchone()
+                    if duplicate:
+                        con.execute(
+                            "UPDATE memories SET category = ?, importance = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+                            (category, importance, now, duplicate["id"], user_id),
+                        )
+                    else:
+                        con.execute(
+                            "INSERT INTO memories(user_id, category, content, importance, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                            (user_id, category, content, importance, now, now),
+                        )
     except Exception:
+        # Memory extraction must never break the user's main chat response.
         return
 
 
@@ -724,11 +799,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     if user.get("memory_enabled"):
         with db() as con:
             saved_facts = con.execute(
-                "SELECT content FROM memories WHERE user_id = ? ORDER BY updated_at DESC LIMIT 30",
+                "SELECT category, content FROM memories WHERE user_id = ? ORDER BY importance DESC, updated_at DESC LIMIT 50",
                 (user["id"],),
             ).fetchall()
         if saved_facts:
-            memory_context = "\n\nПолезные сведения о пользователе (учитывай, когда уместно; если устарели — уточни):\n" + "\n".join("- " + item["content"] for item in saved_facts)
+            memory_context = "\n\nДОЛГОВРЕМЕННАЯ ПАМЯТЬ О ПОЛЬЗОВАТЕЛЕ (используй только когда это уместно; не перечисляй её без причины; если пользователь сообщает об изменении — считай новое сообщение более актуальным):\n" + "\n".join("- [" + item["category"] + "] " + item["content"] for item in saved_facts)
 
     messages = [{
         "role": "system",
@@ -827,7 +902,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
 @app.get("/api/memory")
 def list_memory(user=Depends(current_user)):
     with db() as con:
-        rows = con.execute("SELECT id, content, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY updated_at DESC", (user["id"],)).fetchall()
+        rows = con.execute("SELECT id, category, content, importance, created_at, updated_at FROM memories WHERE user_id = ? ORDER BY importance DESC, updated_at DESC", (user["id"],)).fetchall()
     return {"enabled": bool(user.get("memory_enabled")), "items": [dict(row) for row in rows]}
 
 
@@ -837,6 +912,25 @@ def update_memory_settings(data: MemorySettings, request: Request, user=Depends(
     with db() as con:
         con.execute("UPDATE users SET memory_enabled = ? WHERE id = ?", (bool(data.enabled), user["id"]))
     return {"ok": True, "enabled": data.enabled}
+
+
+@app.patch("/api/memory/{memory_id}")
+def edit_memory(memory_id: int, data: MemoryUpdate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    content = data.content.strip()
+    category = data.category.strip().lower()
+    if not content:
+        raise HTTPException(status_code=422, detail="Факт не может быть пустым.")
+    if category not in {"preference", "interest", "goal", "project", "context", "other"}:
+        raise HTTPException(status_code=422, detail="Неизвестная категория памяти.")
+    with db() as con:
+        result = con.execute(
+            "UPDATE memories SET content = ?, category = ?, updated_at = ? WHERE id = ? AND user_id = ?",
+            (content, category, int(time.time()), memory_id, user["id"]),
+        )
+        if result.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Факт памяти не найден.")
+    return {"ok": True}
 
 
 @app.delete("/api/memory/{memory_id}")
