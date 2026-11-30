@@ -1,14 +1,35 @@
 let mode='login',captchaSiteKey='',captchaWidgetId=null,captchaToken='',captchaScriptPromise=null,currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
- const {timeoutMs=180000,...fetchOptions}=opts;
+ const {timeoutMs=30000,...fetchOptions}=opts;
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
- let response;
- try{response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}})}
- catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.')}
- finally{clearTimeout(timeout)}
- const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw.slice(0,180)}}
- if(!response.ok)throw Error(data.detail||('Ошибка сервера HTTP '+response.status));return data;
+ try{
+  let response;
+  try{
+   response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}});
+  }catch(error){
+   if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');
+   throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.');
+  }
+  const raw=await response.text();
+  let data=null;
+  try{data=raw?JSON.parse(raw):{}}catch{}
+  const isHtmlError=/text\/html/i.test(response.headers.get('content-type')||'')||/^\s*(?:<!doctype html|<html\b)/i.test(raw);
+  if(!response.ok){
+   let message=data&&typeof data.detail==='string'?data.detail:'';
+   if(!message&&response.status===502)message='Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.';
+   else if(!message&&response.status===503)message='Сервис moAI временно недоступен (503). Попробуй ещё раз чуть позже.';
+   else if(!message&&isHtmlError)message='Сервер вернул страницу ошибки вместо ответа. Попробуй обновить страницу.';
+   else if(!message)message='Ошибка сервера HTTP '+response.status+'. Попробуй ещё раз.';
+   const error=new Error(message);error.status=response.status;throw error;
+  }
+  if(!raw)return {};
+  if(data===null)throw Error('Сервер вернул некорректный ответ. Обнови страницу и попробуй снова.');
+  return data;
+ }catch(error){
+  if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');
+  throw error;
+ }finally{clearTimeout(timeout)}
 }
 function tabs(){
  $('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;
@@ -159,7 +180,7 @@ function setSettingsTab(tab){const selected=['profile','personalization','memory
 function updateAgentDescription(){const descriptions={anna:'Главный агент moAI · Самый мощный универсальный помощник. Глубокий анализ, математика, программирование, исследования, фото и видео. До 15 запросов в день.',mark:'Обычный помощник · Короткие ответы на повседневные вопросы. Без дневного лимита.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
-const RELEASE_VERSION='3.3.0';
+const RELEASE_VERSION='3.4.0';
 const onboardingSteps=[
  ['Добро пожаловать в moAI','Твой личный ИИ-помощник. Здесь можно задавать вопросы, придумывать идеи, учиться, планировать и создавать проекты.'],
  ['Твои чаты','Все диалоги сохраняются в боковой панели. Создавай новый чат, возвращайся к прошлым и ищи сообщения по всей истории.'],
