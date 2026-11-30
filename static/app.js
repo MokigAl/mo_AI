@@ -52,7 +52,7 @@ async function start(){
   const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();$('who').textContent='Аккаунт: '+me.username;rememberAccount(me.username);renderAccountControls(me);
   const results=await Promise.allSettled([loadSettings(),loadChats()]);
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
-  if(userSettings.onboarding_completed===false)showOnboarding();else showReleaseNotes();
+  if(userSettings.onboarding_completed===false)showOnboarding();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
 function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
@@ -183,12 +183,9 @@ const onboardingSteps=[
 ];
 function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
 function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
-async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings;$('onboardingOverlay').classList.add('hidden');showReleaseNotes()}catch(e){alert('Не удалось сохранить обучение: '+e.message)}}
+async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings;$('onboardingOverlay').classList.add('hidden')}catch(e){alert('Не удалось сохранить обучение: '+e.message)}}
 function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
 function skipOnboarding(){finishOnboarding()}
-function showReleaseNotes(){if(userSettings.release_notes_seen===RELEASE_VERSION)return;$('releaseNotesOverlay').classList.remove('hidden')}
-async function finishReleaseNotes(){const button=$('releaseNotesOverlay').querySelector('.release-actions .primary');button.disabled=true;try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({release_notes_seen:RELEASE_VERSION})});userSettings=result.settings;$('releaseNotesOverlay').classList.add('hidden')}catch(e){alert('Не удалось сохранить просмотр обновления: '+e.message)}finally{button.disabled=false}}
-function deferReleaseNotes(){$('releaseNotesOverlay').classList.add('hidden')}
 function closeSettings(){$('settingsOverlay').classList.add('hidden')}
 async function saveSettings(event){
  event.preventDefault();
