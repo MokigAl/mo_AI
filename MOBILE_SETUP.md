@@ -63,8 +63,9 @@ npm run cap:open:ios
 ## Авторизация и безопасность
 
 - Нативные сборки загружают локальные web-ресурсы и обращаются к API по HTTPS.
-- Для Capacitor разрешены только фиксированные локальные origin: `capacitor://localhost`, `https://localhost` и `http://localhost`. Список можно переопределить переменной `CAPACITOR_ALLOWED_ORIGINS`.
-- Для нативного origin сервер выставляет HttpOnly cookie с `SameSite=None; Secure`; запросы отправляются с credentials. Обычная веб-версия сохраняет прежнюю same-origin схему.
+- Для Capacitor разрешены только фиксированные локальные origin: `capacitor://localhost` и `https://localhost`. Список можно переопределить переменной `CAPACITOR_ALLOWED_ORIGINS`.
+- Включены CapacitorHttp и CapacitorCookies для нативной сетевой и cookie-интеграции. Запросы отправляются с credentials; сервер выставляет HttpOnly cookie с `SameSite=None; Secure` для нативной сессии. Обычная веб-версия сохраняет прежнюю same-origin схему.
+- Если нативный HTTP-слой не передаёт `Origin`, приложение добавляет `X-MoAI-Client: capacitor`. Сервер принимает этот маркер только при отсутствии `Origin`; обычные браузерные cross-origin запросы по-прежнему блокируются CORS и проверкой origin.
 - Не добавляй wildcard CORS, не отключай проверку origin и не помещай API-ключ модели в мобильное приложение.
 
 ## Что пока не входит в первый этап
