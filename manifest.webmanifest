@@ -1,0 +1,23 @@
+{
+  "name": "moAI — личный ИИ-помощник",
+  "short_name": "moAI",
+  "description": "Твой личный ИИ-помощник",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
+  "background_color": "#090a0f",
+  "theme_color": "#11111b",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/static/moai-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
