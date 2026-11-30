@@ -679,6 +679,44 @@ def test_anna_vision_request_uses_vision_model_and_sends_image(client, monkeypat
     assert image not in saved
 
 
+def test_anna_completion_uses_only_the_private_moai_endpoint(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://private-moai.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Ответ собственной модели"}}]}
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append((url, headers, json))
+            return FakeResponse()
+
+    fake = FakeClient()
+    payload, used_model = asyncio.run(
+        main.request_model_completion(
+            fake,
+            [{"role": "user", "content": "Проверь фото"}],
+            "moai-anna",
+            "anna",
+        )
+    )
+    assert fake.calls[0][0] == "https://private-moai.example/v1/chat/completions"
+    assert fake.calls[0][1]["Authorization"] == "Bearer private-test-key"
+    assert fake.calls[0][2]["model"] == "moai-anna"
+    assert used_model == "moai-anna"
+    assert payload["choices"][0]["message"]["content"] == "Ответ собственной модели"
+    assert len(fake.calls) == 1
+
+
 def test_anna_fails_closed_when_self_hosted_model_is_not_configured(client, monkeypatch):
     client.post(
         "/api/register",
