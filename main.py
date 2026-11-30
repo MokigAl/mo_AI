@@ -1118,7 +1118,7 @@ def send_email_code(email_address: str, code: str):
     message["Subject"] = "Код подтверждения moAI"
     message["From"] = SMTP_FROM
     message["To"] = email_address
-    message.set_content(f"Код подтверждения moAI: {code}\\n\\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.")
+    message.set_content(f"Код подтверждения moAI: {code}\n\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.")
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=12) as server:
             if SMTP_STARTTLS:
                 server.starttls()
