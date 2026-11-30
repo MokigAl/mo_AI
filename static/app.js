@@ -31,7 +31,7 @@ function applyAgentUI(){
  document.documentElement.dataset.agent=a;
  $('agentBadge').dataset.agent=a;
  $('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';
- $('prompt').placeholder=a==='anna'?'Добавь фото и задай вопрос Анне…':'Напиши сообщение…';
+ $('prompt').placeholder=a==='anna'?'Напиши вопрос или добавь фото/видео…':a==='nikita'?'Напиши задачу или добавь фото…':'Напиши сообщение…';
  document.querySelectorAll('[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
@@ -79,14 +79,14 @@ async function toggleTheme(){
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'mark';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
 function openSettings(){fillSettings();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
-function updateAgentDescription(){const descriptions={mark:'Марк — универсальный помощник для повседневных вопросов, идей и планирования.',arina:'Арина Pro — глубокий анализ, сложные задачи, сравнение вариантов и проверка логики.',nikita:'Никита Code — программирование, архитектура, отладка, ревью и тестирование кода.',anna:'Анна Vision — отдельный визуальный ассистент. Работает только с фото: распознаёт сцены, текст, QR-коды и товары.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
+function updateAgentDescription(){const descriptions={mark:'Уровень 1 · Базовый сильный ИИ. Короткие ответы на повседневные вопросы.',arina:'Уровень 2 · Продвинутый универсальный помощник. Глубокий анализ и до 100 запросов в день.',nikita:'Уровень 3 · Экспертный агент. Сложная математика, программирование и анализ фото. До 60 запросов в день.',anna:'Уровень 4 · Максимальный агент moAI. Сложные задачи, анализ фото и видео. До 15 запросов в день.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.2.0';
 const onboardingSteps=[
  ['Добро пожаловать в moAI','Твой личный ИИ-помощник. Здесь можно задавать вопросы, придумывать идеи, учиться, планировать и создавать проекты.'],
  ['Твои чаты','Все диалоги сохраняются в боковой панели. Создавай новый чат, возвращайся к прошлым и ищи сообщения по всей истории.'],
- ['Три ИИ-ассистента','Марк помогает с повседневными задачами, Арина Pro — с анализом и сложными вопросами, Никита Code — с программированием. Переключайся в верхней панели.'],
+ ['Четыре уровня ИИ','Марк — быстрый помощник, Арина — продвинутый эксперт, Никита — профессионал по сложным задачам и коду, Анна — самый мощный агент с анализом фото и видео. Переключайся рядом с полем ввода.'],
  ['Память moAI','Память сохраняет полезные факты о тебе. В разделе «Инструменты → Память» можно искать, добавлять, редактировать и удалять записи или отключить память.'],
  ['Настрой moAI под себя','В настройках выбери тему, стиль и длину ответов, тон общения и уровень объяснений. Вводи сообщение внизу и нажимай стрелку для отправки.']
 ];
@@ -276,7 +276,7 @@ function compressImage(file){
 async function handleImageSelection(event){
  const files=[...(event.target.files||[])];event.target.value='';
  if(!files.length)return;
- if((userSettings.agent||'mark')!=='anna'){alert('Фото сейчас доступны только в чате с Анной.');return}
+ if(!['anna','nikita'].includes(userSettings.agent||'mark')){alert('Работа с фото доступна только Никите и Анне.');return}
  if(selectedImages.length+files.length>3){alert('За один запрос можно добавить не больше 3 фото.');return}
  const button=event.target.id==='cameraInput'?$('photoCameraBtn'):$('photoGalleryBtn');
  button.disabled=true;
@@ -292,10 +292,9 @@ async function handleImageSelection(event){
 async function send(e){
  e.preventDefault();if(busy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'mark';
- if(requestAgent==='anna'&&!selectedImages.length){alert('Сначала сделай фото или выбери его из галереи.');return}
- if(requestAgent!=='anna'&&selectedImages.length){alert('Переключись на Анну, чтобы отправить фото.');return}
+ if(!['anna','nikita'].includes(requestAgent)&&selectedImages.length){alert('Работа с фото доступна только Никите и Анне.');return}
  if(!message&&!selectedImages.length)return;
- const finalMessage=message||(requestAgent==='anna'?'Подробно проанализируй это изображение.':'');
+ const finalMessage=message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
