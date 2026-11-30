@@ -1155,7 +1155,8 @@ def register(data: Registration, request: Request, response: Response):
     try:
         with db() as con:
             lock_email_slot(con, email_address)
-            linked = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email) = LOWER(?) AND email_verified_at IS NOT NULL", (email_address,)).fetchone()["n"]
+            con.execute("DELETE FROM users WHERE email_verified_at IS NULL AND email IS NOT NULL AND created_at < ?", (now - 86400,))
+            linked = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email) = LOWER(?)", (email_address,)).fetchone()["n"]
             if linked >= 3:
                 raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта — это максимум.")
             initial_preferences = dict(DEFAULT_PERSONALIZATION)
@@ -1202,7 +1203,7 @@ def verify_email(data: EmailVerifyInput, request: Request, response: Response, u
             invalid = True
         else:
             lock_email_slot(con, pending["email"])
-            count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
+            count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND id <> ?",
                                 (pending["email"], user["id"])).fetchone()["n"]
             if count >= 3:
                 raise HTTPException(status_code=409, detail="К этой почте уже привязано 3 аккаунта.")
