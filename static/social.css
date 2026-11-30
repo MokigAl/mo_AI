@@ -65,3 +65,48 @@ body.social-first-active .experience-export{display:none!important}
 .social-bottom-nav{position:sticky!important;left:auto!important;right:auto!important;bottom:0!important;flex:0 0 auto!important;box-sizing:border-box!important;width:100%!important;height:auto!important;min-height:calc(64px + env(safe-area-inset-bottom))!important;margin-top:auto!important;padding:6px 12px calc(6px + env(safe-area-inset-bottom))!important;transform:none!important}
 .social-bottom-nav button{box-sizing:border-box!important;height:52px!important;min-height:52px!important}
 @media(max-width:600px){.social-bottom-nav{min-height:calc(64px + env(safe-area-inset-bottom))!important;padding-left:12px!important;padding-right:12px!important}}
+
+
+/* Messenger-first AI: existing conversation engine is mounted inside the social messenger only. */
+#app.social-first-mode>.main>.top,
+#app.social-first-mode>.side,
+#app.social-first-mode>.main>#messages,
+#app.social-first-mode>.main>#imagePreview,
+#app.social-first-mode>.main>#chatForm{display:none!important}
+#moaiSocialScreen.messenger-thread-active .social-app-header,
+#moaiSocialScreen.messenger-thread-active .social-page-heading,
+#moaiSocialScreen.messenger-thread-active .social-bottom-nav{display:none!important}
+#moaiSocialScreen.messenger-thread-active{overflow:hidden!important}
+#moaiSocialScreen.messenger-thread-active .social-app-shell{height:100dvh!important;min-height:100dvh!important;padding:0!important}
+#moaiSocialScreen.messenger-thread-active .social-main{height:100%;max-width:none!important;padding:0!important;display:flex;flex-direction:column;overflow:hidden}
+#moaiSocialScreen.messenger-thread-active #socialContent{height:100%;min-height:0;display:flex;flex-direction:column}
+.social-messenger-intro{padding:8px 2px 16px}
+.social-messenger-intro h2{margin:0 0 5px;font-size:23px}
+.social-messenger-intro p{margin:0}
+.social-chat-history-title{margin:24px 2px 10px;font-size:15px}
+.social-chat-history{display:grid;gap:8px}
+.social-chat-history-item{display:flex;align-items:center;gap:12px;width:100%;padding:13px;border:1px solid var(--ui-stroke);border-radius:17px;background:var(--ui-glass);color:inherit;text-align:left}
+.social-chat-history-copy{display:grid;gap:4px;flex:1;min-width:0}
+.social-chat-history-copy strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.social-chat-history-copy small{color:var(--muted);font-size:12px}
+.social-chat-chevron{font-size:24px;color:var(--muted)}
+.social-agent-thread{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--ui-stroke);border-radius:18px;background:var(--ui-glass)}
+.social-agent-thread>div:nth-child(2){flex:1;min-width:0}
+.social-agent-thread span{display:block;color:var(--muted);font-size:12px;margin-top:3px}
+.social-messenger-thread{display:flex;flex-direction:column;min-height:0;height:100%;background:var(--app-bg,#11111b)}
+.social-messenger-thread-head{display:flex;align-items:center;gap:14px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px;border-bottom:1px solid var(--ui-stroke);background:var(--ui-glass-strong);flex:0 0 auto}
+.social-messenger-peer{display:flex;align-items:center;gap:10px;min-width:0}
+.social-messenger-peer>span:last-child{display:grid;gap:2px}
+.social-messenger-peer small{color:var(--muted);font-size:12px}
+.social-ai-chat-host{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden;padding:0 12px calc(8px + env(safe-area-inset-bottom))}
+.social-ai-chat-host #messages{display:flex!important;visibility:visible!important;pointer-events:auto!important;position:relative!important;inset:auto!important;flex:1 1 auto!important;min-height:0!important;height:auto!important;overflow-y:auto!important;padding:14px 2px!important}
+.social-ai-chat-host #imagePreview{display:flex;flex:0 0 auto}
+.social-ai-chat-host #chatForm{display:flex!important;visibility:visible!important;pointer-events:auto!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;width:100%!important;margin:8px 0 0!important}
+.social-ai-chat-host #chatForm .agent-picker{display:flex}
+.social-ai-chat-host #chatForm textarea{min-width:0}
+@media(max-width:600px){
+ .social-agent-thread{align-items:flex-start;flex-wrap:wrap}
+ .social-agent-thread .social-action{margin-left:auto}
+ .social-messenger-thread-head{padding-left:12px;padding-right:12px}
+ .social-ai-chat-host{padding-left:8px;padding-right:8px}
+}
