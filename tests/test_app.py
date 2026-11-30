@@ -357,7 +357,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
     assert '/static/app.css?v=16' in page.text
-    assert '/static/app.js?v=19' in page.text
+    assert '/static/app.js?v=20' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
