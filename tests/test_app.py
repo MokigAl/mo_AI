@@ -763,25 +763,23 @@ def test_anna_completion_uses_only_the_private_moai_endpoint(monkeypatch):
     assert len(fake.calls) == 1
 
 
-def test_anna_fails_closed_when_self_hosted_model_is_not_configured(client, monkeypatch):
+def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client, monkeypatch):
     client.post(
         "/api/register",
         headers=same_origin(),
-        json={"username": "anna_no_fallback", "password": "strong-password-123"},
+        json={"username": "anna_no_provider", "password": "strong-password-123"},
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_GROQ_API_KEY", "")
     monkeypatch.setattr(main, "MODEL_API_KEY", "legacy-provider-key")
     response = client.post(
         "/api/chat",
         headers=same_origin(),
-        json={
-            "message": "Что на фото?",
-            "agent": "anna",
-            "images": ["data:image/jpeg;base64,/9j/"],
-        },
+        json={"message": "Привет", "agent": "anna"},
     )
     assert response.status_code == 503
-    assert "не переключается на сторонние ИИ-сервисы" in response.json()["detail"]
+    assert "ANNA_GROQ_API_KEY" in response.json()["detail"]
 
 
 def test_anna_setting_is_allowed(client):
@@ -802,7 +800,7 @@ def test_anna_setting_is_allowed(client):
 def test_agent_tier_daily_limits_and_visual_permissions():
     root = Path(__file__).resolve().parents[1]
     source = (root / "main.py").read_text(encoding="utf-8")
-    assert '"mark": None, "anna": 15' in source
+    assert '"mark": None, "anna": 50' in source
     assert "agent_daily_usage" in source
     assert '"max_tokens": {"mark": 500, "anna": 3600}' in source
     assert 'agent == "mark" and data.images' in source
