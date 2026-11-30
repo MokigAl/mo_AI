@@ -345,8 +345,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=4' in page.text
-    assert '/static/app.js?v=4' in page.text
+    assert '/static/app.css?v=6' in page.text
+    assert '/static/app.js?v=6' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -377,3 +377,183 @@ def test_ios_keyboard_and_header_stability_rules():
     assert "requestAnimationFrame" in js
     assert "Math.abs(height-lastHeight)>=24" in js
     assert "}else{\n    window.addEventListener('resize',update,{passive:true});\n  }" in js
+
+
+
+def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "split_agents", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        chat_id = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
+            (1, "Old shared chat", now, now),
+        ).fetchone()["id"]
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'user', ?, 'mark', ?)",
+            (chat_id, 1, "Hello Mark", now),
+        )
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, 'arina', ?)",
+            (chat_id, 1, "Hello from Arina", now + 1),
+        )
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'user', ?, 'arina', ?)",
+            (chat_id, 1, "Arina follow-up", now + 2),
+        )
+
+    main.init_db()
+
+    chats = client.get("/api/chats").json()
+    assert len(chats) == 2
+    assert {chat["agent"] for chat in chats} == {"mark", "arina"}
+    for chat in chats:
+        detail = client.get(f"/api/chats/{chat['id']}").json()
+        assert detail["chat"]["agent"] == chat["agent"]
+        assert all(message["agent"] == chat["agent"] for message in detail["messages"])
+    all_contents = {
+        message["content"]
+        for chat in chats
+        for message in client.get(f"/api/chats/{chat['id']}").json()["messages"]
+    }
+    assert all_contents == {"Hello Mark", "Hello from Arina", "Arina follow-up"}
+
+
+def test_export_endpoint_is_removed(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "no_export", "password": "strong-password-123"},
+    )
+    assert client.get("/api/export").status_code == 404
+
+
+def test_agent_chat_frontend_isolated_and_export_free():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "exportData" not in app_js
+    assert "Экспорт данных" not in index_html
+    assert "agent:requestAgent" in app_js
+    assert "chat-group" in app_js
+
+
+
+def test_groq_tool_choice_failure_is_detected():
+    class FakeResponse:
+        def json(self):
+            return {"error": {
+                "code": "tool_use_failed",
+                "message": "Tool choice is none, but model called a tool",
+            }}
+
+    assert main.is_groq_tool_choice_error(FakeResponse())
+
+
+def test_groq_fallback_is_limited_to_groq_endpoint(monkeypatch):
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile")
+    assert main.groq_fallback_model("openai/gpt-oss-20b") == "llama-3.3-70b-versatile"
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://example.com/v1")
+    assert main.groq_fallback_model("openai/gpt-oss-20b") == ""
+
+
+def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile")
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError("Fallback response should be successful")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append(json)
+            if len(self.calls) == 1:
+                return FakeResponse(400, {"error": {
+                    "code": "tool_use_failed",
+                    "message": "Tool choice is none, but model called a tool",
+                }})
+            return FakeResponse(200, {"choices": [{"message": {"content": "Готово"}}]})
+
+    fake = FakeClient()
+    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b", "arina"))
+    assert payload["choices"][0]["message"]["content"] == "Готово"
+    assert used_model == "llama-3.3-70b-versatile"
+    assert len(fake.calls) == 2
+    assert fake.calls[0]["tool_choice"] == "none"
+    assert fake.calls[0]["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in fake.calls[1]
+
+
+def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_learning", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        mark_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, 'mark') RETURNING id",
+            (1, "Mark", now, now),
+        ).fetchone()["id"]
+        arina_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, 'arina') RETURNING id",
+            (1, "Arina", now, now),
+        ).fetchone()["id"]
+        for chat_id, agent, prompt, answer, rating in (
+            (mark_chat, "mark", "Объясни просто", "Слишком сложно", -1),
+            (arina_chat, "arina", "Сравни варианты", "Сравнение с плюсами и минусами", 1),
+        ):
+            user_id = con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'user', ?, ?, ?) RETURNING id",
+                (chat_id, prompt, agent, now),
+            ).fetchone()["id"]
+            answer_id = con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'assistant', ?, ?, ?) RETURNING id",
+                (chat_id, answer, agent, now + 1),
+            ).fetchone()["id"]
+            con.execute(
+                "INSERT INTO feedback(user_id, chat_id, message_id, rating, note, created_at) VALUES (1, ?, ?, ?, '', ?)",
+                (chat_id, answer_id, rating, now + 2),
+            )
+
+    mark_context = main.get_agent_feedback_context(1, "mark")
+    arina_context = main.get_agent_feedback_context(1, "arina")
+    assert "ответ не помог" in mark_context
+    assert "Слишком сложно" in mark_context
+    assert "Сравнение с плюсами" not in mark_context
+    assert "полезный ответ" in arina_context
+    assert "Объясни просто" not in arina_context
+
+
+def test_agent_replies_can_render_safe_video_and_audio_media():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    assert "shared-video" in app_js
+    assert "shared-audio" in app_js
+    assert "safeUrl(u)" in app_js
+    assert "mp4|webm|mov|m4v|ogv" in app_js
+    assert "mp3|m4a|aac|wav|ogg|flac" in app_js
+    assert "/static/app.js?v=6" in index_html
+    backend = (root / "main.py").read_text(encoding="utf-8")
+    assert "reasoning_effort" in backend
+    assert "get_agent_feedback_context" in backend
