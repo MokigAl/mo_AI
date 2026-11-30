@@ -385,7 +385,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
     assert '/static/app.css?v=13' in page.text
-    assert '/static/app.js?v=13' in page.text
+    assert '/static/app.js?v=15' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -593,7 +593,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=13" in index_html
+    assert "/static/app.js?v=15" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -1011,3 +1011,56 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert ":root[data-agent=anna] .composer #videoBtn" in css
     assert ":root[data-agent=nikita] .composer #videoBtn" not in css
     assert 'id="videoInput"' in html
+
+
+def test_anna_falls_back_to_zai_when_gemini_rejects_image_payload(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "anna-gemini-test-key")
+    monkeypatch.setattr(main, "ANNA_GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "anna-zai-backup-key")
+    monkeypatch.setattr(main, "ANNA_ZAI_MODEL", "glm-4.6v-flash")
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+            self.headers = {}
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError(f"Unexpected final HTTP status: {self.status_code}")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append((url, headers, json))
+            if "generativelanguage.googleapis.com" in url:
+                return FakeResponse(400, {"error": {"message": "Image payload is not supported"}})
+            return FakeResponse(200, {"choices": [{"message": {"content": "Разбор изображения"}}]})
+
+    fake = FakeClient()
+    messages = [{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Что на фото?"},
+            {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64,/9j/"}},
+        ],
+    }]
+    payload, used_model = asyncio.run(
+        main.request_model_completion(fake, messages, "unused", "anna")
+    )
+
+    assert len(fake.calls) == 2
+    assert "generativelanguage.googleapis.com" in fake.calls[0][0]
+    assert fake.calls[1][0] == "https://api.z.ai/api/paas/v4/chat/completions"
+    assert fake.calls[1][2]["model"] == "glm-4.6v-flash"
+    assert used_model == "glm-4.6v-flash"
+    assert payload["choices"][0]["message"]["content"] == "Разбор изображения"

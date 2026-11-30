@@ -1,0 +1,166 @@
+/* moAI mobile-first refresh: simpler surfaces, clearer hierarchy, lighter rendering. */
+:root{
+  --bg:#0b0d14;
+  --side:#111522;
+  --panel:#151a29;
+  --solid:#171d2d;
+  --input:#101522;
+  --fg:#f4f5fb;
+  --muted:#9ba4b8;
+  --line:rgba(190,201,230,.14);
+  --accent:#a995f5;
+  --tint:rgba(169,149,245,.16);
+  --shadow:0 12px 32px rgba(0,0,0,.20);
+}
+:root[data-theme=light]{
+  --bg:#f4f5fa;
+  --side:#fff;
+  --panel:#fff;
+  --solid:#fff;
+  --input:#f0f1f7;
+  --fg:#202333;
+  --muted:#737b8f;
+  --line:rgba(45,53,78,.12);
+  --accent:#765bd1;
+  --tint:rgba(118,91,209,.11);
+  --shadow:0 10px 28px rgba(35,42,70,.08);
+}
+/* Blur-heavy glass was causing avoidable GPU work on mobile Safari. */
+.glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,
+.memory-edit-panel,.agent-menu,.tool-folder-menu,.onboarding-card,
+.release-card,.memory-overlay,.memory-edit-overlay,.settings-overlay,.onboarding-overlay{
+  -webkit-backdrop-filter:none!important;
+  backdrop-filter:none!important;
+}
+.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,
+.agent-menu,.tool-folder-menu,.onboarding-card,.release-card{
+  background:var(--panel)!important;
+  border:1px solid var(--line)!important;
+  box-shadow:var(--shadow);
+}
+body{background:var(--bg);color:var(--fg)}
+.app,.main{background:var(--bg)}
+.side{background:var(--side)!important}
+.top{border-radius:0 0 16px 16px!important;box-shadow:0 4px 16px rgba(0,0,0,.07)}
+.top-title b{font-weight:720;letter-spacing:-.025em}
+.agent-badge,.agent-picker-button{border-radius:12px}
+.messages{gap:17px;padding-top:22px}
+.message-wrap{content-visibility:visible}
+.msg{line-height:1.62}
+.msg.user{border:1px solid color-mix(in srgb,var(--accent) 23%,var(--line));border-radius:18px 18px 5px 18px}
+.msg.assistant{padding:2px 3px}
+.composer{
+  border-radius:20px!important;
+  border-color:color-mix(in srgb,var(--accent) 28%,var(--line))!important;
+  box-shadow:0 8px 26px rgba(0,0,0,.13);
+  gap:7px;
+}
+.composer textarea{min-height:44px}
+.composer button{border-radius:13px}
+:root[data-agent=anna] .composer #sendBtn{background:var(--accent);color:#171421}
+:root[data-agent=anna] .composer #sendBtn .icon-svg{stroke:#171421}
+.image-preview{padding:7px 4px}
+.image-preview-item{width:72px;height:72px;border-radius:15px}
+.sent-media{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+.sent-media img{width:clamp(74px,18vw,132px);height:clamp(74px,18vw,132px);object-fit:cover;border-radius:12px;border:1px solid var(--line)}
+.typing-dots i{animation-duration:1.4s}
+button{transition:background .12s,border-color .12s}
+.msg-enter,.welcome{animation-duration:.16s}
+@media(max-width:760px){
+  .top{
+    height:calc(58px + env(safe-area-inset-top,0px));
+    min-height:calc(58px + env(safe-area-inset-top,0px));
+    padding:env(safe-area-inset-top,0px) 12px 0;
+    border-radius:0 0 16px 16px!important;
+  }
+  .messages{padding:15px 12px 17px;gap:16px}
+  .composer{
+    display:grid;
+    grid-template-columns:40px 40px minmax(0,1fr) 40px 40px;
+    grid-template-rows:auto auto;
+    align-items:center;
+    width:calc(100% - 16px);
+    margin:0 8px max(8px,env(safe-area-inset-bottom,0px));
+    padding:7px;
+    gap:6px;
+  }
+  .composer #prompt{
+    grid-column:1/-1;
+    grid-row:1;
+    width:100%;
+    min-height:42px;
+    max-height:120px;
+    padding:10px 9px;
+    border:1px solid var(--line);
+    border-radius:13px;
+    background:var(--input);
+  }
+  .composer #photoCameraBtn{grid-column:1;grid-row:2}
+  .composer #photoGalleryBtn{grid-column:2;grid-row:2}
+  .composer .agent-picker{grid-column:3;grid-row:2;min-width:0;width:100%}
+  .composer .agent-picker-button{width:100%;max-width:none;justify-content:center;min-height:40px;padding:6px 5px;font-size:12px}
+  .composer #videoBtn{grid-column:4;grid-row:2}
+  .composer #voiceBtn{grid-column:5;grid-row:2}
+  :root[data-agent=mark] .composer .agent-picker{grid-column:1/4}
+  .composer #sendBtn{grid-column:6;grid-row:2}
+  .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{
+    width:40px;height:40px;min-width:40px;min-height:40px;
+  }
+  .composer .agent-menu{position:fixed;left:10px;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 116px);top:auto;width:auto;z-index:90}
+  .image-preview{width:calc(100% - 20px);margin:0 auto 6px}
+  .image-preview-item{width:62px;height:62px}
+  .side{border-radius:0 18px 18px 0!important}
+}
+@media(max-width:360px){
+  .composer{grid-template-columns:34px 34px minmax(0,1fr) 34px 34px 34px;gap:4px;padding:6px}
+  .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{width:36px;height:38px;min-width:36px;min-height:38px}
+  .composer .agent-picker-button{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+}
+
+/* Stable response actions and refreshed controls/settings. */
+.msg-tools{position:relative;display:flex;align-self:flex-start;align-items:center;justify-content:flex-start;gap:6px;width:max-content;max-width:100%;min-height:34px;margin:9px 0 0;opacity:1;transform:none;flex:none;clear:both}
+.msg-tools button{position:relative;flex:0 0 auto;display:grid;place-items:center;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:none}
+.message-wrap{contain:layout style;content-visibility:visible}
+.agent-picker-button{position:relative;width:42px;height:40px;min-width:42px;max-width:42px;padding:0;display:grid;place-items:center;background:var(--tint);border:1px solid color-mix(in srgb,var(--accent) 35%,var(--line));color:var(--accent)}
+.agent-picker-button .icon-svg{width:20px;height:20px}
+.agent-picker-dot{position:absolute;width:7px;height:7px;right:5px;bottom:5px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel)}
+.side-quick-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.side-icon-action{min-height:42px;display:flex;align-items:center;justify-content:flex-start;gap:9px;padding:8px 10px;border-radius:13px;font-size:13px}
+.side-icon-action .icon-svg{width:17px;height:17px;color:var(--accent)}
+.settings-panel{width:min(760px,100%);max-height:min(86dvh,780px);overflow:auto;padding:20px}
+.settings-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;padding:5px;margin:12px 0 18px;border:1px solid var(--line);border-radius:15px;background:var(--input)}
+.settings-tab{min-height:42px;display:flex;align-items:center;justify-content:center;gap:7px;padding:7px 8px;border:1px solid transparent;border-radius:11px;background:transparent;color:var(--muted);font-size:13px}
+.settings-tab.active{background:var(--panel);border-color:var(--line);color:var(--fg);box-shadow:0 3px 12px rgba(0,0,0,.08)}
+.settings-tab-icon{color:var(--accent);font-size:16px}
+.settings-tab-panel{display:grid;gap:13px;min-height:230px}
+.settings-section-title{font-size:15px;font-weight:700;letter-spacing:-.02em;margin:2px 0 3px}
+.settings-field textarea{min-height:92px}
+.settings-memory-copy{max-width:560px;color:var(--muted);line-height:1.6;margin:0}
+.settings-memory-open{width:max-content;max-width:100%;display:flex;align-items:center;gap:12px;margin-top:8px}
+.settings-actions{padding-top:12px;border-top:1px solid var(--line)}
+.settings-actions button{min-width:112px}
+@media(max-width:600px){
+ .settings-panel{padding:15px;border-radius:19px}
+ .settings-tabs{gap:4px;padding:4px}
+ .settings-tab{font-size:11px;gap:4px;flex-direction:column;min-height:54px}
+ .settings-tab-icon{font-size:17px}
+ .settings-actions{align-items:flex-end}
+ .settings-status{max-width:55%}
+ .side-quick-actions{gap:6px}
+ .side-icon-action{justify-content:center;padding:8px 5px;font-size:12px}
+}
+
+@media(max-width:760px){
+ .composer{grid-template-columns:40px 40px minmax(0,1fr) 40px 40px 40px}
+}
+
+@media(max-width:360px){
+ .composer{grid-template-columns:34px 34px minmax(0,1fr) 34px 34px 34px}
+}
+
+.system-error-label{font-size:10px;font-weight:750;letter-spacing:.08em;color:var(--muted);margin:0 0 5px}
+.msg.system-error{width:auto;max-width:min(100%,620px);padding:11px 13px;border:1px solid rgba(220,120,130,.32);border-radius:13px;background:rgba(220,120,130,.08);color:var(--fg);font-size:13px;line-height:1.5}
+.system-retry{margin-top:7px;min-height:34px;padding:6px 11px;font-size:12px;border-color:color-mix(in srgb,var(--accent) 35%,var(--line))}

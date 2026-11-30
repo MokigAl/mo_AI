@@ -2,9 +2,10 @@
 let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
- const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),180000);
+ const {timeoutMs=180000,...fetchOptions}=opts;
+ const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
  let response;
- try{response=await fetch(url,{...opts,signal:controller.signal,credentials:'same-origin',headers:{...(opts.body?{'Content-Type':'application/json'}:{}),...(opts.headers||{})}})}
+ try{response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}})}
  catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.')}
  finally{clearTimeout(timeout)}
  const raw=await response.text();let data={};try{data=raw?JSON.parse(raw):{}}catch{data={detail:raw.slice(0,180)}}
@@ -23,46 +24,45 @@ async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}chat
 function toggleHistory(open){$('sidebar').classList.toggle('mobile-open',open);$('scrim').classList.toggle('visible',open)}
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
-function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
+function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>',agents:'<rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/>',settings:'<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',memory:'<path d="M9 3H5a2 2 0 0 0-2 2v4h3v6H3v4a2 2 0 0 0 2 2h4v-3h6v3h4a2 2 0 0 0 2-2v-4h-3V9h3V5a2 2 0 0 0-2-2h-4v3H9V3Z"/><path d="M9 9h6v6H9z"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
 function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
 function applyAgentUI(){
- const a=userSettings.agent||'anna';
- const data={mark:['Марк','Обычный','М'],anna:['Анна','Главный агент','✦']}[a]||['Анна','Главный агент','✦'];
+ const a=userSettings.agent||'anna',name=a==='mark'?'Марк':'Анна';
  document.documentElement.dataset.agent=a;
  $('agentBadge').dataset.agent=a;
- $('agentBadge').textContent=data[0]+' · '+data[1]+' ▾';
+ $('agentBadge').innerHTML=iconSvg('agents')+'<span class="agent-picker-dot"></span>';
+ $('agentBadge').setAttribute('aria-label','Выбрать агента. Сейчас: '+name);
+ $('agentBadge').title='Выбрать агента · '+name;
  $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Напиши сообщение Марку…';
  document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
-  welcome.querySelector('.welcome-mark').textContent=data[2];
-  welcome.querySelector('h1').textContent='Привет! Я '+data[0]+'.';
+  welcome.querySelector('.welcome-mark').textContent=a==='anna'?'✦':'М';
+  welcome.querySelector('h1').textContent='Привет! Я '+name+'.';
   welcome.querySelector('p').textContent=a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?';
  }
 }
 function toggleAgentMenu(){const menu=$('agentMenu');menu.classList.toggle('hidden');$('agentBadge').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))}
 async function activateAgentChat(agent){
- clearSelectedImages();chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;currentChat=null;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
- $('chatSearch').value='';allChats=[];baseChats=[];
- userSettings.agent=agent;applyAgentUI();$('messages').replaceChildren();
- $('chatTitle').textContent='Новый чат';$('messages').scrollTop=0;
- await loadChats();
+ clearSelectedImages();chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
+ $('chatSearch').value='';
+ userSettings.agent=agent;$('settingAgent').value=agent;applyAgentUI();newChat(true);
  const recent=baseChats.find(chat=>(chat.agent||'mark')===agent);
- if(recent)await openChat(recent.id);else newChat(true);
+ if(recent)await openChat(recent.id,{refreshList:false});
 }
 async function selectAgent(agent){
  if(!['mark','anna'].includes(agent))return;
  const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];buttons.forEach(b=>b.disabled=true);
  $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
- try{
-  if((userSettings.agent||'anna')!==agent){
-   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
-   userSettings=result.settings;
-   $('settingAgent').value=agent;
-   await activateAgentChat(agent);
-  }
- }catch(e){alert('Не удалось сменить ИИ-агента: '+e.message)}
- finally{buttons.forEach(b=>b.disabled=false)}
+ if((userSettings.agent||'anna')===agent){buttons.forEach(b=>b.disabled=false);return}
+ const previous=userSettings.agent||'anna';
+ userSettings.agent=agent;$('settingAgent').value=agent;applyAgentUI();
+ activateAgentChat(agent).catch(error=>console.warn('Could not open recent agent chat',error));
+ api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})}).catch(error=>{
+  console.warn('Could not persist selected agent',error);
+  if(userSettings.agent===agent){$('settingsStatus').textContent='Агент выбран локально, но настройку не удалось сохранить.'}
+ });
+ buttons.forEach(b=>b.disabled=false);
 }
 function toggleToolFolder(force){const menu=$('toolFolderMenu'),open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('toolFolderToggle').setAttribute('aria-expanded',String(open))}
 document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false')}if(!e.target.closest('.tool-folder'))toggleToolFolder(false)});
@@ -78,7 +78,8 @@ async function toggleTheme(){
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
-function openSettings(){fillSettings();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
+function openSettings(){fillSettings();setSettingsTab('profile');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
+function setSettingsTab(tab){const selected=['profile','personalization','memory'].includes(tab)?tab:'profile';document.querySelectorAll('[data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===selected));document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.settingsPanel!==selected));}
 function updateAgentDescription(){const descriptions={anna:'Главный агент moAI · Самый мощный универсальный помощник. Глубокий анализ, математика, программирование, исследования, фото и видео. До 15 запросов в день.',mark:'Обычный помощник · Короткие ответы на повседневные вопросы. Без дневного лимита.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
@@ -214,8 +215,9 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   }
   target.append(wrap);
   if(shouldScroll&&target===$('messages'))$('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+  return wrap;
 }
-async function openChat(id){
+async function openChat(id,options={}){
  clearSelectedImages();const token=++chatOpenToken;
  try{
   const d=await api('/api/chats/'+id+'?limit=80');if(token!==chatOpenToken)return;
@@ -225,7 +227,7 @@ async function openChat(id){
   $('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();
   const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));
   $('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);
-  if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats();
+  if(options.refreshList!==false){if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats()}
  }catch(e){if(token===chatOpenToken)alert(e.message)}
 }
 async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
@@ -296,7 +298,14 @@ async function extractVideoFrames(file){
   if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60)throw Error('Пока можно анализировать видео длительностью до 60 секунд.');
   const frames=[];
   for(const time of [...new Set([Math.min(.1,video.duration/4),video.duration/2,Math.max(0,video.duration-.15)])]){
-   video.currentTime=time;await new Promise((resolve,reject)=>{video.onseeked=resolve;video.onerror=()=>reject(Error('Не удалось прочитать кадр видео.'));});
+   await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>finish(Error('Видео слишком долго обрабатывается. Попробуй короткий MP4 или WebM.')),12000);
+    const finish=error=>{clearTimeout(timer);video.removeEventListener('seeked',onSeeked);video.removeEventListener('error',onError);error?reject(error):resolve()};
+    const onSeeked=()=>finish();
+    const onError=()=>finish(Error('Не удалось прочитать кадр видео.'));
+    video.addEventListener('seeked',onSeeked,{once:true});video.addEventListener('error',onError,{once:true});
+    try{video.currentTime=time}catch(error){finish(Error('Не удалось перейти к кадру видео.'))}
+   });
    const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight)),canvas=document.createElement('canvas');
    canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось обработать кадр видео.');
@@ -323,7 +332,12 @@ async function send(e){
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- addMsg('user',finalMessage+(requestImages.length?'  📷 '+requestImages.length+' фото':''));
+ const userWrap=addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
+ if(requestImages.length&&userWrap){
+  const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
+  requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
+  bubble.append(media);
+ }
  const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
  const wait=document.createElement('div');wait.className='msg assistant';
  const agentName={anna:'Анна',mark:'Марк'}[requestAgent]||'Анна';
@@ -332,16 +346,24 @@ async function send(e){
  waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  try{
-  const data=await api('/api/chat',{method:'POST',body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})});
+  const data=await api('/api/chat',{method:'POST',timeoutMs:100000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})});
   if(stillShowingRequest()){
    waitWrap.remove();currentChat=data.chat_id;
+   if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
    addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
    clearSelectedImages();
   }else waitWrap.remove();
   const query=($('chatSearch').value||'').trim();
   if(query.length>=2)searchChats();else loadChats().catch(error=>console.warn('Chat list refresh failed',error));
  }catch(error){
-  if(stillShowingRequest())wait.textContent='Ошибка: '+error.message;else waitWrap.remove();
+  if(stillShowingRequest()){
+   wait.className='msg system-error';
+   wait.textContent=error.message;
+   const label=document.createElement('div');label.className='system-error-label';label.textContent='СИСТЕМА moAI';waitWrap.insertBefore(label,wait);
+   const retry=document.createElement('button');retry.type='button';retry.className='secondary system-retry';retry.textContent='Повторить отправку';
+   retry.onclick=()=>{waitWrap.remove();if(userWrap)userWrap.remove();$('prompt').value=message;resizeComposer();$('chatForm').requestSubmit()};
+   waitWrap.append(retry);
+  }else waitWrap.remove();
   $('prompt').value=message;resizeComposer();
  }finally{busy=false;$('sendBtn').disabled=false}
 }
