@@ -443,8 +443,9 @@ def get_chat(chat_id: int, user=Depends(current_user)):
         if chat_row is None:
             raise HTTPException(status_code=404, detail="Чат не найден.")
         messages = con.execute(
-            """SELECT id, role, content, created_at FROM messages
-               WHERE chat_id = ? AND user_id = ? ORDER BY id""",
+            """SELECT m.id, m.role, m.content, m.created_at,
+                      (SELECT f.rating FROM feedback f WHERE f.message_id = m.id AND f.user_id = m.user_id LIMIT 1) AS feedback_rating
+               FROM messages m WHERE m.chat_id = ? AND m.user_id = ? ORDER BY m.id""",
             (chat_id, user["id"]),
         ).fetchall()
     return {"chat": dict(chat_row), "messages": [dict(message) for message in messages]}
