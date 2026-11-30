@@ -493,11 +493,13 @@ def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch)
             return FakeResponse(200, {"choices": [{"message": {"content": "Готово"}}]})
 
     fake = FakeClient()
-    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b"))
+    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b", "arina"))
     assert payload["choices"][0]["message"]["content"] == "Готово"
     assert used_model == "llama-3.3-70b-versatile"
     assert len(fake.calls) == 2
     assert fake.calls[0]["tool_choice"] == "none"
+    assert fake.calls[0]["reasoning_effort"] == "high"
+    assert "reasoning_effort" not in fake.calls[1]
 
 
 def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
