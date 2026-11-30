@@ -1310,6 +1310,37 @@ def select_relevant_memories(rows, query: str, limit: int = 35):
     return [row for _, row in ranked[:limit]]
 
 
+def get_agent_feedback_context(user_id: int, agent: str) -> str:
+    """Build a small, agent-isolated learning signal from the user's explicit ratings."""
+    with db() as con:
+        rows = con.execute(
+            """SELECT f.rating, m.content AS answer,
+                      (SELECT u.content FROM messages u
+                       WHERE u.chat_id = m.chat_id AND u.user_id = m.user_id
+                         AND u.role = 'user' AND u.id < m.id
+                       ORDER BY u.id DESC LIMIT 1) AS prompt
+               FROM feedback f JOIN messages m
+                 ON m.id = f.message_id AND m.user_id = f.user_id
+               WHERE f.user_id = ? AND m.agent = ?
+               ORDER BY f.created_at DESC LIMIT 8""",
+            (user_id, agent),
+        ).fetchall()
+    examples = []
+    for row in reversed(rows):
+        prompt_text = re.sub(r"\s+", " ", str(row["prompt"] or ""))[:220]
+        answer_text = re.sub(r"\s+", " ", str(row["answer"] or ""))[:260]
+        if prompt_text and answer_text:
+            mark = "полезный ответ" if row["rating"] == 1 else "ответ не помог"
+            examples.append(f"- Оценка пользователя: {mark}; запрос: {prompt_text}; ответ: {answer_text}")
+    if not examples:
+        return ""
+    return (
+        "\n\nОБРАТНАЯ СВЯЗЬ ДЛЯ ТВОЕГО ПРОФИЛЯ (учитывай как примеры предпочтений, "
+        "не копируй ответы дословно и не считай одну оценку универсальным правилом):\n"
+        + "\n".join(examples)
+    )
+
+
 @app.post("/api/chat")
 async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user)):
     check_same_origin(request)
@@ -1370,34 +1401,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         + ("Проявляй инициативу и предлагай полезные следующие шаги, когда это действительно помогает.\n" if preferences["proactive"] else "Не добавляй инициативные предложения без просьбы.\n")
         + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
     )
-    learning_context = ""
-    with db() as con:
-        feedback_rows = con.execute(
-            """SELECT f.rating, m.content AS answer,
-                      (SELECT u.content FROM messages u
-                       WHERE u.chat_id = m.chat_id AND u.user_id = m.user_id
-                         AND u.role = 'user' AND u.id < m.id
-                       ORDER BY u.id DESC LIMIT 1) AS prompt
-               FROM feedback f JOIN messages m
-                 ON m.id = f.message_id AND m.user_id = f.user_id
-               WHERE f.user_id = ? AND m.agent = ?
-               ORDER BY f.created_at DESC LIMIT 8""",
-            (user["id"], agent),
-        ).fetchall()
-    if feedback_rows:
-        examples = []
-        for row in reversed(feedback_rows):
-            prompt_text = re.sub(r"\s+", " ", str(row["prompt"] or ""))[:220]
-            answer_text = re.sub(r"\s+", " ", str(row["answer"] or ""))[:260]
-            if prompt_text and answer_text:
-                mark = "полезный ответ" if row["rating"] == 1 else "ответ не помог"
-                examples.append(f"- Оценка пользователя: {mark}; запрос: {prompt_text}; ответ: {answer_text}")
-        if examples:
-            learning_context = (
-                "\n\nОБРАТНАЯ СВЯЗЬ ДЛЯ ТВОЕГО ПРОФИЛЯ (учитывай как примеры предпочтений, "
-                "не копируй ответы дословно и не считай одну оценку универсальным правилом):\\n"
-                + "\n".join(examples)
-            )
+    learning_context = get_agent_feedback_context(user["id"], agent)
 
     memory_context = ""
     if user.get("memory_enabled"):
