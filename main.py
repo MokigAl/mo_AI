@@ -389,7 +389,7 @@ app.add_middleware(
     allow_origins=sorted(CAPACITOR_ALLOWED_ORIGINS),
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Content-Type"],
+    allow_headers=["Content-Type", "X-MoAI-Client"],
 )
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
@@ -709,10 +709,17 @@ def is_capacitor_origin(origin: Optional[str]) -> bool:
     return bool(origin and origin.lower().rstrip("/") in CAPACITOR_ALLOWED_ORIGINS)
 
 
-def check_same_origin(request: Request):
-    """Allow the app's fixed Capacitor origins; reject other cross-origin writes."""
+def is_capacitor_request(request: Request) -> bool:
     origin = request.headers.get("origin")
-    if is_capacitor_origin(origin):
+    return is_capacitor_origin(origin) or (
+        not origin and request.headers.get("x-moai-client", "").lower() == "capacitor"
+    )
+
+
+def check_same_origin(request: Request):
+    """Allow fixed Capacitor origins or native requests without Origin; reject browser cross-origin writes."""
+    origin = request.headers.get("origin")
+    if is_capacitor_request(request):
         return
     if not origin:
         raise HTTPException(status_code=403, detail="Запрос без Origin отклонён.")
@@ -800,7 +807,7 @@ def create_session_in_transaction(con, user_id: int):
 
 
 def set_session_cookie(response: Response, raw_token: str, request: Request):
-    mobile_origin = is_capacitor_origin(request.headers.get("origin"))
+    mobile_origin = is_capacitor_request(request)
     response.set_cookie(
         key="moai_session",
         value=raw_token,
