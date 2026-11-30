@@ -170,11 +170,11 @@ $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.5.0';
 const onboardingSteps=[
- ['Добро пожаловать в moAI','Твой личный ИИ-помощник. Здесь можно задавать вопросы, придумывать идеи, учиться, планировать и создавать проекты.'],
- ['Твои чаты','Все диалоги сохраняются в боковой панели. Создавай новый чат, возвращайся к прошлым и ищи сообщения по всей истории.'],
- ['Два ИИ-агента','Анна — главный универсальный агент moAI для сложных задач, анализа, математики, программирования, фото и видео. Марк — быстрый помощник для повседневных вопросов. Переключайся рядом с полем ввода.'],
- ['Память moAI','Память сохраняет полезные факты о тебе. В разделе «Инструменты → Память» можно искать, добавлять, редактировать и удалять записи или отключить память.'],
- ['Настрой moAI под себя','В настройках выбери тему, стиль и длину ответов, тон общения и уровень объяснений. Вводи сообщение внизу и нажимай стрелку для отправки.']
+ ['Добро пожаловать в moAI Social','Твоя площадка для публикаций, общения и новых знакомств.'],
+ ['Главная лента','Смотри публикации людей, на которых подписан, и делись своими новостями.'],
+ ['Твои чаты','В мессенджере можно общаться с Анной и Марком. Личные и групповые чаты с людьми будут добавляться отдельно.'],
+ ['Твой профиль','Настрой страницу, выбери открытый или закрытый профиль и управляй подписками.'],
+ ['Настройки и приватность','Управляй оформлением, персонализацией и памятью в настройках профиля.']
 ];
 function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
 function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
@@ -604,4 +604,21 @@ $('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
 $('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches)toggleHistory(true);else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
+
+// The AI conversation engine is available only through the Social messenger.
+window.moAIMessenger={
+ async open(agent,chatId=null){
+  if(!['anna','mark'].includes(agent))throw Error('Неизвестный собеседник.');
+  if((userSettings.agent||'anna')!==agent){
+   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
+   userSettings={...userSettings,...(result.settings||{}),agent};
+  }else userSettings.agent=agent;
+  $('settingAgent').value=agent;applyAgentUI();
+  if(chatId!==null&&chatId!==undefined)await openChat(chatId,{refreshList:false});
+  else newChat(true);
+  return true;
+ },
+ async refresh(){await loadChats();return baseChats}
+};
+
 tabs();start();
