@@ -36,19 +36,24 @@ MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
-# Anna prefers the private moAI inference server; Z.AI is the explicit hosted fallback.
+# Anna prefers the private moAI inference server, then Gemini, then Z.AI.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
 MOAI_MODEL_API_KEY = os.getenv("MOAI_MODEL_API_KEY", "").strip()
 MOAI_MODEL_NAME = os.getenv("MOAI_MODEL_NAME", "moai-anna").strip()
+ANNA_GEMINI_API_KEY = os.getenv("ANNA_GEMINI_API_KEY", "").strip()
+ANNA_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/openai"
+ANNA_GEMINI_MODEL = os.getenv("ANNA_GEMINI_MODEL", "gemini-2.5-flash").strip()
 ANNA_ZAI_API_KEY = os.getenv("ANNA_ZAI_API_KEY", "").strip()
 ANNA_ZAI_BASE_URL = "https://api.z.ai/api/paas/v4"
 ANNA_ZAI_MODEL = os.getenv("ANNA_ZAI_MODEL", "glm-4.6v-flash").strip()
 
 
 def anna_provider_config():
-    """Prefer the private moAI endpoint, otherwise use Anna's dedicated Z.AI key."""
+    """Prefer private moAI, then Gemini, then the separately configured Z.AI backup."""
     if MOAI_MODEL_BASE_URL and MOAI_MODEL_API_KEY:
         return MOAI_MODEL_BASE_URL, MOAI_MODEL_API_KEY, MOAI_MODEL_NAME
+    if ANNA_GEMINI_API_KEY:
+        return ANNA_GEMINI_BASE_URL, ANNA_GEMINI_API_KEY, ANNA_GEMINI_MODEL
     if ANNA_ZAI_API_KEY:
         return ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL
     return "", "", ""
@@ -1512,7 +1517,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     if agent == "anna" and not anna_provider_config()[0]:
         raise HTTPException(
             status_code=503,
-            detail="Анна пока не подключена. Добавь ANNA_ZAI_API_KEY в переменные окружения Render или настрой собственный сервер moAI.",
+            detail="Анна пока не подключена. Добавь ANNA_GEMINI_API_KEY (или резервный ANNA_ZAI_API_KEY) в переменные окружения Render либо настрой собственный сервер moAI.",
         )
     if agent != "anna" and not MODEL_API_KEY:
         raise HTTPException(status_code=503, detail="Модель не подключена. Проверь MODEL_API_KEY в Render.")

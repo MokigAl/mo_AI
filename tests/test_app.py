@@ -764,6 +764,48 @@ def test_anna_completion_uses_only_the_private_moai_endpoint(monkeypatch):
     assert len(fake.calls) == 1
 
 
+def test_anna_uses_gemini_vision_model_when_private_server_is_absent(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "anna-gemini-test-key")
+    monkeypatch.setattr(main, "ANNA_GEMINI_MODEL", "gemini-2.5-flash")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "anna-zai-backup-key")
+
+    class FakeResponse:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"choices": [{"message": {"content": "Ответ Gemini"}}]}
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append((url, headers, json))
+            return FakeResponse()
+
+    image = "data:image/jpeg;base64,/9j/test"
+    messages = [{"role": "user", "content": [
+        {"type": "text", "text": "Что на фото?"},
+        {"type": "image_url", "image_url": {"url": image}},
+    ]}]
+    fake = FakeClient()
+    payload, used_model = asyncio.run(
+        main.request_model_completion(fake, messages, "unused-default", "anna")
+    )
+    url, headers, body = fake.calls[0]
+    assert url == "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+    assert headers["Authorization"] == "Bearer anna-gemini-test-key"
+    assert body["model"] == "gemini-2.5-flash"
+    assert body["messages"] == messages
+    assert used_model == "gemini-2.5-flash"
+    assert payload["choices"][0]["message"]["content"] == "Ответ Gemini"
+
+
 def test_anna_uses_zai_free_vision_model_when_private_server_is_absent(monkeypatch):
     import asyncio
 
@@ -864,6 +906,7 @@ def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client,
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "")
     monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "")
     monkeypatch.setattr(main, "MODEL_API_KEY", "legacy-provider-key")
     response = client.post(
@@ -872,7 +915,7 @@ def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client,
         json={"message": "Привет", "agent": "anna"},
     )
     assert response.status_code == 503
-    assert "ANNA_ZAI_API_KEY" in response.json()["detail"]
+    assert "ANNA_GEMINI_API_KEY" in response.json()["detail"]
 
 
 def test_anna_setting_is_allowed(client):
