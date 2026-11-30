@@ -1194,7 +1194,7 @@ def is_sensitive_memory_candidate(content: str) -> bool:
     """Deterministic privacy guard in addition to the model's memory instructions."""
     value = str(content or "")
     patterns = (
-        r"(?i)\b(?:password|парол\\w*|api.?key|токен|token|bearer|secret|секретн(?:ый|ого) ключ)\b",
+        r"(?i)\b(?:password|парол\w*|api.?key|токен|token|bearer|secret|секретн(?:ый|ого) ключ)\b",
         r"(?i)\b(?:диагноз|болезн|астм|лекарств|медицинск|лечение|симптом|психотерап|депресс|тревожн(?:ое|ость))\w*",
         r"(?i)\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b",
         r"(?<!\w)(?:\+?\d[\d\s().-]{8,}\d)(?!\w)",
