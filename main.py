@@ -1118,7 +1118,7 @@ def send_email_code(email_address: str, code: str):
     message["Subject"] = "Код подтверждения moAI"
     message["From"] = SMTP_FROM
     message["To"] = email_address
-    message.set_content(f"Код подтверждения moAI: {code}\\n\\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.")
+    message.set_content(f"Код подтверждения moAI: {code}\n\nКод действует 10 минут. Если ты не запрашивал его, просто проигнорируй письмо.")
     try:
         with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=12) as server:
             if SMTP_STARTTLS:
@@ -1138,7 +1138,7 @@ def register(data: Registration, request: Request, response: Response):
     email_address = data.email.strip().lower()
     if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
         raise HTTPException(status_code=400, detail="Логин: 3–24 символа, только латинские буквы, цифры и _.")
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email_address):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email_address):
         raise HTTPException(status_code=400, detail="Укажи корректный адрес электронной почты.")
     if not data.personal_data_consent:
         raise HTTPException(status_code=400, detail="Для создания аккаунта нужно отдельно подтвердить согласие на обработку данных.")
@@ -1204,7 +1204,7 @@ def start_email_verification(data: EmailStartInput, request: Request, user=Depen
     ip = client_ip(request)
     verify_turnstile(data.turnstile_token, ip)
     email_address = data.email.strip().lower()
-    if not re.fullmatch(r"[^\\s@]+@[^\\s@]+\\.[^\\s@]+", email_address):
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email_address):
         raise HTTPException(status_code=400, detail="Укажи корректный адрес электронной почты.")
     with db() as con:
         count = con.execute("SELECT COUNT(*) AS n FROM users WHERE LOWER(email)=LOWER(?) AND email_verified_at IS NOT NULL AND id <> ?",
