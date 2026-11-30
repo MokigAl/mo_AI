@@ -172,6 +172,45 @@ def test_logout_revokes_the_current_session(client):
     assert client.get("/api/me").status_code == 401
 
 
+def test_removed_agents_are_migrated_to_anna_and_rejected_as_choices(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_migration", "password": "strong-password-123"},
+    )
+    with main.db() as con:
+        con.execute(
+            "UPDATE users SET preferences_json = ? WHERE username = ?",
+            ('{"agent":"arina"}', "agent_migration"),
+        )
+    settings = client.get("/api/settings")
+    assert settings.status_code == 200
+    assert settings.json()["agent"] == "anna"
+
+    rejected_setting = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"agent": "arina"},
+    )
+    assert rejected_setting.status_code == 422
+    rejected_chat = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Привет", "agent": "nikita"},
+    )
+    assert rejected_chat.status_code == 422
+
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'data-agent="arina"' not in html
+    assert 'data-agent="nikita"' not in html
+    assert "Арина" not in html
+    assert "Никита" not in html
+    assert "Арина" not in js
+    assert "Никита" not in js
+
+
 def test_personalization_settings_are_validated_and_persisted(client):
     client.post(
         "/api/register",
@@ -181,11 +220,11 @@ def test_personalization_settings_are_validated_and_persisted(client):
     updated = client.patch(
         "/api/settings",
         headers=same_origin(),
-        json={"agent": "arina", "theme": "light", "response_length": "concise"},
+        json={"agent": "anna", "theme": "light", "response_length": "concise"},
     )
     assert updated.status_code == 200
     settings = client.get("/api/settings").json()
-    assert settings["agent"] == "arina"
+    assert settings["agent"] == "anna"
     assert settings["theme"] == "light"
     assert settings["response_length"] == "concise"
 
@@ -345,8 +384,8 @@ def test_automatic_memory_rejects_sensitive_candidates():
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=11' in page.text
-    assert '/static/app.js?v=11' in page.text
+    assert '/static/app.css?v=13' in page.text
+    assert '/static/app.js?v=13' in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
@@ -356,14 +395,15 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert script.status_code == 200
     assert "--accent:#8d79c7" in stylesheet.text
     assert "async function send" in script.text
-    assert "75000" in script.text
+    assert "180000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
     css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
     css = css_path.read_text(encoding="utf-8")
-    assert ":root[data-agent=arina]" in css
-    assert ":root[data-agent=nikita]" in css
+    assert ":root[data-agent=anna]" in css
     assert ":root[data-agent=mark]" in css
+    assert ":root[data-agent=arina]" not in css
+    assert ":root[data-agent=nikita]" not in css
     assert "prefers-reduced-motion:reduce" in css
 
 def test_ios_keyboard_and_header_stability_rules():
@@ -409,7 +449,7 @@ def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
 
     chats = client.get("/api/chats").json()
     assert len(chats) == 2
-    assert {chat["agent"] for chat in chats} == {"mark", "arina"}
+    assert {chat["agent"] for chat in chats} == {"mark", "anna"}
     for chat in chats:
         detail = client.get(f"/api/chats/{chat['id']}").json()
         assert detail["chat"]["agent"] == chat["agent"]
@@ -493,12 +533,12 @@ def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch)
             return FakeResponse(200, {"choices": [{"message": {"content": "Готово"}}]})
 
     fake = FakeClient()
-    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b", "arina"))
+    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b", "mark"))
     assert payload["choices"][0]["message"]["content"] == "Готово"
     assert used_model == "llama-3.3-70b-versatile"
     assert len(fake.calls) == 2
     assert fake.calls[0]["tool_choice"] == "none"
-    assert fake.calls[0]["reasoning_effort"] == "high"
+    assert fake.calls[0]["reasoning_effort"] == "medium"
     assert "reasoning_effort" not in fake.calls[1]
 
 
@@ -553,7 +593,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "safeUrl(u)" in app_js
     assert "mp4|webm|mov|m4v|ogv" in app_js
     assert "mp3|m4a|aac|wav|ogg|flac" in app_js
-    assert "/static/app.js?v=11" in index_html
+    assert "/static/app.js?v=13" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
     assert "get_agent_feedback_context" in backend
@@ -628,6 +668,7 @@ def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monke
         json={"username": "anna_rules", "password": "strong-password-123"},
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     async def fake_completion(api_client, messages, model, agent):
         return {"choices": [{"message": {"content": "Анна ответила."}}]}, model
     monkeypatch.setattr(main, "request_model_completion", fake_completion)
@@ -652,6 +693,7 @@ def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, mon
         json={"username": "anna_vision", "password": "strong-password-123"},
     )
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     monkeypatch.setattr(main, "MOAI_MODEL_NAME", "moai-anna-test")
     captured = {}
 
@@ -760,13 +802,13 @@ def test_anna_setting_is_allowed(client):
 def test_agent_tier_daily_limits_and_visual_permissions():
     root = Path(__file__).resolve().parents[1]
     source = (root / "main.py").read_text(encoding="utf-8")
-    assert '"mark": None, "arina": 100, "nikita": 60, "anna": 15' in source
+    assert '"mark": None, "anna": 15' in source
     assert "agent_daily_usage" in source
-    assert '"max_tokens": {"mark": 500, "arina": 1100, "nikita": 2400, "anna": 3600}' in source
-    assert 'agent in {"mark", "arina"} and data.images' in source
-    assert 'elif agent == "nikita" and validated_images' in source
+    assert '"max_tokens": {"mark": 500, "anna": 3600}' in source
+    assert 'agent == "mark" and data.images' in source
+    assert 'agent not in {"mark", "anna"}' in source
     frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
-    assert "до 100 запросов в день" in frontend
+    assert "Без дневного лимита" in frontend
     shell = (root / "static" / "index.html").read_text(encoding="utf-8")
     assert shell.index('id="agentBadge"') > shell.index('id="chatForm"')
 
@@ -778,5 +820,6 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert "extractVideoFrames" in js
     assert "Анализ видео доступен только Анне." in js
     assert "кадры из одного видео" in js
-    assert ":root[data-agent=nikita] .composer #videoBtn" in css
+    assert ":root[data-agent=anna] .composer #videoBtn" in css
+    assert ":root[data-agent=nikita] .composer #videoBtn" not in css
     assert 'id="videoInput"' in html
