@@ -264,6 +264,15 @@ def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
             "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, ?, 'assistant', ?, ?, ?)",
             (chat_id, 1, "Code answer", "nikita", now),
         )
+        for index in range(20):
+            con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
+                (chat_id, 1, f"later-{index}", now + index + 1),
+            )
 
-    history = client.get(f"/api/chats/{chat_id}").json()
-    assert history["messages"][0]["agent"] == "nikita"
+    latest = client.get(f"/api/chats/{chat_id}?limit=20").json()
+    assert latest["has_more"] is True
+    older = client.get(
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
+    ).json()
+    assert older["messages"][0]["agent"] == "nikita"
