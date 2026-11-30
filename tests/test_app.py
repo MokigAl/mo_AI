@@ -220,7 +220,7 @@ def test_chat_history_pagination_returns_latest_then_older_messages(client):
     assert latest["has_more"] is True
 
     older = client.get(
-        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=2}"
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=2"
     ).json()
     assert [item["content"] for item in older["messages"]] == ["message-1", "message-2"]
 
