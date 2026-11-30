@@ -64,18 +64,21 @@ def groq_fallback_model(primary_model):
     return MODEL_FALLBACK_NAME
 
 
-async def request_model_completion(client, messages, model):
+async def request_model_completion(client, messages, model, agent="mark"):
     """Request a plain-text answer and recover from GPT-OSS phantom tool calls."""
     endpoint = MODEL_BASE_URL.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {MODEL_API_KEY}"}
     body = {"model": model, "messages": messages, "temperature": 0.7, "tool_choice": "none"}
+    if model.startswith("openai/gpt-oss-"):
+        body["reasoning_effort"] = "high" if agent in {"arina", "nikita"} else "medium"
     response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if response.status_code == 400 and is_groq_tool_choice_error(response):
         fallback = groq_fallback_model(model)
         if fallback:
             print(f"Groq rejected a phantom tool call; retrying once with text fallback model={fallback}")
-            fallback_body = {**body, "model": fallback, "temperature": 0.4}
+            fallback_body = {key: value for key, value in body.items() if key != "reasoning_effort"}
+            fallback_body.update({"model": fallback, "temperature": 0.4})
             response = await client.post(endpoint, headers=headers, json=fallback_body)
             used_model = fallback
     response.raise_for_status()
@@ -1545,7 +1548,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
             else MODEL_NAME
         )
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
-            payload, used_model = await request_model_completion(client, messages, selected_model)
+            payload, used_model = await request_model_completion(client, messages, selected_model, agent)
             answer = payload["choices"][0]["message"]["content"]
             if not isinstance(answer, str) or not answer.strip():
                 raise ValueError("Провайдер вернул пустой ответ.")
