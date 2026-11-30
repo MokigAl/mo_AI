@@ -29,14 +29,14 @@ async function openAiThread(agent,chatId){
  const messages=$('messages'),preview=$('imagePreview'),composer=$('chatForm');
  if(!main||!messages||!composer)return;
  root.innerHTML='<section class="social-messenger-thread"><header class="social-messenger-thread-head"><button class="social-action" type="button" data-messenger-back>‹ Чаты</button><div class="social-messenger-peer"><span class="social-agent-avatar '+agent+'">'+(agent==='mark'?'М':'А')+'</span><span><strong>'+(agent==='mark'?'Марк':'Анна')+'</strong><small>ИИ-собеседник</small></span></div></header><div class="social-ai-chat-host" id="socialAiChatHost"></div></section>';
- const host=$('socialAiChatHost');host.append(messages,preview,composer);
+ const host=$('socialAiChatHost');[messages,preview,composer].forEach(node=>node.classList.remove('experience-hidden'));host.append(messages,preview,composer);
  screen.classList.add('messenger-thread-active');state.threadAgent=agent;
- try{await window.moAIMessenger.open(agent,chatId);$('messages').scrollTop=$('messages').scrollHeight;$('prompt').focus({preventScroll:true})}
+ try{await window.moAIMessenger.open(agent,chatId);$('messages').scrollTop=$('messages').scrollHeight}
  catch(e){toast(e.message);await closeAiThread()}
 }
 async function closeAiThread(){
  const screen=$('moaiSocialScreen'),main=document.querySelector('#app .main'),messages=$('messages'),preview=$('imagePreview'),composer=$('chatForm');
- if(main&&screen){main.insertBefore(messages,screen);main.insertBefore(preview,screen);main.insertBefore(composer,screen)}
+ if(main&&screen){main.insertBefore(messages,screen);main.insertBefore(preview,screen);main.insertBefore(composer,screen);[messages,preview,composer].forEach(node=>node.classList.add('experience-hidden'))}
  screen?.classList.remove('messenger-thread-active');state.threadAgent=null;
  await renderMessages();
 }
