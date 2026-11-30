@@ -439,3 +439,114 @@ def test_agent_chat_frontend_isolated_and_export_free():
     assert "Экспорт данных" not in index_html
     assert "agent:requestAgent" in app_js
     assert "chat-group" in app_js
+
+
+
+def test_groq_tool_choice_failure_is_detected():
+    class FakeResponse:
+        def json(self):
+            return {"error": {
+                "code": "tool_use_failed",
+                "message": "Tool choice is none, but model called a tool",
+            }}
+
+    assert main.is_groq_tool_choice_error(FakeResponse())
+
+
+def test_groq_fallback_is_limited_to_groq_endpoint(monkeypatch):
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile")
+    assert main.groq_fallback_model("openai/gpt-oss-20b") == "llama-3.3-70b-versatile"
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://example.com/v1")
+    assert main.groq_fallback_model("openai/gpt-oss-20b") == ""
+
+
+def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile")
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError("Fallback response should be successful")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append(json)
+            if len(self.calls) == 1:
+                return FakeResponse(400, {"error": {
+                    "code": "tool_use_failed",
+                    "message": "Tool choice is none, but model called a tool",
+                }})
+            return FakeResponse(200, {"choices": [{"message": {"content": "Готово"}}]})
+
+    fake = FakeClient()
+    payload, used_model = asyncio.run(main.request_model_completion(fake, [{"role": "user", "content": "Привет"}], "openai/gpt-oss-20b"))
+    assert payload["choices"][0]["message"]["content"] == "Готово"
+    assert used_model == "llama-3.3-70b-versatile"
+    assert len(fake.calls) == 2
+    assert fake.calls[0]["tool_choice"] == "none"
+
+
+def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
+    client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "agent_learning", "password": "strong-password-123"},
+    )
+    now = int(time.time())
+    with main.db() as con:
+        mark_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, 'mark') RETURNING id",
+            (1, "Mark", now, now),
+        ).fetchone()["id"]
+        arina_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, 'arina') RETURNING id",
+            (1, "Arina", now, now),
+        ).fetchone()["id"]
+        for chat_id, agent, prompt, answer, rating in (
+            (mark_chat, "mark", "Объясни просто", "Слишком сложно", -1),
+            (arina_chat, "arina", "Сравни варианты", "Сравнение с плюсами и минусами", 1),
+        ):
+            user_id = con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'user', ?, ?, ?) RETURNING id",
+                (chat_id, prompt, agent, now),
+            ).fetchone()["id"]
+            answer_id = con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'assistant', ?, ?, ?) RETURNING id",
+                (chat_id, answer, agent, now + 1),
+            ).fetchone()["id"]
+            con.execute(
+                "INSERT INTO feedback(user_id, chat_id, message_id, rating, note, created_at) VALUES (1, ?, ?, ?, '', ?)",
+                (chat_id, answer_id, rating, now + 2),
+            )
+
+    mark_context = main.get_agent_feedback_context(1, "mark")
+    arina_context = main.get_agent_feedback_context(1, "arina")
+    assert "ответ не помог" in mark_context
+    assert "Слишком сложно" in mark_context
+    assert "Сравнение с плюсами" not in mark_context
+    assert "полезный ответ" in arina_context
+    assert "Объясни просто" not in arina_context
+
+
+def test_agent_replies_can_render_safe_video_and_audio_media():
+    root = Path(__file__).resolve().parents[1]
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    assert "shared-video" in app_js
+    assert "shared-audio" in app_js
+    assert "safeUrl(u)" in app_js
+    assert "mp4|webm|mov|m4v|ogv" in app_js
+    assert "mp3|m4a|aac|wav|ogg|flac" in app_js
