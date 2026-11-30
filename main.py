@@ -36,10 +36,22 @@ MODEL_API_KEY = os.getenv("MODEL_API_KEY", "")
 MODEL_BASE_URL = os.getenv("MODEL_BASE_URL", "https://api.groq.com/openai/v1")
 MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
-# Anna uses only the independently hosted moAI model endpoint. No third-party fallback.
+# Prefer the private moAI model when configured; otherwise Anna can use Groq's free multimodal tier.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
 MOAI_MODEL_API_KEY = os.getenv("MOAI_MODEL_API_KEY", "").strip()
 MOAI_MODEL_NAME = os.getenv("MOAI_MODEL_NAME", "moai-anna").strip()
+ANNA_GROQ_API_KEY = os.getenv("ANNA_GROQ_API_KEY", "").strip()
+ANNA_GROQ_BASE_URL = "https://api.groq.com/openai/v1"
+ANNA_GROQ_MODEL = os.getenv("ANNA_GROQ_MODEL", "qwen/qwen3.8-27b").strip()
+
+
+def anna_provider_config():
+    """Return the preferred configured provider for Anna without silently reusing Mark's key."""
+    if MOAI_MODEL_BASE_URL and MOAI_MODEL_API_KEY:
+        return MOAI_MODEL_BASE_URL, MOAI_MODEL_API_KEY, MOAI_MODEL_NAME
+    if ANNA_GROQ_API_KEY:
+        return ANNA_GROQ_BASE_URL, ANNA_GROQ_API_KEY, ANNA_GROQ_MODEL
+    return "", "", ""
 
 
 def is_groq_tool_choice_error(response):
@@ -70,24 +82,26 @@ def groq_fallback_model(primary_model):
 
 
 async def request_model_completion(client, messages, model, agent="mark"):
-    """Request a completion; Anna is pinned to the self-hosted moAI inference server."""
+    """Request a completion from the private moAI server or Anna's explicitly configured free Groq route."""
     if agent == "anna":
-        if not MOAI_MODEL_BASE_URL:
-            raise RuntimeError("The self-hosted moAI model endpoint is not configured.")
-        base_url = MOAI_MODEL_BASE_URL
-        api_key = MOAI_MODEL_API_KEY
+        base_url, api_key, configured_model = anna_provider_config()
+        if not base_url or not api_key:
+            raise RuntimeError("Anna has no configured model provider.")
+        model = configured_model
     else:
         base_url = MODEL_BASE_URL.rstrip("/")
         api_key = MODEL_API_KEY
 
-    endpoint = base_url + "/chat/completions"
+    endpoint = base_url.rstrip("/") + "/chat/completions"
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     body = {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": {"mark": 500, "anna": 3600}.get(agent, 500)}
-    is_groq = agent != "anna" and (urlsplit(base_url).hostname or "").lower() == "api.groq.com"
-    if is_groq:
+    is_groq = (urlsplit(base_url).hostname or "").lower() == "api.groq.com"
+    if is_groq and agent == "mark":
         body["tool_choice"] = "none"
         if model.startswith("openai/gpt-oss-"):
             body["reasoning_effort"] = "medium"
+    elif is_groq and agent == "anna":
+        body["reasoning_effort"] = "medium"
     response = await client.post(endpoint, headers=headers, json=body)
     used_model = model
     if agent != "anna" and response.status_code == 400 and is_groq_tool_choice_error(response):
@@ -794,7 +808,8 @@ def enforce_rate_limit(
             )
 
 
-AGENT_DAILY_LIMITS = {"mark": None, "anna": 15}
+# Per-account guardrail; Groq also enforces its shared organization-level token limits.
+AGENT_DAILY_LIMITS = {"mark": None, "anna": 50}
 
 
 def enforce_agent_daily_limit(user_id: int, agent: str):
@@ -1467,13 +1482,11 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         if not valid_signature or not image_bytes or len(image_bytes) > 8 * 1024 * 1024:
             raise HTTPException(status_code=422, detail="Файл не является поддерживаемым изображением или превышает 8 МБ.")
         validated_images.append(image_data)
-    if agent == "anna" and not MOAI_MODEL_BASE_URL:
+    if agent == "anna" and not anna_provider_config()[0]:
         raise HTTPException(
             status_code=503,
-            detail="Собственная модель moAI ещё не развёрнута. Анна не переключается на сторонние ИИ-сервисы.",
+            detail="Анна пока не подключена. Добавь ANNA_GROQ_API_KEY в переменные окружения Render или настрой собственный сервер moAI.",
         )
-    if agent == "anna" and not MOAI_MODEL_API_KEY:
-        raise HTTPException(status_code=503, detail="Сервер moAI указан, но не настроен ключ MOAI_MODEL_API_KEY.")
     if agent != "anna" and not MODEL_API_KEY:
         raise HTTPException(status_code=503, detail="Модель не подключена. Проверь MODEL_API_KEY в Render.")
     enforce_agent_daily_limit(user["id"], agent)
@@ -1664,7 +1677,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
     model_started = time.monotonic()
     try:
         selected_model = (
-            MOAI_MODEL_NAME if agent == "anna" else MODEL_NAME
+            anna_provider_config()[2] if agent == "anna" else MODEL_NAME
         )
         async with httpx.AsyncClient(timeout=httpx.Timeout(150.0, connect=10.0)) as client:
             payload, used_model = await request_model_completion(client, messages, selected_model, agent)
