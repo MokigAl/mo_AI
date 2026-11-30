@@ -1,0 +1,29 @@
+{
+  "appId": "com.moai.app",
+  "appName": "moAI",
+  "webDir": "mobile/www",
+  "backgroundColor": "#090A0F",
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#090A0F",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "LIGHT",
+      "backgroundColor": "#090A0F"
+    },
+    "Keyboard": {
+      "resize": "native",
+      "style": "DARK",
+      "resizeOnFullScreen": true
+    }
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "scrollEnabled": false
+  },
+  "android": {
+    "backgroundColor": "#090A0F"
+  }
+}
