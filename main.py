@@ -825,6 +825,34 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
             r"(забудь\s+(?:что|про|о|этот|эту)|удали\s+(?:это\s+)?из\s+памяти|не\s+запоминай|forget\s+(?:that|about)|remove\s+from\s+memory)",
             user_text, re.IGNORECASE
         ))
+        # Explicit "remember this" requests get a deterministic fast path.
+        direct = re.search(r"(?:запомни|сохрани\\s+в\\s+памяти|не\\s+забывай)\\s*[:,]?\\s*(?:что\\s+)?(.+)", user_text, re.IGNORECASE)
+        if direct:
+            fact = re.sub(r"\\s+", " ", direct.group(1)).strip(" .!?")
+            unsafe = re.search(r"(парол|password|api.?key|токен|token|секретн(?:ый|ого) ключ)", fact, re.IGNORECASE)
+            if fact and len(fact) <= 500 and not unsafe:
+                category = "project" if re.search(r"(проект|разрабатываю|создаю|делаю игру|приложени)", fact, re.IGNORECASE) else (
+                    "goal" if re.search(r"(хочу|цель|планирую|мечтаю)", fact, re.IGNORECASE) else (
+                        "preference" if re.search(r"(люблю|нравится|предпочитаю|не люблю)", fact, re.IGNORECASE) else "context"
+                    )
+                )
+                with db() as con:
+                    duplicate = con.execute(
+                        "SELECT id FROM memories WHERE user_id = ? AND LOWER(content) = LOWER(?) LIMIT 1",
+                        (user_id, fact),
+                    ).fetchone()
+                    if duplicate:
+                        con.execute(
+                            "UPDATE memories SET category = ?, importance = 5, updated_at = ? WHERE id = ? AND user_id = ?",
+                            (category, int(time.time()), duplicate["id"], user_id),
+                        )
+                    else:
+                        now = int(time.time())
+                        con.execute(
+                            "INSERT INTO memories(user_id, category, content, importance, created_at, updated_at) VALUES (?, ?, ?, 5, ?, ?)",
+                            (user_id, category, fact, now, now),
+                        )
+                return True
         prompt = (
             "Ты — интеллектуальный менеджер долговременной памяти moAI. Проанализируй всю переданную недавнюю переписку, "
             "а не только последнее сообщение, и сопоставь её с уже сохранёнными фактами. "
@@ -1163,8 +1191,6 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                    VALUES (?, ?, 'pending', 0, ?)""",
                 (user["id"], chat_id, saved_at),
             )
-    if user.get("memory_enabled"):
-        background_tasks.add_task(process_memory_queue, 3)
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id}
 
 
