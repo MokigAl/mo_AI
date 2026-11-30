@@ -25,19 +25,7 @@
   --tint:rgba(0,122,255,.11);
   --shadow:0 10px 28px rgba(35,42,70,.08);
 }
-/* Blur-heavy glass was causing avoidable GPU work on mobile Safari. */
-.glass,.auth,.side,.top,.composer,.memory-panel,.settings-panel,
-.memory-edit-panel,.agent-menu,.tool-folder-menu,.onboarding-card,
-.release-card,.memory-overlay,.memory-edit-overlay,.settings-overlay,.onboarding-overlay{
-  -webkit-backdrop-filter:none!important;
-  backdrop-filter:none!important;
-}
-.side,.top,.composer,.memory-panel,.settings-panel,.memory-edit-panel,
-.agent-menu,.tool-folder-menu,.onboarding-card,.release-card{
-  background:var(--panel)!important;
-  border:1px solid var(--line)!important;
-  box-shadow:var(--shadow);
-}
+/* Glass material is defined once in liquid-glass.css to avoid conflicting overrides. */
 body{background:var(--bg);color:var(--fg)}
 .app,.main{background:var(--bg)}
 .side{background:var(--side)!important}
