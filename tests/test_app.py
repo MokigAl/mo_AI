@@ -209,20 +209,20 @@ def test_chat_history_pagination_returns_latest_then_older_messages(client):
             "INSERT INTO chats(user_id, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id",
             (1, "History", now, now),
         ).fetchone()["id"]
-        for index in range(5):
+        for index in range(45):
             con.execute(
                 "INSERT INTO messages(chat_id, user_id, role, content, created_at) VALUES (?, ?, 'user', ?, ?)",
                 (chat_id, 1, f"message-{index}", now + index),
             )
 
-    latest = client.get(f"/api/chats/{chat_id}?limit=2").json()
-    assert [item["content"] for item in latest["messages"]] == ["message-3", "message-4"]
+    latest = client.get(f"/api/chats/{chat_id}?limit=20").json()
+    assert [item["content"] for item in latest["messages"]] == [f"message-{index}" for index in range(25, 45)]
     assert latest["has_more"] is True
 
     older = client.get(
-        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=2"
+        f"/api/chats/{chat_id}?before={latest['next_before']}&limit=20"
     ).json()
-    assert [item["content"] for item in older["messages"]] == ["message-1", "message-2"]
+    assert [item["content"] for item in older["messages"]] == [f"message-{index}" for index in range(5, 25)]
 
 
 def test_feedback_is_single_choice_per_assistant_message(client):
