@@ -538,7 +538,7 @@ def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch)
     assert used_model == "llama-3.3-70b-versatile"
     assert len(fake.calls) == 2
     assert fake.calls[0]["tool_choice"] == "none"
-    assert fake.calls[0]["reasoning_effort"] == "high"
+    assert fake.calls[0]["reasoning_effort"] == "medium"
     assert "reasoning_effort" not in fake.calls[1]
 
 
