@@ -14,7 +14,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, "DB_PATH", tmp_path / "test.sqlite3")
     monkeypatch.setattr(main, "COOKIE_SECURE", False)
     monkeypatch.setattr(main, "MODEL_API_KEY", "")
-    monkeypatch.setattr(main, "verify_turnstile", lambda token, ip: None)
+    monkeypatch.setattr(main, "verify_turnstile", lambda token, expected_action="register": None)
     main.init_db()
     with TestClient(main.app) as test_client:
         yield test_client
