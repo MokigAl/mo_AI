@@ -48,14 +48,14 @@ def register_account(client, username):
 
 
 def test_register_creates_authenticated_session(client):
-    response = register_account(client.post, "test_user")
+    response = register_account(client, "test_user")
     assert response.status_code == 200
     assert response.json()["username"] == "test_user"
     assert client.get("/api/me").json()["username"] == "test_user"
 
 
 def test_cross_origin_logout_is_rejected(client):
-    register_account(client.post, "csrf_user")
+    register_account(client, "csrf_user")
     response = client.post("/api/logout")
     assert response.status_code == 403
     assert client.get("/api/me").status_code == 200
@@ -79,7 +79,7 @@ def test_login_is_rate_limited(client):
 
 
 def test_failed_model_call_does_not_create_empty_chat(client):
-    register_account(client.post, "chat_user")
+    register_account(client, "chat_user")
     response = client.post(
         "/api/chat",
         headers=same_origin(),
@@ -90,7 +90,7 @@ def test_failed_model_call_does_not_create_empty_chat(client):
 
 
 def test_chat_is_private_to_its_owner(client):
-    first = register_account(client.post, "owner_user")
+    first = register_account(client, "owner_user")
     assert first.status_code == 200
     with main.db() as con:
         now = int(time.time())
@@ -102,7 +102,7 @@ def test_chat_is_private_to_its_owner(client):
 
     second = TestClient(main.app)
     try:
-        register_account(second.post, "other_user")
+        register_account(second, "other_user")
         assert second.get(f"/api/chats/{chat_id}").status_code == 404
     finally:
         second.close()
@@ -110,7 +110,7 @@ def test_chat_is_private_to_its_owner(client):
 
 
 def test_memory_queue_is_persistent_and_processable(client, monkeypatch):
-    register_account(client.post, "memory_user")
+    register_account(client, "memory_user")
     with main.db() as con:
         now = int(time.time())
         chat_id = con.execute(
@@ -162,14 +162,14 @@ def test_rate_limit_counts_atomically_and_resets_after_window(client, monkeypatc
     main.enforce_rate_limit("chat:42", window_seconds=60, max_attempts=3)
 
 def test_logout_revokes_the_current_session(client):
-    register_account(client.post, "logout_user")
+    register_account(client, "logout_user")
     response = client.post("/api/logout", headers=same_origin())
     assert response.status_code == 200
     assert client.get("/api/me").status_code == 401
 
 
 def test_removed_agents_are_migrated_to_anna_and_rejected_as_choices(client):
-    register_account(client.post, "agent_migration")
+    register_account(client, "agent_migration")
     with main.db() as con:
         con.execute(
             "UPDATE users SET preferences_json = ? WHERE username = ?",
@@ -204,7 +204,7 @@ def test_removed_agents_are_migrated_to_anna_and_rejected_as_choices(client):
 
 
 def test_personalization_settings_are_validated_and_persisted(client):
-    register_account(client.post, "settings_user")
+    register_account(client, "settings_user")
     updated = client.patch(
         "/api/settings",
         headers=same_origin(),
@@ -225,7 +225,7 @@ def test_personalization_settings_are_validated_and_persisted(client):
 
 
 def test_chat_history_pagination_returns_latest_then_older_messages(client):
-    register_account(client.post, "history_user")
+    register_account(client, "history_user")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -249,7 +249,7 @@ def test_chat_history_pagination_returns_latest_then_older_messages(client):
 
 
 def test_feedback_is_single_choice_per_assistant_message(client):
-    register_account(client.post, "feedback_user")
+    register_account(client, "feedback_user")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -268,7 +268,7 @@ def test_feedback_is_single_choice_per_assistant_message(client):
     assert second.status_code == 409
 
 def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
-    register_account(client.post, "agent_history")
+    register_account(client, "agent_history")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -293,7 +293,7 @@ def test_chat_history_keeps_the_agent_that_wrote_each_answer(client):
     assert older["messages"][0]["agent"] == "nikita"
 
 def test_retention_cleanup_removes_old_chats_but_keeps_personal_memory(client):
-    register_account(client.post, "retention_user")
+    register_account(client, "retention_user")
     now = int(time.time())
     old_time = now - main.CHAT_RETENTION_DAYS * 86400 - 1
     with main.db() as con:
@@ -393,7 +393,7 @@ def test_ios_keyboard_and_header_stability_rules():
 
 
 def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
-    register_account(client.post, "split_agents")
+    register_account(client, "split_agents")
     now = int(time.time())
     with main.db() as con:
         chat_id = con.execute(
@@ -431,7 +431,7 @@ def test_legacy_mixed_agent_chat_is_split_without_losing_messages(client):
 
 
 def test_export_endpoint_is_removed(client):
-    register_account(client.post, "no_export")
+    register_account(client, "no_export")
     assert client.get("/api/export").status_code == 404
 
 
@@ -507,7 +507,7 @@ def test_model_request_retries_tool_call_failure_with_text_fallback(monkeypatch)
 
 
 def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
-    register_account(client.post, "agent_learning")
+    register_account(client, "agent_learning")
     now = int(time.time())
     with main.db() as con:
         mark_chat = con.execute(
@@ -562,7 +562,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
 
 
 def test_memory_can_be_added_and_cleared(client):
-    register_account(client.post, "memory_manage")
+    register_account(client, "memory_manage")
     created = client.post(
         "/api/memory",
         headers=same_origin(),
@@ -583,7 +583,7 @@ def test_memory_can_be_added_and_cleared(client):
 
 
 def test_manual_memory_rejects_sensitive_content(client):
-    register_account(client.post, "memory_sensitive")
+    register_account(client, "memory_sensitive")
     response = client.post(
         "/api/memory",
         headers=same_origin(),
@@ -593,7 +593,7 @@ def test_manual_memory_rejects_sensitive_content(client):
 
 
 def test_release_notes_version_is_saved_per_account(client):
-    register_account(client.post, "release_notes_user")
+    register_account(client, "release_notes_user")
     updated = client.patch(
         "/api/settings",
         headers=same_origin(),
@@ -610,7 +610,7 @@ def test_release_notes_version_is_saved_per_account(client):
 
 
 def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monkeypatch):
-    register_account(client.post, "anna_rules")
+    register_account(client, "anna_rules")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     async def fake_completion(api_client, messages, model, agent):
@@ -631,7 +631,7 @@ def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monke
 
 
 def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, monkeypatch):
-    register_account(client.post, "anna_vision")
+    register_account(client, "anna_vision")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
     monkeypatch.setattr(main, "MOAI_MODEL_NAME", "moai-anna-test")
@@ -893,7 +893,7 @@ def test_anna_retries_zai_temporary_overload(monkeypatch):
 
 
 def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client, monkeypatch):
-    register_account(client.post, "anna_no_provider")
+    register_account(client, "anna_no_provider")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
     monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
     monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "")
@@ -909,7 +909,7 @@ def test_anna_requires_explicit_provider_key_and_does_not_reuse_mark_key(client,
 
 
 def test_anna_setting_is_allowed(client):
-    register_account(client.post, "anna_settings")
+    register_account(client, "anna_settings")
     response = client.patch(
         "/api/settings",
         headers=same_origin(),
