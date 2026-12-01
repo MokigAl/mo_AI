@@ -1104,6 +1104,7 @@ def init_db():
             con.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_owner_doc ON document_chunks(user_id, document_id, chunk_index)")
             con.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_search ON document_chunks USING GIN (to_tsvector('simple', content))")
             con.execute("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_json TEXT")
+            con.execute("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_model TEXT")
             con.execute("""CREATE TABLE IF NOT EXISTS chat_documents (
                 chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
                 document_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -1141,6 +1142,8 @@ def init_db():
             chunk_columns = {row["name"] for row in con.execute("PRAGMA table_info(document_chunks)").fetchall()}
             if "embedding_json" not in chunk_columns:
                 con.execute("ALTER TABLE document_chunks ADD COLUMN embedding_json TEXT")
+            if "embedding_model" not in chunk_columns:
+                con.execute("ALTER TABLE document_chunks ADD COLUMN embedding_model TEXT")
             try:
                 con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(user_id UNINDEXED, document_id UNINDEXED, chunk_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')")
                 con.execute("""CREATE TRIGGER IF NOT EXISTS document_chunks_ai AFTER INSERT ON document_chunks BEGIN
@@ -1993,8 +1996,8 @@ def search_document_chunks_semantic(user_id, vector, document_ids=None, limit=30
     with db() as con:
         sql = """SELECT c.id AS chunk_id, c.document_id, c.location, c.content, c.embedding_json, d.filename
                  FROM document_chunks c JOIN documents d ON d.id = c.document_id
-                 WHERE c.user_id = ? AND c.embedding_json IS NOT NULL"""
-        params = [user_id]
+                 WHERE c.user_id = ? AND c.embedding_json IS NOT NULL AND c.embedding_model = ?"""
+        params = [user_id, DOCUMENT_EMBEDDING_MODEL]
         if ids:
             sql += " AND c.document_id IN (" + ",".join("?" for _ in ids) + ")"
             params.extend(ids)
@@ -2160,10 +2163,11 @@ async def upload_document(data: DocumentUpload, request: Request, user=Depends(c
         document_id = cursor.fetchone()["id"]
         for index, chunk in enumerate(chunks):
             row = con.execute(
-                """INSERT INTO document_chunks(document_id, user_id, chunk_index, location, content, created_at, embedding_json)
-                   VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                """INSERT INTO document_chunks(document_id, user_id, chunk_index, location, content, created_at, embedding_json, embedding_model)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
                 (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now,
-                 json.dumps(embeddings[index], separators=(",", ":")) if embeddings else None),
+                 json.dumps(embeddings[index], separators=(",", ":")) if embeddings else None,
+                 DOCUMENT_EMBEDDING_MODEL if embeddings else None),
             ).fetchone()
     return {"ok": True, "id": document_id, "filename": filename, "page_count": page_count if suffix == ".pdf" else None, "chunk_count": len(chunks), "extracted_chars": sum(len(str(item["content"])) for item in chunks)}
 
