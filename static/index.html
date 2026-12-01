@@ -91,7 +91,12 @@
           <div class="settings-field"><label for="settingNickname">Как к тебе обращаться</label><input id="settingNickname" maxlength="40" placeholder="Имя или ник"></div>
           <div class="settings-field full"><label for="settingAbout">О тебе</label><textarea id="settingAbout" maxlength="1000" placeholder="Интересы, занятия, цели"></textarea></div>
         </div>
-        <div class="settings-quick-actions"><button class="secondary" type="button" onclick="showMemory()">Управление памятью <span>↗</span></button><button class="secondary" type="button" onclick="openChatHistory()">История чатов <span>↗</span></button></div>
+        <div class="settings-quick-actions"><button class="secondary" type="button" onclick="openChatHistory()">История чатов <span>↗</span></button></div>
+      </section>
+      <section class="settings-card settings-memory-card">
+        <div class="settings-card-heading"><span class="settings-card-icon">✧</span><div><h3>Память</h3><p>Что moAI может учитывать в будущих разговорах</p></div></div>
+        <div class="location-setting-row"><div><strong>Использовать сохранённую память</strong><p class="settings-hint">Разреши ИИ учитывать полезные сведения из прошлых бесед. Ты можешь в любой момент выключить память или изменить отдельные записи.</p><div id="settingMemoryStatus" class="location-status" role="status">Загружаем состояние памяти…</div></div><label class="memory-switch"><input id="settingMemoryEnabled" type="checkbox" onchange="toggleMemoryFromSettings(this.checked)"><span></span></label></div>
+        <button class="secondary" type="button" onclick="showMemory()">Управление воспоминаниями <span>↗</span></button>
       </section>
       <section class="settings-card settings-account-card">
         <div class="settings-card-heading"><span class="settings-card-icon">◉</span><div><h3>Аккаунт и безопасность</h3><p>Профиль и доступ к аккаунту</p></div></div>
