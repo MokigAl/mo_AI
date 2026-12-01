@@ -21,7 +21,7 @@ from psycopg.rows import dict_row
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -279,6 +279,53 @@ async def request_model_completion(client, messages, model, agent="mark"):
     response.raise_for_status()
     return response.json(), used_model
 
+
+async def stream_model_completion(messages, model, agent="mark"):
+    """Yield user-facing text deltas from an OpenAI-compatible streaming provider."""
+    if agent == "anna":
+        base_url, api_key, configured_model = anna_provider_config()
+        if not base_url or not api_key:
+            raise RuntimeError("Anna has no configured model provider.")
+        model = configured_model
+    else:
+        base_url, api_key = MODEL_BASE_URL.rstrip("/"), MODEL_API_KEY
+    body = {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": {"mark": 500, "anna": 3600}.get(agent, 500), "stream": True}
+    if (urlsplit(base_url).hostname or "").lower() == "api.groq.com" and agent == "mark":
+        body["tool_choice"] = "none"
+        if model.startswith("openai/gpt-oss-"):
+            body["reasoning_effort"] = "medium"
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    endpoint = base_url.rstrip("/") + "/chat/completions"
+    timeout = httpx.Timeout(180.0, connect=10.0, read=180.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", endpoint, headers=headers, json=body) as response:
+            if response.status_code >= 400:
+                await response.aread()
+                response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                payload_text = line[5:].strip()
+                if payload_text == "[DONE]":
+                    break
+                try:
+                    payload = json.loads(payload_text)
+                except (TypeError, ValueError):
+                    continue
+                choices = payload.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    yield content
+                elif isinstance(content, list):
+                    for part in content:
+                        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str) and part["text"]:
+                            yield part["text"]
+
+def sse_event(event, payload):
+    return "event: " + event + "\ndata: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
 WEB_SEARCH_ENABLED = os.getenv("WEB_SEARCH_ENABLED", "true").lower() == "true"
 WEB_SEARCH_MAX_RESULTS = 5
 WEB_PAGE_MAX_CHARS = 7000
