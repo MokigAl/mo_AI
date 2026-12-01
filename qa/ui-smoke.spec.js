@@ -271,7 +271,7 @@ test('photo picker accepts video and media controls stay Anna-only', async ({ pa
 });
 
 
-test('archive and settings expose the refreshed premium grouping', async ({ page }) => {
+test('history and Configure expose the refreshed premium grouping', async ({ page }) => {
   await page.locator('#historyButton').click();
   await expect(page.locator('.archive-eyebrow')).toBeVisible();
   await expect(page.locator('.archive-list-heading')).toContainText('Недавние чаты');
