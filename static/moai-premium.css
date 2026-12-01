@@ -2119,3 +2119,17 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 @media(prefers-reduced-motion:reduce){.settings-card,.chatitem,.moai-gallery-card{transition:none!important}}
 
 #app.archive-view #sidebar.archive-media-mode .archive-list-heading{display:none!important}
+
+/* Unified Configure workspace and separated chat history/gallery navigation */
+.personality-controls{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:12px 0 20px}
+.personality-range{display:grid;grid-template-columns:1fr auto;align-items:center;gap:8px;padding:13px 15px;border:1px solid var(--line);border-radius:15px;background:var(--surface);font-size:13px}
+.personality-range output{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:700}
+.personality-range input{grid-column:1/-1;width:100%;accent-color:var(--accent);margin:3px 0}
+.location-preference-card,.settings-memory-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:12px;padding:15px;border:1px solid var(--line);border-radius:16px;background:var(--surface);margin:10px 0 18px}
+.location-preference-copy p,.settings-memory-card p{color:var(--muted);font-size:12px;line-height:1.55;margin:5px 0 0}
+.location-preference-status{grid-column:1/-1;color:var(--muted);font-size:12px}
+#locationRefresh{grid-column:1/-1;justify-self:start}
+.settings-memory-card button{white-space:nowrap}
+#historyButton{min-width:40px;font-size:21px}
+#liquidGlassDock button[data-view=gallery] svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+@media(max-width:650px){.personality-controls{grid-template-columns:1fr}.settings-memory-card{grid-template-columns:1fr}.settings-memory-card button{justify-self:start}.location-preference-card{grid-template-columns:1fr auto}}
