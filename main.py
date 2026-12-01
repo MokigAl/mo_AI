@@ -1111,6 +1111,19 @@ async def poll_emergency_region(region=""):
         await poll_emergency_source(source, source.get("region") or region or "Россия")
 
 
+async def retry_recent_emergency_pushes():
+    if not emergency_vapid_ready():
+        return
+    cutoff = int(time.time()) - 6 * 3600
+    with db() as con:
+        rows = con.execute(
+            "SELECT id FROM emergency_events WHERE severity = 'urgent' AND published_at >= ? AND published_at <= ? ORDER BY published_at DESC LIMIT 100",
+            (cutoff, int(time.time())),
+        ).fetchall()
+    for row in rows:
+        await notify_emergency_event(row["id"])
+
+
 async def emergency_worker():
     while True:
         try:
@@ -1128,6 +1141,7 @@ async def emergency_worker():
             await poll_emergency_region("")
             for region in sorted(regions):
                 await poll_emergency_region(region)
+            await retry_recent_emergency_pushes()
         except asyncio.CancelledError:
             raise
         except Exception as exc:
