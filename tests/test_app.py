@@ -1190,6 +1190,31 @@ def test_new_account_is_usable_immediately_without_email_verification(client):
     assert client.get("/api/chats").status_code == 200
 
 
+def test_account_password_change_requires_current_password_and_revokes_old_credentials(client):
+    assert register_account(client, "password_change").status_code == 200
+    headers = same_origin()
+    wrong = client.patch(
+        "/api/account/password", headers=headers,
+        json={"current_password": "wrong-password-123", "new_password": "new-strong-password-456"},
+    )
+    assert wrong.status_code == 401
+    weak = client.patch(
+        "/api/account/password", headers=headers,
+        json={"current_password": "strong-password-123", "new_password": "password123456"},
+    )
+    assert weak.status_code == 400
+    changed = client.patch(
+        "/api/account/password", headers=headers,
+        json={"current_password": "strong-password-123", "new_password": "new-strong-password-456"},
+    )
+    assert changed.status_code == 200
+    assert client.get("/api/me").status_code == 200
+    old_login = client.post("/api/login", headers=headers, json={"username": "password_change", "password": "strong-password-123"})
+    assert old_login.status_code == 401
+    new_login = client.post("/api/login", headers=headers, json={"username": "password_change", "password": "new-strong-password-456"})
+    assert new_login.status_code == 200
+
+
 def test_account_deletion_removes_user_and_revokes_session(client):
     assert register_account(client, "delete_me").status_code == 200
     with main.db() as con:
