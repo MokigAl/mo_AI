@@ -287,13 +287,14 @@ def test_personalization_settings_are_validated_and_persisted(client):
     assert saved["location_enabled"] is True
     assert saved["location_lat"] == 55.75
 
-    register_account(client, "settings_location_missing")
-    invalid_location = client.patch(
-        "/api/settings",
-        headers=same_origin(),
-        json={"location_enabled": True},
-    )
-    assert invalid_location.status_code == 422
+    with TestClient(main.app) as location_client:
+        register_account(location_client, "settings_location_missing")
+        invalid_location = location_client.patch(
+            "/api/settings",
+            headers=same_origin(),
+            json={"location_enabled": True},
+        )
+        assert invalid_location.status_code == 422
     invalid_slider = client.patch(
         "/api/settings",
         headers=same_origin(),
