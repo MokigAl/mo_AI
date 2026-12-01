@@ -65,6 +65,18 @@ def test_gemini_image_response_parser_rejects_missing_image():
     with pytest.raises(main.ImageGenerationError, match="не вернул изображение"):
         main.parse_gemini_image_response({"candidates": [{"content": {"parts": [{"text": "No image"}]}}]})
 
+def test_gemini_image_response_parser_reports_candidate_safety_finish_reason():
+    import pytest
+    with pytest.raises(main.ImageGenerationError, match="проверку безопасности"):
+        main.parse_gemini_image_response({"candidates": [{"finishReason": "IMAGE_SAFETY", "content": {"parts": []}}]})
+
+
+def test_generic_image_subject_prompts_for_clarification():
+    prompt, clarification = main.extract_image_generation_prompt("Нарисуй что-нибудь красивое")
+    assert prompt == ""
+    assert "Что именно" in clarification
+
+
 
 def test_task_guidance_activates_real_code_and_beginner_workflows():
     code = main.build_task_guidance_prompt("Помоги исправить ошибку в Python-коде")
