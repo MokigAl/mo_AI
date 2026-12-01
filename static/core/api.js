@@ -15,8 +15,9 @@
     await new Promise(resolve=>setTimeout(resolve,350*Math.pow(2,attempt++)));continue;
    }
    if(safeToRetry&&[408,429,500,502,503,504].includes(response.status)&&attempt<2){
-    const header=Number(response.headers.get('Retry-After'));
-    const delay=Number.isFinite(header)&&header>0?Math.min(header*1000,8000):350*Math.pow(2,attempt);
+    const retryHeader=response.headers.get('Retry-After');
+    const seconds=retryHeader&&/^\\d+(?:\\.\\d+)?$/.test(retryHeader)?Number(retryHeader):retryHeader?Math.max(0,(Date.parse(retryHeader)-Date.now())/1000):0;
+    const delay=seconds>0?Math.min(seconds*1000,8000):350*Math.pow(2,attempt);
     await new Promise(resolve=>setTimeout(resolve,delay));attempt++;continue;
    }
    break;
@@ -27,7 +28,8 @@
   const html=/<!doctype|<html|<head|<body|<script|<style/i.test(detail)||/text\/html/i.test(response.headers.get('content-type')||'')||/^\s*(?:<!doctype html|<html\b)/i.test(raw);
   if(!response.ok){
    let message='';
-   if(response.status===502)message='Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.';
+   if(response.status===429){const retryHeader=response.headers.get('Retry-After');const seconds=retryHeader&&/^\\d+(?:\\.\\d+)?$/.test(retryHeader)?Math.ceil(Number(retryHeader)):retryHeader?Math.max(1,Math.ceil((Date.parse(retryHeader)-Date.now())/1000)):0;message=detail||('Слишком много запросов. '+(seconds?'Попробуй снова через '+seconds+' сек.':'Подожди немного и попробуй снова.'));}
+   else if(response.status===502)message='Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.';
    else if(response.status===503)message='Сервис moAI временно недоступен (503). Попробуй ещё раз чуть позже.';
    else if(!html&&detail.length>0&&detail.length<500)message=detail;
    else if(html)message='Сервер вернул страницу ошибки вместо ответа. Попробуй обновить страницу.';
