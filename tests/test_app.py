@@ -414,7 +414,7 @@ def test_frontend_api_handles_proxy_html_errors_without_exposing_markup():
     assert "const api=window.moAIApi" in app_bundle
     assert "window.moAIMarkdown={renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}" in markdown
     assert "raw.slice(0,180)" not in frontend
-    styles = "".join((root / "static" / path).read_text(encoding="utf-8") for path in ("app.css", "app-experience.css", "moai-premium.css"))
+    styles = (root / "static" / "moai-premium.css").read_text(encoding="utf-8")
     assert ".side{position:fixed!important}" in styles
     assert ".top{position:sticky!important;top:0}" in styles
     assert "padding-bottom:78px" not in styles
@@ -430,12 +430,13 @@ def test_health_endpoint_checks_database(client):
 def test_frontend_is_split_into_cacheable_assets(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert '/static/app.css?v=' in page.text
+    assert '/static/moai-premium.css?v=' in page.text
+    assert page.text.count('rel="stylesheet"') == 1
     assert "/static/app.js?v=" in page.text
     assert "<style>" not in page.text
     assert "<script>" not in page.text
 
-    stylesheet = client.get("/static/app.css")
+    stylesheet = client.get("/static/moai-premium.css")
     script = client.get("/static/app.js")
     api_client = client.get("/static/core/api.js")
     markdown = client.get("/static/core/markdown.js")
@@ -454,7 +455,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert "timeoutMs:180000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
-    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    css_path = Path(__file__).resolve().parents[1] / "static" / "moai-premium.css"
     css = css_path.read_text(encoding="utf-8")
     assert ":root[data-agent=anna]" in css
     assert ":root[data-agent=mark]" in css
@@ -465,7 +466,7 @@ def test_liquid_glass_agent_palettes_are_present():
     assert "prefers-reduced-motion:reduce" in css
 
 def test_ios_keyboard_and_header_stability_rules():
-    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    css_path = Path(__file__).resolve().parents[1] / "static" / "moai-premium.css"
     js_path = Path(__file__).resolve().parents[1] / "static" / "app.js"
     css = css_path.read_text(encoding="utf-8")
     js = js_path.read_text(encoding="utf-8")
@@ -1024,7 +1025,7 @@ def test_agent_tier_daily_limits_and_visual_permissions():
 def test_video_analysis_is_anna_only_and_frame_based():
     root = Path(__file__).resolve().parents[1]
     js = (root / "static" / "app.js").read_text(encoding="utf-8")
-    css = (root / "static" / "app.css").read_text(encoding="utf-8")
+    css = (root / "static" / "moai-premium.css").read_text(encoding="utf-8")
     html = (root / "static" / "index.html").read_text(encoding="utf-8")
     assert "extractVideoFrames" in js
     assert "Анализ видео доступен только Анне." in js
@@ -1215,10 +1216,11 @@ def test_turnstile_rejects_expired_or_reused_token_with_actionable_message(monke
 def test_liquid_glass_experience_assets_are_served(client):
     page = client.get("/")
     assert page.status_code == 200
-    assert "/static/app-experience.css?v=" in page.text
+    assert "/static/moai-premium.css?v=" in page.text
+    assert "/static/app-experience.css?v=" not in page.text
     assert "/static/app-experience.js?v=" in page.text
     assert "/static/app.js?v=" in page.text
-    for asset in ("/static/app-experience.css", "/static/app-experience.js"):
+    for asset in ("/static/moai-premium.css", "/static/app-experience.js"):
         response = client.get(asset)
         assert response.status_code == 200
         assert response.content
