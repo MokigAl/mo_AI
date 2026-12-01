@@ -139,7 +139,7 @@ const App={
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
     const releaseObserver=new MutationObserver(removeWhatsNew);releaseObserver.observe(document.body,{childList:true,subtree:true});
-    Store.loadPreferences();UI.createGallery();UI.addDockItem();UI.addExportButton();UI.injectAppearanceControls();
+    Store.loadPreferences();UI.injectAppearanceControls();
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','videoInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
