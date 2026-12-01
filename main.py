@@ -264,6 +264,11 @@ def save_generated_image_exchange(data, user, agent, message, answer, image_byte
 
 
 async def handle_image_generation(data, user, message, agent, validated_images):
+    if not ANNA_IMAGE_API_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Генерация изображений не настроена. Добавь ANNA_IMAGE_API_KEY (ключ Google Gemini API) в переменные окружения Render.",
+        )
     enforce_rate_limit("imagegen:" + str(user["id"]), window_seconds=600, max_attempts=4)
     prompt, clarification = extract_image_generation_prompt(message, bool(validated_images))
     if clarification:
