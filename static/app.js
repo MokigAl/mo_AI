@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
 function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
@@ -36,7 +36,7 @@ function tabs(){
  const login=mode==='login';
  $('loginTab').style.opacity=login?1:.55;$('regTab').style.opacity=login?.55:1;
  $('loginTab').setAttribute('aria-selected',String(login));$('regTab').setAttribute('aria-selected',String(!login));
- $('authBtn').textContent=login?'Войти':'Создать аккаунт';
+ $('authBtn').textContent=login?(window.moAIi18n?.translate('login','Войти')||'Войти'):(window.moAIi18n?.translate('register','Создать аккаунт')||'Создать аккаунт');
  $('password').autocomplete=login?'current-password':'new-password';
  $('password').minLength=login?8:12;
  $('password').placeholder=login?'Твой пароль':'Не менее 12 символов';
@@ -47,7 +47,7 @@ function rememberAccount(username){const items=[username,...getKnownAccounts().f
 async function authSubmit(e){
  e.preventDefault();$('authBtn').disabled=true;$('authError').textContent='';
  try{
-  const data={username:$('username').value.trim(),password:$('password').value};
+  const data={username:$('username').value.trim(),password:$('password').value,...(mode==='register'?{interface_language:$('registrationLanguage')?.value||'auto'}:{})};
   const result=await api('/api/'+(mode==='register'?'register':'login'),{method:'POST',body:JSON.stringify(data)});
   rememberAccount(result.username||data.username);$('password').value='';await start();
  }catch(e){$('authError').textContent=e.message}
@@ -292,8 +292,8 @@ async function toggleTheme(){
  catch(e){applyTheme(previous);notify('Не удалось сохранить тему: '+e.message)}
  finally{themeSaving=false;$('themeToggle').disabled=false}
 }
-async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
-function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingFormat').value=v.response_format||'markdown';$('settingFormality').value=v.formality_level??35;$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingFriendliness').value=v.personality_friendliness??70;$('settingEnthusiasm').value=v.personality_enthusiasm??60;$('settingStructure').value=v.personality_structure??55;$('settingPersonalityEmojis').value=v.personality_emojis??35;$('settingLocationEnabled').checked=!!v.location_enabled;$('settingLocationLat').value=v.location_lat??'';$('settingLocationLon').value=v.location_lon??'';$('locationStatus').textContent=v.location_enabled?'Местоположение включено':'Местоположение выключено';$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;$('settingImportantAlerts').checked=v.important_alerts_enabled!==false;$('settingEmergencyAssistance').checked=v.emergency_assistance_enabled!==false;$('settingUseEmojis').checked=v.use_emojis!==false;updatePersonalityOutputs();updateAgentDescription();applyAgentUI()}
+async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings();window.moAIi18n?.apply(userSettings.interface_language||'auto')}catch(e){console.warn('Could not load personalization settings',e)}}
+function fillSettings(){const v=userSettings;if($('settingInterfaceLanguage'))$('settingInterfaceLanguage').value=v.interface_language||'auto';if($('settingResponseLanguage'))$('settingResponseLanguage').value=v.response_language||'auto';$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingFormat').value=v.response_format||'markdown';$('settingFormality').value=v.formality_level??35;$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingFriendliness').value=v.personality_friendliness??70;$('settingEnthusiasm').value=v.personality_enthusiasm??60;$('settingStructure').value=v.personality_structure??55;$('settingPersonalityEmojis').value=v.personality_emojis??35;$('settingLocationEnabled').checked=!!v.location_enabled;$('settingLocationLat').value=v.location_lat??'';$('settingLocationLon').value=v.location_lon??'';$('locationStatus').textContent=v.location_enabled?'Местоположение включено':'Местоположение выключено';$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;$('settingImportantAlerts').checked=v.important_alerts_enabled!==false;$('settingEmergencyAssistance').checked=v.emergency_assistance_enabled!==false;$('settingUseEmojis').checked=v.use_emojis!==false;updatePersonalityOutputs();updateAgentDescription();applyAgentUI()}
 function openSettings(){closeMemory();closeProfile(false);toggleHistory(false);fillSettings();loadMemoryPreference();loadStylePresets();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
 function openProfile(){closeMemory();$('settingsOverlay').classList.add('hidden');toggleHistory(false);$('profileOverlay').classList.remove('hidden')}
 function closeProfile(updateRoute=true){$('profileOverlay')?.classList.add('hidden');if(updateRoute&&window.moAIExperience?.Router?.current==='profile')window.moAIExperience.Router.go('chat')}
@@ -338,10 +338,10 @@ async function saveSettings(event){
  event.preventDefault();
  if($('settingLocationEnabled').checked&&(!$('settingLocationLat').value||!$('settingLocationLon').value)){$('settingsStatus').textContent='Сначала разреши браузеру определить местоположение.';return;}
  const previousAgent=userSettings.agent||'anna';
- const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,response_format:$('settingFormat').value,formality_level:Number($('settingFormality').value),explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,personality_friendliness:Number($('settingFriendliness').value),personality_enthusiasm:Number($('settingEnthusiasm').value),personality_structure:Number($('settingStructure').value),personality_emojis:Number($('settingPersonalityEmojis').value),use_emojis:$('settingUseEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked,important_alerts_enabled:$('settingImportantAlerts').checked,emergency_assistance_enabled:$('settingEmergencyAssistance').checked,location_enabled:$('settingLocationEnabled').checked,location_lat:$('settingLocationEnabled').checked?Number($('settingLocationLat').value):null,location_lon:$('settingLocationEnabled').checked?Number($('settingLocationLon').value):null};
+ const values={interface_language:$('settingInterfaceLanguage').value,response_language:$('settingResponseLanguage').value,theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,response_format:$('settingFormat').value,formality_level:Number($('settingFormality').value),explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,personality_friendliness:Number($('settingFriendliness').value),personality_enthusiasm:Number($('settingEnthusiasm').value),personality_structure:Number($('settingStructure').value),personality_emojis:Number($('settingPersonalityEmojis').value),use_emojis:$('settingUseEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked,important_alerts_enabled:$('settingImportantAlerts').checked,emergency_assistance_enabled:$('settingEmergencyAssistance').checked,location_enabled:$('settingLocationEnabled').checked,location_lat:$('settingLocationEnabled').checked?Number($('settingLocationLat').value):null,location_lon:$('settingLocationEnabled').checked?Number($('settingLocationLon').value):null};
  const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
  try{
-  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings||values;applyTheme(userSettings.theme);
+  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings||values;applyTheme(userSettings.theme);window.moAIi18n?.apply(userSettings.interface_language||'auto');
   if(previousAgent!==userSettings.agent)await activateAgentChat(userSettings.agent);else applyAgentUI();
   $('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)
  }catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}
@@ -502,13 +502,13 @@ async function openChat(id,options={}){
 }
 async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
 function clearSelectedImages(){
- selectedImages=[];selectedDocuments=[];
+ selectedImages=[];selectedDocuments=[];selectedAudio=null;
  const preview=$('imagePreview');
  if(preview){preview.replaceChildren();preview.classList.add('hidden')}
 }
 function renderSelectedImages(){
  const preview=$('imagePreview');preview.replaceChildren();
- if(!selectedImages.length&&!selectedDocuments.length){preview.classList.add('hidden');return}
+ if(!selectedImages.length&&!selectedDocuments.length&&!selectedAudio){preview.classList.add('hidden');return}
  preview.classList.remove('hidden');
  selectedImages.forEach((item,index)=>{
   const tile=document.createElement('div');tile.className='image-preview-item';
@@ -525,6 +525,7 @@ function renderSelectedImages(){
   remove.onclick=()=>{selectedDocuments.splice(index,1);renderSelectedImages()};
   tile.append(label,name,remove);preview.append(tile);
  });
+ if(selectedAudio){const tile=document.createElement('div');tile.className='document-preview-item audio-preview-item';const label=document.createElement('span');label.className='document-preview-icon';label.textContent='AUDIO';const name=document.createElement('span');name.className='document-preview-name';name.textContent=selectedAudio.name||'Голосовое сообщение';const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить аудио');remove.onclick=()=>{selectedAudio=null;renderSelectedImages()};tile.append(label,name,remove);preview.append(tile)}
 }
 function compressImage(file){
  return new Promise((resolve,reject)=>{
@@ -612,6 +613,23 @@ async function handleVideoSelection(event){
  catch(error){notify(error.message)}finally{button.disabled=false}
 }
 
+async function handleAudioSelection(event){
+ const file=event.target.files?.[0];event.target.value='';if(!file)return;
+ if(file.size>18*1024*1024){notify('Аудиофайл должен быть не больше 18 МБ.');return}
+ if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
+ try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});if(!data.startsWith('data:audio/'))throw Error('Формат аудио не поддерживается.');selectedAudio={data,mime:data.slice(5,data.indexOf(';')),name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
+}
+async function toggleAudioRecording(){
+ if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается этим браузером. Можно прикрепить готовый аудиофайл.');return}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});mediaRecorderChunks=[];mediaRecorder=new MediaRecorder(stream);
+  mediaRecorder.ondataavailable=event=>{if(event.data?.size)mediaRecorderChunks.push(event.data)};
+  mediaRecorder.onerror=()=>{stream.getTracks().forEach(track=>track.stop());mediaRecorder=null;notify('Не удалось записать голосовое сообщение.')};
+  mediaRecorder.onstop=async()=>{stream.getTracks().forEach(track=>track.stop());const type=mediaRecorder?.mimeType||'audio/webm';const blob=new Blob(mediaRecorderChunks,{type});mediaRecorder=null;mediaRecorderChunks=[];if(blob.size>18*1024*1024){notify('Запись больше 18 МБ. Запиши короче.');return}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось подготовить запись.'));reader.readAsDataURL(blob)});selectedAudio={data,mime:type.split(';')[0],name:'voice-message.'+(type.includes('mp4')?'m4a':'webm')};renderSelectedImages();$('voiceBtn').classList.remove('is-recording');$('voiceBtn').innerHTML=iconSvg('mic');notify('Голосовое сообщение добавлено.')}catch(error){notify(error.message)}};
+  mediaRecorder.start(1000);$('voiceBtn').classList.add('is-recording');$('voiceBtn').innerHTML=iconSvg('square');notify('Идёт запись. Нажми кнопку ещё раз, чтобы завершить.');
+ }catch(error){notify(error.name==='NotAllowedError'?'Разреши доступ к микрофону в браузере.':'Не удалось включить микрофон: '+error.message)}
+}
 async function handleFileSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if(userSettings.agent==='mark'){notify('Марк может работать только с фотографиями.');return}
@@ -704,7 +722,7 @@ async function send(e){
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
  const editingId=editingMessageId;
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
- if(!message&&!selectedImages.length&&!selectedDocuments.length)return;
+ if(!message&&!selectedImages.length&&!selectedDocuments.length&&!selectedAudio)return;
  if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  const previousMedia=requestChatId?(chatMediaContext.get(requestChatId)||[]):[];
@@ -715,10 +733,10 @@ async function send(e){
  const reusingDocuments=!selectedDocuments.length&&previousDocuments.length>0;
  const hasVideoFrames=mediaForRequest.some(item=>item.fromVideo);
  const frameTimes=mediaForRequest.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');
- const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))
+ const finalMessage=(message||(selectedAudio?'Расшифруй и проанализируй приложенное голосовое сообщение.':requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))
   +(reusingMedia?'\n\nУчитывай также фото или кадры видео, которые пользователь отправлял ранее в этом чате.':'')+(reusingDocuments?'\n\nПродолжи анализ документов, приложенных ранее в этом чате.':'')
   +(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
- const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=documentsForRequest.map(item=>({...item})),requestLibraryDocumentIds=activeLibraryDocumentIds.slice();
+ const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=documentsForRequest.map(item=>({...item})),requestLibraryDocumentIds=activeLibraryDocumentIds.slice(),requestAudio=selectedAudio?{...selectedAudio}:null;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
  const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):''));
  if(requestImages.length&&userWrap){
@@ -736,7 +754,7 @@ async function send(e){
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  let streamedText='';
  try{
-  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,documents:requestDocuments,document_ids:requestLibraryDocumentIds,...(editingId?{edit_message_id:editingId}:{})})},token=>{
+  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:240000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,documents:requestDocuments,document_ids:requestLibraryDocumentIds,...(requestAudio?{audio_data:requestAudio.data,audio_mime:requestAudio.mime,audio_name:requestAudio.name}:{}),...(editingId?{edit_message_id:editingId}:{})})},token=>{
    streamedText+=token;
    if(stillShowingRequest()){
     wait.textContent=streamedText;
@@ -1025,18 +1043,18 @@ async function clearAllMemory(){
   document.addEventListener('focusin',event=>{if(event.target===prompt)update()});
   document.addEventListener('focusout',event=>{if(event.target===prompt)requestAnimationFrame(update)});
 })();;
-$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('fileInput').addEventListener('change',handleFileSelection);$('libraryDocumentInput')?.addEventListener('change',uploadLibraryDocuments);
+$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('fileInput').addEventListener('change',handleFileSelection);$('audioInput')?.addEventListener('change',handleAudioSelection);$('libraryDocumentInput')?.addEventListener('change',uploadLibraryDocuments);
 $('photoAttachBtn').innerHTML=iconSvg('plus');
 $('photoAttachBtn').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();toggleMediaMenu()});
 $('mediaMenu')?.querySelectorAll('[data-media-action]').forEach(item=>item.addEventListener('click',event=>{
  event.preventDefault();event.stopPropagation();
- const inputId={camera:'cameraInput',photos:'galleryInput',files:'fileInput'}[item.dataset.mediaAction];
+ const inputId={camera:'cameraInput',photos:'galleryInput',files:'fileInput',audio:'audioInput'}[item.dataset.mediaAction];
  if(inputId)openMediaPicker(inputId);
 }));
 $('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('messages').addEventListener('click',event=>{const action=event.target.closest('[data-prompt]');if(!action)return;const prompt=$('prompt');prompt.value=action.dataset.prompt||'';resizeComposer();prompt.focus()});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
+$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').addEventListener('click',toggleAudioRecording);$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
 
 // moAI AI chat engine.
