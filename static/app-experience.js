@@ -130,7 +130,8 @@ const Router={
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
     if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
-    if(view==='history'||view==='gallery'){this.current=view;if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab(view==='gallery'?'media':'chats');this.setActive(view==='gallery'?'gallery':'chat');return}
+    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('chat');return}
+    if(view==='gallery'){if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.current='gallery';this.setArchiveTab('media');this.setActive('gallery');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     this.setArchiveTab('chats');$('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
@@ -156,8 +157,8 @@ const App={
       UI.renderGallery();
     });
     window.addEventListener('moai:history-toggle',event=>{
-      if(event.detail?.open){if(Router.current!=='gallery')Router.current='history';Router.setArchiveTab(Router.current==='gallery'?'media':'chats')}
-      else if(Router.current==='history'){Router.current='chat';Router.setArchiveTab('chats')}
+      if(event.detail?.open){Router.current='history';Router.setArchiveTab('chats')}
+      else if(Router.current==='history'||Router.current==='gallery'){Router.current='chat';Router.setArchiveTab('chats')}
     });
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
