@@ -568,7 +568,8 @@ async function extractVideoFrames(file){
   await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Не удалось открыть видео.'));});
   if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>180)throw Error('Пока можно анализировать видео длительностью до 3 минут.');
   const frames=[];
-  for(const ratio of [0.03,0.2,0.37,0.54,0.71,0.94]){\n   const time=Math.max(0,Math.min(video.duration-.05,video.duration*ratio));
+  for(const ratio of [0.03,0.2,0.37,0.54,0.71,0.94]){
+   const time=Math.max(0,Math.min(video.duration-.05,video.duration*ratio));
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>finish(Error('Видео слишком долго обрабатывается. Попробуй короткий MP4 или WebM.')),12000);
     const finish=error=>{clearTimeout(timer);video.removeEventListener('seeked',onSeeked);video.removeEventListener('error',onError);error?reject(error):resolve()};
