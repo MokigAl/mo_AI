@@ -120,6 +120,8 @@ function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(docu
 function applyAgentUI(){
  const a=userSettings.agent==='mark'?'mark':'anna',name=a==='mark'?'Марк':'Анна';
  document.documentElement.dataset.agent=a;
+ const mediaPicker=$('photoAttachBtn')?.closest('.media-picker');if(mediaPicker)mediaPicker.hidden=a!=='anna';
+ const legacyVideo=$('videoBtn');if(legacyVideo)legacyVideo.hidden=a!=='anna';
  const badge=$('agentBadge');
  if(badge){
   badge.dataset.agent=a;
@@ -417,17 +419,21 @@ async function handleImageSelection(event){
  const files=[...(event.target.files||[])];event.target.value='';
  if(!files.length)return;
  if((userSettings.agent||'anna')!=='anna'){notify('Фото и видео доступны только Анне.');return}
- if(selectedImages.length+files.length>3){notify('За один запрос можно добавить не больше 3 фото.');return}
- const button=$('photoAttachBtn');
- button.disabled=true;
+ const button=$('photoAttachBtn');if(button)button.disabled=true;
  try{
   for(const file of files){
-   if(!file.type.startsWith('image/'))throw Error('Можно выбрать только изображения.');
-   selectedImages.push({data:await compressImage(file)});
+   if(file.type.startsWith('video/')){
+    const frames=await extractVideoFrames(file);
+    if(selectedImages.length+frames.length>3)throw Error('За один запрос можно добавить не больше 3 фото или кадров видео.');
+    selectedImages.push(...frames);
+   }else if(file.type.startsWith('image/')){
+    if(selectedImages.length>=3)throw Error('За один запрос можно добавить не больше 3 фото или кадров видео.');
+    selectedImages.push({data:await compressImage(file)});
+   }else throw Error('Выбери изображение или видео.');
   }
   renderSelectedImages();
  }catch(error){notify(error.message)}
- finally{button.disabled=false}
+ finally{if(button)button.disabled=false}
 }
 
 async function extractVideoFrames(file){
@@ -459,7 +465,7 @@ async function handleVideoSelection(event){
  if((userSettings.agent||'anna')!=='anna'){notify('Анализ видео доступен только Анне.');return}
  if(!file.type.startsWith('video/')){notify('Выбери видеофайл.');return}
  const button=$('photoAttachBtn');if(button)button.disabled=true;
- try{selectedImages=await extractVideoFrames(file);renderSelectedImages()}
+ try{const frames=await extractVideoFrames(file);if(frames.length+selectedImages.length>3)throw Error('За один запрос можно добавить не больше 3 фото или кадров видео.');selectedImages.push(...frames);renderSelectedImages()}
  catch(error){notify(error.message)}finally{if(button)button.disabled=false}
 }
 
@@ -644,7 +650,7 @@ async function clearAllMemory(){
     window.addEventListener('resize',update,{passive:true});
   }
 })();
-$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('fileInput').addEventListener('change',handleFileSelection);$('photoAttachBtn').innerHTML=iconSvg('plus');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
+$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('fileInput').addEventListener('change',handleFileSelection);$('photoAttachBtn').innerHTML=iconSvg('plus');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
 $('prompt').addEventListener('input',resizeComposer);$('prompt').addEventListener('focus',()=>{if(window.matchMedia('(max-width:760px)').matches)$('app').classList.add('keyboard-open');document.body.classList.add('keyboard-open')});$('prompt').addEventListener('blur',()=>{$('app').classList.remove('keyboard-open');document.body.classList.remove('keyboard-open')});$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
