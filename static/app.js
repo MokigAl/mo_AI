@@ -406,27 +406,6 @@ function sendChatSuggestion(text,answerContent){
 function syncResponseModeButtons(){
  document.querySelectorAll('.response-mode-action').forEach(button=>button.classList.toggle('selected',button.dataset.responseLength===userSettings.response_length));
 }
-async function saveMessageToMemory(content,button){
- const normalized=String(content||'').replace(/\s+/g,' ').trim().slice(0,500);
- if(normalized.length<2){notify('В сообщении недостаточно текста для памяти.');return}
- button.disabled=true;
- try{
-  await api('/api/memory',{method:'POST',body:JSON.stringify({content:normalized,category:'context'})});
-  button.innerHTML=iconSvg('check');button.title='Сохранено в память';notify('Добавлено в память');
- }catch(error){
-  if(/уже есть/i.test(error.message)){button.innerHTML=iconSvg('check');button.title='Уже в памяти';notify('Эта запись уже есть в памяти')}
-  else{button.disabled=false;notify(error.message)}
- }
-}function startVoiceInput(){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){notify('Голосовой ввод пока не поддерживается этим браузером. Попробуй Chrome или используй диктовку клавиатуры.');return}if(voiceRecognition){voiceRecognition.stop();return}const recognition=new SpeechRecognition();voiceRecognition=recognition;recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;$('voiceBtn').classList.add('listening');$('voiceBtn').innerHTML='●';recognition.onresult=e=>{const transcript=e.results[0][0].transcript;$('prompt').value=($('prompt').value.trim()+' '+transcript).trim()};recognition.onerror=()=>{};recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')};try{recognition.start()}catch(e){voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')}}
-
-function memoryCategoryForMessage(value){
- const text=String(value||'').toLowerCase();
- if(/проект|разрабатываю|создаю|делаю игру|приложени|сайт/.test(text))return 'project';
- if(/хочу|цель|планирую|мечтаю|стремлюсь/.test(text))return 'goal';
- if(/люблю|нравится|предпочитаю|не люблю|мой любим|мне важно/.test(text))return 'preference';
- if(/интересуюсь|увлекаюсь|фанат|интерес/.test(text))return 'interest';
- return 'context';
-}
 function followupSuggestionsFor(question,answer){
  const q=String(question||'').toLowerCase(),a=String(answer||'').toLowerCase();
  if(/код|программ|ошибк|рефактор|функци[яи]|api\b/.test(q+' '+a)||/\\x60\\x60\\x60/.test(q+' '+a))return ['Покажи исправленный вариант целиком','Добавь тесты и обработку ошибок','Объясни изменения как для новичка'];
