@@ -140,6 +140,9 @@ def parse_gemini_image_response(payload):
     if not isinstance(candidates, list):
         raise ImageGenerationError("Модель не вернула результат генерации. Попробуй изменить описание.")
     for candidate in candidates:
+        finish_reason = str(candidate.get("finishReason") or "").upper() if isinstance(candidate, dict) else ""
+        if finish_reason in {"IMAGE_SAFETY", "SAFETY", "BLOCKLIST"}:
+            raise ImageGenerationError("Изображение не прошло проверку безопасности генератора. Измени описание и попробуй снова.")
         content = candidate.get("content") if isinstance(candidate, dict) else None
         parts = content.get("parts", []) if isinstance(content, dict) else []
         for part in parts:
