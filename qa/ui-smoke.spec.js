@@ -206,6 +206,11 @@ test('agent switcher persists selection and updates the active agent UI', async 
   await expect(page.locator('#composerAgentCaption')).toContainText('текстовый режим');
   await expect(page.locator('.composer .media-picker')).toBeHidden();
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#moaiGalleryScreen .moai-gallery-empty button')).toBeHidden();
+  await expect(page.locator('#moaiGalleryScreen .moai-gallery-actions button:first-child')).toBeHidden();
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
   await expect(page.locator('#voiceBtn')).toBeVisible();
   await expect(page.locator('#messages .welcome h1')).toHaveText('Привет! Я Марк.');
   await expect(page.locator('#prompt')).not.toBeFocused();
