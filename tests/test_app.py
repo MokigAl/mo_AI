@@ -1644,3 +1644,10 @@ def test_public_link_extraction_and_emergency_search_routing():
     assert links == ["https://example.com/a", "https://example.org/b"]
     assert main.should_search_web("Почему воет сирена в Москве?")
     assert main.should_search_web("Есть ли сейчас тревога в регионе?")
+
+
+def test_chat_input_accepts_optional_edit_message_id():
+    request = main.ChatInput(message="Новая формулировка", chat_id=7, edit_message_id=42)
+    assert request.edit_message_id == 42
+    with pytest.raises(Exception):
+        main.ChatInput(message="Пустой ID", chat_id=7, edit_message_id=0)
