@@ -883,13 +883,13 @@ def detect_message_language(message, fallback="ru"):
         if re.search(r"[ґҐєЄїЇ]", value):
             return "uk"
         return "ru"
-    if detect_language and len(value) >= 20:
+    if detect_language and len(value) >= 4:
         try:
             detected = detect_language(value)
+            aliases = {"zh": "zh-CN", "zh-cn": "zh-CN", "zh-tw": "zh-CN", "nb": "no", "nn": "no", "iw": "he"}
+            detected = aliases.get(detected, detected)
             if detected in SUPPORTED_LANGUAGE_CODES:
                 return detected
-            if detected == "zh":
-                return "zh-CN"
         except Exception:
             pass
     return fallback if fallback in SUPPORTED_LANGUAGE_CODES else "en"
