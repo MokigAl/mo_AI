@@ -2106,9 +2106,10 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     if streaming:
         async def event_stream():
             answer_parts = []
+            used_stream_model = selected_model
             try:
                 try:
-                    async for token in stream_model_completion(messages, selected_model, agent):
+                    async for token in stream_model_completion(messages, used_stream_model, agent):
                         answer_parts.append(token)
                         yield sse_event("token", {"text": token})
                 except httpx.HTTPStatusError:
@@ -2117,7 +2118,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
                     # Some compatible gateways do not implement SSE. Preserve availability
                     # through the established completion path, including provider failover.
                     async with httpx.AsyncClient(timeout=httpx.Timeout(150.0, connect=10.0)) as fallback_client:
-                        fallback_payload, selected_model = await request_model_completion(fallback_client, messages, selected_model, agent)
+                        fallback_payload, used_stream_model = await request_model_completion(fallback_client, messages, used_stream_model, agent)
                     fallback_answer = fallback_payload["choices"][0]["message"]["content"]
                     if not isinstance(fallback_answer, str) or not fallback_answer.strip():
                         raise ValueError("Провайдер вернул пустой ответ.")
@@ -2152,7 +2153,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
                     message_id = assistant_row["id"]
                     if user.get("memory_enabled"):
                         con.execute("INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at) VALUES (?, ?, 'pending', 0, ?)", (user["id"], chat_id, saved_at))
-                print(f"moAI streaming timing: preparation={model_started - request_started:.2f}s; total={time.monotonic() - request_started:.2f}s; agent={agent}; model_name={selected_model}")
+                print(f"moAI streaming timing: preparation={model_started - request_started:.2f}s; total={time.monotonic() - request_started:.2f}s; agent={agent}; model_name={used_stream_model}")
                 yield sse_event("done", {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent})
             except asyncio.CancelledError:
                 raise
