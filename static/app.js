@@ -34,6 +34,7 @@ const {renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}=window.moAIMarkd
 window.moAIi18n?.fill($('registrationLanguage'));
 window.moAIi18n?.fill($('settingInterfaceLanguage'));
 window.moAIi18n?.fill($('settingResponseLanguage'));
+window.moAIi18n?.apply('auto');
 $('registrationLanguage')?.addEventListener('change',event=>window.moAIi18n?.apply(event.target.value));
 $('settingInterfaceLanguage')?.addEventListener('change',event=>window.moAIi18n?.apply(event.target.value));
 
@@ -65,6 +66,7 @@ async function start(){
   updateAgentDescription();
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
   if(userSettings.onboarding_completed===false)showOnboarding();
+  if(new URLSearchParams(location.search).get('view')==='emergency')setTimeout(showEmergencyCenter,350);
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
 function resetAccountView(){chatMediaContext.clear();chatDocumentContext.clear();window.moAIActiveUsername='';window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>'}
