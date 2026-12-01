@@ -70,6 +70,7 @@ function toggleHistory(open){
  app.classList.toggle('archive-view',!!open);
  sidebar.classList.toggle('mobile-open',!!open);
  if(scrim)scrim.classList.toggle('visible',false);
+ if(!open&&window.moAIExperience?.Router?.current==='history')window.moAIExperience.Router.current='chat';
  const dock=document.getElementById('liquidGlassDock');
  dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='archive')button.setAttribute('aria-current',open?'page':'false');else if(open)button.removeAttribute('aria-current');else if(button.dataset.view==='chat')button.setAttribute('aria-current','page')});
 }
@@ -118,14 +119,23 @@ async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').v
 function iconSvg(name){const paths={sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>',agents:'<rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/>',settings:'<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',memory:'<path d="M9 3H5a2 2 0 0 0-2 2v4h3v6H3v4a2 2 0 0 0 2 2h4v-3h6v3h4a2 2 0 0 0 2-2v-4h-3V9h3V5a2 2 0 0 0-2-2h-4v3H9V3Z"/><path d="M9 9h6v6H9z"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
 function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
 function applyAgentUI(){
- const a=userSettings.agent||'anna',name=a==='mark'?'Марк':'Анна';
+ const a=userSettings.agent==='mark'?'mark':'anna',name=a==='mark'?'Марк':'Анна';
  document.documentElement.dataset.agent=a;
- $('agentBadge').dataset.agent=a;
- $('agentBadge').innerHTML=iconSvg('agents')+'<span class="agent-picker-dot"></span>';
- $('agentBadge').setAttribute('aria-label','Выбрать агента. Сейчас: '+name);
- $('agentBadge').title='Выбрать агента · '+name;
+ const badge=$('agentBadge');
+ if(badge){
+  badge.dataset.agent=a;
+  badge.innerHTML=iconSvg('agents')+'<span class="agent-picker-name">'+name+'</span><span class="agent-picker-dot"></span><span class="agent-picker-chevron" aria-hidden="true">⌄</span>';
+  badge.setAttribute('aria-label','Выбрать агента. Сейчас: '+name);
+  badge.title='Выбрать агента · '+name;
+ }
  $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Напиши сообщение Марку…';
- document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>button.classList.toggle('active',button.dataset.agent===a));
+ document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>{
+  const selected=button.dataset.agent===a;
+  button.classList.toggle('active',selected);
+  button.setAttribute('aria-checked',String(selected));
+  const status=button.querySelector('.agent-option-status');
+  if(status)status.textContent=selected?'Выбран':'Выбрать';
+ });
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
   welcome.querySelector('.welcome-mark').textContent=a==='anna'?'✦':'М';
@@ -133,7 +143,7 @@ function applyAgentUI(){
   welcome.querySelector('p').textContent=a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?';
  }
 }
-function toggleAgentMenu(){const menu=$('agentMenu');menu.classList.toggle('hidden');$('agentBadge').setAttribute('aria-expanded',String(!menu.classList.contains('hidden')))}
+function toggleAgentMenu(){const menu=$('agentMenu'),open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('agentBadge').setAttribute('aria-expanded',String(open));if(open){applyAgentUI();menu.querySelector('button.active')?.focus()}}
 async function activateAgentChat(agent){
  clearSelectedImages();chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
  $('chatSearch').value='';
@@ -144,25 +154,27 @@ async function activateAgentChat(agent){
 let agentSwitchBusy=false;
 async function selectAgent(agent){
  if(!['mark','anna'].includes(agent)||agentSwitchBusy)return;
- const previous=userSettings.agent||'anna';
+ const previous=userSettings.agent==='mark'?'mark':'anna';
  $('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false');
  if(previous===agent)return;
  agentSwitchBusy=true;
  const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];
  buttons.forEach(button=>button.disabled=true);
- userSettings.agent=agent;$('settingAgent').value=agent;applyAgentUI();
+ const badge=$('agentBadge');if(badge)badge.disabled=true;
  try{
-  await activateAgentChat(agent);
   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
-  if(result.settings)userSettings={...userSettings,...result.settings,agent};
+  userSettings={...userSettings,...(result.settings||{}),agent};
+  $('settingAgent').value=agent;
+  await activateAgentChat(agent);
+  updateAgentDescription();
   applyAgentUI();
  }catch(error){
   userSettings.agent=previous;$('settingAgent').value=previous;applyAgentUI();
-  try{await activateAgentChat(previous)}catch(restoreError){console.warn('Could not restore previous agent chat',restoreError)}
   notify('Не удалось переключить агента: '+error.message);
  }finally{
   agentSwitchBusy=false;
   buttons.forEach(button=>button.disabled=false);
+  if(badge)badge.disabled=false;
  }
 }
 function toggleMediaMenu(force){
@@ -183,7 +195,7 @@ async function toggleTheme(){
  finally{themeSaving=false;$('themeToggle').disabled=false}
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
-function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
+function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
 function openSettings(){closeMemory();toggleHistory(false);fillSettings();setSettingsTab('settings');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='settings')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
 function setSettingsTab(tab){const selected=['settings','personalization'].includes(tab)?tab:'settings';document.querySelectorAll('[data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===selected));document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.settingsPanel!==selected));}
 async function loadAgentUsage(){try{agentUsage=await api('/api/usage')}catch(error){agentUsage=null;console.warn('Could not load agent usage',error)}}
