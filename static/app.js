@@ -808,32 +808,45 @@ async function clearAllMemory(){
 // Track the iPhone visual viewport without reacting to tiny keyboard/scroll jitter.
 (function syncVisibleViewport(){
   const vv=window.visualViewport;
-  let frame=0,lastHeight=0,lastTop=0;
+  const root=document.documentElement;
+  const prompt=$('prompt');
+  const app=$('app');
+  let frame=0,lastHeight=0,lastTop=0,baselineHeight=0,keyboardOpen=false;
+  const mobile=()=>window.matchMedia('(max-width:760px)').matches;
   const update=()=>{
     if(frame)return;
     frame=requestAnimationFrame(()=>{
       frame=0;
-      const height=Math.max(280,Math.round(vv?vv.height:window.innerHeight));
+      const height=Math.max(240,Math.round(vv?vv.height:window.innerHeight));
       const top=Math.max(0,Math.round(vv?vv.offsetTop:0));
-      // Ignore sub-pixel and toolbar animation noise; it causes needless layout work on iOS.
-      if(Math.abs(height-lastHeight)>=24){
+      if(Math.abs(height-lastHeight)>=1){
         lastHeight=height;
-        document.documentElement.style.setProperty('--app-height',height+'px');
+        root.style.setProperty('--app-height',height+'px');
       }
-      if(Math.abs(top-lastTop)>=4){
+      if(Math.abs(top-lastTop)>=1){
         lastTop=top;
-        document.documentElement.style.setProperty('--viewport-top',top+'px');
+        root.style.setProperty('--viewport-top',top+'px');
       }
+      const focused=!!prompt&&document.activeElement===prompt;
+      if(!keyboardOpen&&!focused)baselineHeight=height;
+      if(mobile()&&focused&&baselineHeight-height>120)keyboardOpen=true;
+      // Keep the keyboard layout during its closing animation; restore the dock only
+      // after the visual viewport has actually expanded again.
+      if(keyboardOpen&&(!mobile()||baselineHeight-height<80))keyboardOpen=false;
+      document.body.classList.toggle('keyboard-open',keyboardOpen);
+      app?.classList.toggle('keyboard-open',keyboardOpen);
     });
   };
   update();
   if(vv){
     vv.addEventListener('resize',update,{passive:true});
     vv.addEventListener('scroll',update,{passive:true});
-  }else{
-    window.addEventListener('resize',update,{passive:true});
   }
-})();
+  window.addEventListener('resize',update,{passive:true});
+  window.addEventListener('orientationchange',()=>{baselineHeight=0;update()},{passive:true});
+  document.addEventListener('focusin',event=>{if(event.target===prompt)update()});
+  document.addEventListener('focusout',event=>{if(event.target===prompt)requestAnimationFrame(update)});
+})();;
 $('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('fileInput').addEventListener('change',handleFileSelection);
 $('photoAttachBtn').innerHTML=iconSvg('plus');
 $('photoAttachBtn').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();toggleMediaMenu()});
@@ -845,7 +858,7 @@ $('mediaMenu')?.querySelectorAll('[data-media-action]').forEach(item=>item.addEv
 $('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('messages').addEventListener('click',event=>{const action=event.target.closest('[data-prompt]');if(!action)return;const prompt=$('prompt');prompt.value=action.dataset.prompt||'';resizeComposer();prompt.focus()});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('prompt').addEventListener('focus',()=>{if(window.matchMedia('(max-width:760px)').matches)$('app').classList.add('keyboard-open');document.body.classList.add('keyboard-open')});$('prompt').addEventListener('blur',()=>{$('app').classList.remove('keyboard-open');document.body.classList.remove('keyboard-open')});$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
+$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
 
 // moAI AI chat engine.
