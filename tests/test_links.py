@@ -27,6 +27,17 @@ def test_extract_message_urls_ignores_non_urls():
     assert main.extract_message_urls("Просто текст без ссылок") == []
 
 
+def test_extract_context_urls_reuses_link_for_explicit_follow_up():
+    history = [
+        {"role": "user", "content": "Разбери https://example.com/article"},
+        {"role": "assistant", "content": "Краткий пересказ страницы."},
+    ]
+    assert main.extract_context_urls("А какие выводы в этой статье?", history) == [
+        "https://example.com/article"
+    ]
+    assert main.extract_context_urls("Привет, как дела?", history) == []
+
+
 def test_page_metadata_parser_reads_title_and_description():
     parser = main.PageMetadataParser()
     parser.feed(
