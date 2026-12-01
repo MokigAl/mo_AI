@@ -100,7 +100,7 @@ button{transition:background .12s,border-color .12s}
   .side{border-radius:0 18px 18px 0!important}
 }
 @media(max-width:360px){
-  .composer{grid-template-columns:34px 34px minmax(0,1fr) 34px 34px 34px;gap:4px;padding:6px}
+  .composer{grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:6px}
   .composer .photo-action,.composer #videoBtn,.composer #voiceBtn,.composer #sendBtn{width:36px;height:38px;min-width:36px;min-height:38px}
   .composer .agent-picker-button{font-size:11px}
 }
@@ -142,7 +142,7 @@ button{transition:background .12s,border-color .12s}
 }
 
 @media(max-width:760px){
- .composer{grid-template-columns:40px 40px minmax(0,1fr) 40px 40px 40px}
+ .composer{grid-template-columns:repeat(5,minmax(0,1fr))}
 }
 
 @media(max-width:360px){
