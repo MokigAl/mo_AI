@@ -557,11 +557,61 @@ async function handleFileSelection(event){
   prompt.value=next;resizeComposer();prompt.focus();notify('Текст файла добавлен в сообщение.');
  }catch(error){notify('Не удалось прочитать файл: '+error.message)}
 }
-async function send(e){
+
+const MOAI_TIMERS_KEY='moai_active_timers_v1';
+let moaiTimerInterval=null;
+function readMoaiTimers(){try{return JSON.parse(localStorage.getItem(MOAI_TIMERS_KEY)||'[]').filter(t=>t&&Number.isFinite(t.dueAt))}catch{return []}}
+function saveMoaiTimers(items){localStorage.setItem(MOAI_TIMERS_KEY,JSON.stringify(items));}
+function formatTimer(ms){const total=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),s=total%60;return [h? h+' ч':null,m?m+' мин':null,s+' сек'].filter(Boolean).join(' ')}
+function renderMoaiTimers(){
+ let host=document.getElementById('moaiTimersPanel');
+ if(!host){host=document.createElement('section');host.id='moaiTimersPanel';host.className='moai-timers-panel';const messages=$('messages');if(messages)messages.parentElement.insertBefore(host,messages);else return}
+ const timers=readMoaiTimers();
+ host.replaceChildren();
+ if(!timers.length){host.classList.add('hidden');return}
+ host.classList.remove('hidden');
+ const heading=document.createElement('div');heading.className='moai-timers-heading';heading.textContent='Активные таймеры';host.append(heading);
+ timers.forEach(timer=>{const row=document.createElement('div');row.className='moai-timer-row';const label=document.createElement('span');label.textContent=timer.label+' · '+formatTimer(timer.dueAt-Date.now());const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Отменить';cancel.onclick=()=>{saveMoaiTimers(readMoaiTimers().filter(t=>t.id!==timer.id));renderMoaiTimers();notify('Таймер отменён')};row.append(label,cancel);host.append(row)});
+}
+function notifyTimerFinished(timer){
+ const text='⏰ Время! '+timer.label;
+ if(typeof addMsg==='function')addMsg('assistant',text,null,null,true,$('messages'),userSettings.agent||'anna');
+ notify(text);
+ if('Notification'in window&&Notification.permission==='granted'){try{new Notification('moAI · Таймер завершён',{body:timer.label,tag:'moai-timer-'+timer.id})}catch{}}
+}
+function checkMoaiTimers(){
+ const timers=readMoaiTimers(),now=Date.now(),active=[];
+ timers.forEach(t=>{if(t.dueAt<=now){notifyTimerFinished(t)}else active.push(t)});
+ if(active.length!==timers.length)saveMoaiTimers(active);
+ renderMoaiTimers();
+ if(!active.length&&moaiTimerInterval){clearInterval(moaiTimerInterval);moaiTimerInterval=null}
+}
+function ensureMoaiTimerTicker(){if(!moaiTimerInterval)moaiTimerInterval=setInterval(checkMoaiTimers,1000);checkMoaiTimers()}
+function parseTimerCommand(text){
+ const raw=(text||'').trim();
+ if(/^(активные таймеры|покажи таймеры|какие таймеры активны)$/i.test(raw))return {list:true};
+ if(/^(отмени все таймеры|отменить все таймеры)$/i.test(raw))return {cancelAll:true};
+ const match=raw.match(/(?:таймер(?:\s+на)?|напомни\s+через)\s+(\d+)\s*(секунд(?:у|ы)?|сек|минут(?:у|ы)?|мин|час(?:а|ов)?|ч)(?:\s*[-—:,]?\s*(.*))?/i);
+ if(!match)return null;
+ const amount=Math.max(1,Math.min(10080,Number(match[1]))),unit=match[2].toLowerCase();
+ const multiplier=/^(сек|секунд)/.test(unit)?1000:/^(мин|минут)/.test(unit)?60000:3600000;
+ const label=(match[3]||(/помодоро/i.test(raw)?'Помодоро':'Таймер')).trim().slice(0,120);
+ return {duration:amount*multiplier,label};
+}
+async function handleTimerCommand(text){
+ const parsed=parseTimerCommand(text);if(!parsed)return false;
+ if(parsed.list){const timers=readMoaiTimers();addMsg('assistant',timers.length?'Активные таймеры:\\n'+timers.map(t=>'• '+t.label+' — '+formatTimer(t.dueAt-Date.now())).join('\\n'):'Активных таймеров нет.');renderMoaiTimers();return true}
+ if(parsed.cancelAll){saveMoaiTimers([]);renderMoaiTimers();addMsg('assistant','Все таймеры отменены.');return true}
+ const timer={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),dueAt:Date.now()+parsed.duration,label:parsed.label};
+ const timers=readMoaiTimers();timers.push(timer);saveMoaiTimers(timers);ensureMoaiTimerTicker();
+ if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
+ addMsg('assistant','⏱️ Таймер установлен: **'+parsed.label+'**. Сработает через '+formatTimer(parsed.duration)+'. Он будет работать, пока moAI открыт в этом браузере.');renderMoaiTimers();return true;
+}
+\nasync function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
- if(!message&&!selectedImages.length)return;
+ if(!message&&!selectedImages.length)return;\n if(message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
