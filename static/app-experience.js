@@ -96,7 +96,7 @@ const UI={
     actions.insertBefore(button,actions.firstChild);
   },
   injectAppearanceControls(){
-    const panel=document.querySelector('[data-settings-panel=personalization]');if(!panel||$('experienceAppearance'))return;
+    const panel=document.querySelector('.settings-hub-content');if(!panel||$('experienceAppearance'))return;
     const card=document.createElement('div');card.id='experienceAppearance';card.className='experience-appearance-card';
     const title=document.createElement('div');title.className='experience-appearance-title';title.textContent='Внешний вид приложения';
     const row=document.createElement('div');row.className='experience-appearance-row';const label=document.createElement('label');label.htmlFor='experienceGlassStrength';label.textContent='Эффект стекла';
