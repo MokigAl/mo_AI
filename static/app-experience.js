@@ -17,7 +17,7 @@ const Store={
   remove(id){const index=this.attachments.findIndex(item=>item.id===id);if(index<0)return;const [item]=this.attachments.splice(index,1);try{URL.revokeObjectURL(item.url)}catch{}UI.renderGallery()},
   clear(){this.attachments.forEach(item=>{try{URL.revokeObjectURL(item.url)}catch{}});this.attachments=[];UI.renderGallery()},
   loadPreferences(){
-    try{this.glass=Math.max(35,Math.min(90,Number(localStorage.getItem('moai_glass_strength')||68)));this.reduceMotion=localStorage.getItem('moai_reduce_motion')==='1'}catch{}
+    try{this.glass=Math.max(0,Math.min(90,Number(localStorage.getItem('moai_glass_strength')||55)));this.reduceMotion=localStorage.getItem('moai_reduce_motion')==='1'}catch{}
     this.applyPreferences();
   },
   applyPreferences(){
