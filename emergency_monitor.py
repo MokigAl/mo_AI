@@ -9,20 +9,20 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 REGION_CATALOG = {
-    "Республика Мордовия": {"code": "13", "host": "13.mchs.gov.ru", "channel": "https://max.ru/id1326192116_gos", "channel_name": "МЧС Мордовии"},
-    "Республика Татарстан": {"code": "16", "host": "16.mchs.gov.ru", "channel": "https://max.ru/mchs_tatarstan", "channel_name": "ГУ МЧС России по Республике Татарстан"},
-    "Республика Башкортостан": {"code": "02", "host": "02.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Удмуртская Республика": {"code": "18", "host": "18.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Чувашская Республика": {"code": "21", "host": "21.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Республика Марий Эл": {"code": "12", "host": "12.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Кировская область": {"code": "43", "host": "43.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Нижегородская область": {"code": "52", "host": "52.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Оренбургская область": {"code": "56", "host": "56.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Пензенская область": {"code": "58", "host": "58.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Пермский край": {"code": "59", "host": "59.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Самарская область": {"code": "63", "host": "63.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Саратовская область": {"code": "64", "host": "64.mchs.gov.ru", "channel": "", "channel_name": ""},
-    "Ульяновская область": {"code": "73", "host": "73.mchs.gov.ru", "channel": "", "channel_name": ""},
+    "Республика Мордовия": {"code": "13", "host": "13.mchs.gov.ru", "news_path": "/deyatelnost/press-sluzhba/vse-novosti", "channel": "https://max.ru/id1326192116_gos", "channel_name": "МЧС Мордовии"},
+    "Республика Татарстан": {"code": "16", "host": "16.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "https://max.ru/mchs_tatarstan", "channel_name": "ГУ МЧС России по Республике Татарстан"},
+    "Республика Башкортостан": {"code": "02", "host": "02.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Удмуртская Республика": {"code": "18", "host": "18.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Чувашская Республика": {"code": "21", "host": "21.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Республика Марий Эл": {"code": "12", "host": "12.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Кировская область": {"code": "43", "host": "43.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Нижегородская область": {"code": "52", "host": "52.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Оренбургская область": {"code": "56", "host": "56.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Пензенская область": {"code": "58", "host": "58.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Пермский край": {"code": "59", "host": "59.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Самарская область": {"code": "63", "host": "63.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Саратовская область": {"code": "64", "host": "64.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
+    "Ульяновская область": {"code": "73", "host": "73.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
 }
 NATIONAL_SOURCE = {
     "name": "МЧС России",
@@ -145,7 +145,7 @@ def get_region_sources(region):
     if config:
         sources.append({
             "name": config["channel_name"],
-            "url": f"https://{config['host']}/deyatelnost/press-centr/vse-novosti",
+            "url": f"https://{config['host']}{config.get('news_path', '/deyatelnost/press-centr/vse_novosti')}",
             "channel": config["channel"],
             "channel_name": config["channel_name"],
             "region": region,
