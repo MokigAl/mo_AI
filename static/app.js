@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false;
+let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
 function showAppDialog(message,{prompt=false,defaultValue=''}={}){
@@ -90,7 +90,8 @@ async function authSubmit(e){
 async function start(){
  try{
   const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
-  const results=await Promise.allSettled([loadSettings(),loadChats()]);
+  const results=await Promise.allSettled([loadSettings(),loadChats(),loadAgentUsage()]);
+  updateAgentDescription();
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
   if(userSettings.onboarding_completed===false)showOnboarding();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
@@ -219,7 +220,17 @@ async function loadSettings(){try{userSettings=await api('/api/settings');applyT
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
 function openSettings(){closeMemory();toggleHistory(false);fillSettings();setSettingsTab('settings');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='settings')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
 function setSettingsTab(tab){const selected=['settings','personalization'].includes(tab)?tab:'settings';document.querySelectorAll('[data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===selected));document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.settingsPanel!==selected));}
-function updateAgentDescription(){const descriptions={anna:'Главный агент moAI · Самый мощный универсальный помощник. Глубокий анализ, математика, программирование, исследования, фото и видео. До 15 запросов в день.',mark:'Обычный помощник · Короткие ответы на повседневные вопросы. Без дневного лимита.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
+async function loadAgentUsage(){try{agentUsage=await api('/api/usage')}catch(error){agentUsage=null;console.warn('Could not load agent usage',error)}}
+function updateAgentDescription(){
+ const agent=$('settingAgent').value==='anna'?'anna':'mark';
+ const descriptions={anna:'Главный агент moAI · Глубокий анализ, математика, программирование, исследования, фото и видео.',mark:'Повседневный помощник moAI · Короткие ответы на обычные вопросы.'};
+ const usage=agentUsage?.agents?.[agent];
+ let quota='';
+ if(usage){quota=usage.unlimited?' Без дневного лимита.':` Сегодня использовано ${usage.used} из ${usage.limit}; осталось ${usage.remaining}. Сброс по UTC.`}
+ else if(agent==='anna')quota=' Не удалось загрузить дневной лимит.';
+ $('agentDescription').textContent=descriptions[agent]+quota;
+ const badge=$('agentBadge');if(badge){const base='Выбрать агента. Сейчас: '+(agent==='anna'?'Анна':'Марк');badge.setAttribute('aria-label',base+(usage&&!usage.unlimited?'; осталось запросов сегодня: '+usage.remaining:''));badge.title=base+(usage&&!usage.unlimited?' · осталось '+usage.remaining+' запросов сегодня':'')}
+}
 $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.5.0';
