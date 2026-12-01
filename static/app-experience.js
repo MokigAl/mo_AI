@@ -132,7 +132,7 @@ const Router={
     if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('archive');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     $('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
-    this.setActive('chat');window.dispatchEvent(new CustomEvent('moai:glass-view',{detail:{view:'chat'}}));
+    this.setActive('chat');
   }
 };
 function removeWhatsNew(){
