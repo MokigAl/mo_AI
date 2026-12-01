@@ -44,12 +44,34 @@ test('settings opens as a full-screen page and can return to chat', async ({ pag
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
 
-test('mobile keyboard keeps the dock available without covering the composer', async ({ page }) => {
-  await page.locator('#prompt').focus();
+test('mobile keyboard hides the dock and keeps every composer control in the visible viewport', async ({ page }) => {
+  const initialHeight = await page.evaluate(() => window.visualViewport.height);
+  await page.evaluate(() => {
+    const viewport = window.visualViewport;
+    Object.defineProperty(viewport, 'height', { configurable: true, value: 430 });
+    document.querySelector('#prompt').focus();
+    viewport.dispatchEvent(new Event('resize'));
+  });
   await expect(page.locator('#app')).toHaveClass(/keyboard-open/);
-  await expect(page.locator('#liquidGlassDock')).toBeVisible();
+  await expect(page.locator('#liquidGlassDock')).toBeHidden();
+  const composer = await page.locator('#chatForm').boundingBox();
+  const visibleHeight = await page.evaluate(() => window.visualViewport.height);
+  expect(composer).not.toBeNull();
+  expect(composer.y + composer.height).toBeLessThanOrEqual(visibleHeight + 1);
+  for (const selector of ['#photoAttachBtn', '#agentBadge', '#voiceBtn', '#sendBtn']) {
+    const control = await page.locator(selector).boundingBox();
+    expect(control).not.toBeNull();
+    expect(control.y).toBeGreaterThanOrEqual(composer.y);
+    expect(control.y + control.height).toBeLessThanOrEqual(composer.y + composer.height + 1);
+  }
   await page.locator('#prompt').blur();
+  await page.evaluate(height => {
+    const viewport = window.visualViewport;
+    Object.defineProperty(viewport, 'height', { configurable: true, value: height });
+    viewport.dispatchEvent(new Event('resize'));
+  }, initialHeight);
   await expect(page.locator('#app')).not.toHaveClass(/keyboard-open/);
+  await expect(page.locator('#liquidGlassDock')).toBeVisible();
 });
 
 test('login logo is compact and visible on dark background', async ({ page }) => {
