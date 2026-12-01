@@ -210,8 +210,10 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect(page.locator('.composer .media-picker')).toBeHidden();
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="gallery"]').click();
-  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeHidden();
-  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
+  await expect(page.locator('#galleryAddBtn')).toBeEnabled();
+  await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await expect(page.locator('#galleryAddBtn')).toBeDisabled();
   await page.locator('#galleryMediaInput').evaluate(input => {
     const file = new File(['image'], 'mark-photo.jpg', { type: 'image/jpeg' });
     const transfer = new DataTransfer();
