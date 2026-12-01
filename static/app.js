@@ -47,7 +47,6 @@ async function start(){
   const results=await Promise.allSettled([loadSettings(),loadChats()]);
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
   if(userSettings.onboarding_completed===false)showOnboarding();
-  else $('settingsStatus')?.textContent;
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
 function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
