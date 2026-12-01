@@ -1030,9 +1030,11 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert "extractVideoFrames" in js
     assert "Анализ видео доступен только Анне." in js
     assert "кадры из одного видео" in js
-    assert ":root[data-agent=anna] .composer #videoBtn" in css
-    assert ":root[data-agent=nikita] .composer #videoBtn" not in css
-    assert 'id="videoInput"' in html
+    assert "Анализ видео доступен только Анне." in js
+    assert ":root[data-agent=mark] .composer .media-picker{display:none!important}" in css
+    assert 'id="fileInput"' in html
+    assert 'id="videoBtn"' not in html
+    assert 'id="videoInput"' not in html
 
 
 def test_anna_falls_back_to_zai_when_gemini_rejects_image_payload(monkeypatch):
@@ -1438,3 +1440,23 @@ def test_registration_rejects_repetitive_password(client):
     )
     assert response.status_code == 400
     assert "предсказуем" in response.json()["detail"]
+
+
+def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
+    root = Path(__file__).resolve().parents[1]
+    html = (root / "static" / "index.html").read_text(encoding="utf-8")
+    app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    experience = (root / "static" / "app-experience.js").read_text(encoding="utf-8")
+    css = (root / "static" / "moai-premium.css").read_text(encoding="utf-8")
+
+    assert 'data-archive-tab="chats"' in html and 'data-archive-tab="media"' in html
+    assert "sidebar.insertBefore(screen,$('sideFooter'))" in experience
+    assert "Router.go('gallery')" not in experience
+    assert "addDockItem" not in experience
+    assert "Router.current='history'" not in app_js
+    assert 'id="composer-toolbar"' not in html
+    assert 'id="composerAgentCaption"' in html
+    assert 'id="fileInput"' in html
+    assert "function handleFileSelection" in app_js
+    assert ".composer-input-row" in css
+    assert "#mediaMenu button" in css
