@@ -614,7 +614,8 @@ async function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
- if(!message&&!selectedImages.length)return;\n if(message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
+ if(!message&&!selectedImages.length)return;
+ if(message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
