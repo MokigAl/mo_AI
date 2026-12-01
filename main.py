@@ -1064,7 +1064,7 @@ async def poll_emergency_source(source, region):
                         continue
                     detail = OfficialPageParser(str(detail_response.url))
                     detail.feed(detail_response.text[:1_000_000])
-                    published_at = get_publication_timestamp(detail)
+                    published_at = get_publication_timestamp(detail, region)
                     # No explicit, timezone-aware publication timestamp = no current alert and no push.
                     if published_at is None or published_at > now + 300 or published_at < now - 48 * 3600:
                         continue
