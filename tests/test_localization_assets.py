@@ -116,3 +116,26 @@ def test_account_management_uses_active_locale_translations():
                 "changeId", "deleteAccount", "currentPassword", "newPassword",
                 "changePassword", "selected", "choose"):
         assert f"uiText('{key}'" in app
+
+
+def test_welcome_screen_copy_is_localized_for_all_31_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    keys_match = re.search(r"const welcomeKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const welcomePacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert {"welcomeEyebrow", "welcomeTitle", "welcomeTitleMark", "welcomeAnna",
+            "welcomeMark", "promptIdea", "promptExplain", "promptPlan"}.issubset(keys)
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert all(all(value.strip() for value in values) for values in packs.values())
+
+
+def test_welcome_screen_uses_locale_strings_for_both_agents():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    for key in ("welcomeEyebrow", "welcomeTitle", "welcomeTitleMark",
+                "welcomeAnna", "welcomeMark", "promptIdea", "promptExplain", "promptPlan"):
+        assert f"uiText('{key}'" in app
