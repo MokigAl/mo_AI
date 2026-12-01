@@ -4,6 +4,8 @@ Only public pages under verified government/MChS domains are configured here.
 Missing publication timestamps or coordinates remain missing; never synthesize them.
 """
 from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+import xml.etree.ElementTree as ET
 from zoneinfo import ZoneInfo
 from html.parser import HTMLParser
 import re
@@ -28,6 +30,7 @@ REGION_CATALOG = {
 NATIONAL_SOURCE = {
     "name": "МЧС России",
     "url": "https://mchs.gov.ru/deyatelnost/press-centr/vse-novosti",
+    "rss_url": "https://mchs.gov.ru/deyatelnost/press-centr/vse-novosti/rss",
     "channel": "https://max.ru/mchs_official",
     "channel_name": "МЧС России",
 }
@@ -193,11 +196,81 @@ def get_region_sources(region):
             sources.append({
                 "name": config["channel_name"] or ("МЧС · " + region),
                 "url": f"https://{config['host']}{path}",
+                "rss_url": f"https://{config['host']}{path.rstrip('/')}/rss",
                 "channel": config["channel"] if index == 0 else "",
                 "channel_name": config["channel_name"] if index == 0 else "",
                 "region": region,
             })
     return sources
+
+
+
+def parse_rss_feed(xml_text, source_url, region=""):
+    """Parse RSS/Atom entries from a configured official MChS feed."""
+    try:
+        root = ET.fromstring(str(xml_text or "")[:2_000_000])
+    except ET.ParseError:
+        return None
+
+    def child_text(node, names):
+        for child in list(node):
+            local = child.tag.rsplit("}", 1)[-1].lower()
+            if local in names:
+                if local == "link" and child.attrib.get("href"):
+                    return child.attrib["href"]
+                return "".join(child.itertext()).strip()
+        return ""
+
+    items = []
+    for node in root.iter():
+        local = node.tag.rsplit("}", 1)[-1].lower()
+        if local not in {"item", "entry"}:
+            continue
+        title = child_text(node, {"title"})
+        link = child_text(node, {"link"})
+        if not link:
+            continue
+        link = urljoin(source_url, link)
+        if not is_allowed_official_url(link):
+            continue
+        description = child_text(node, {"description", "summary", "encoded", "content"})
+        plain_summary = re.sub(r"<[^>]+>", " ", description)
+        plain_summary = re.sub(r"\\s+", " ", plain_summary).strip()[:1000]
+        if not is_alert_text(title + " " + plain_summary):
+            continue
+        date_value = child_text(node, {"pubdate", "published", "updated", "date"})
+        published_at = None
+        if date_value:
+            try:
+                parsed = parsedate_to_datetime(date_value)
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=ZoneInfo(REGION_TIMEZONES.get(region, "Europe/Moscow")))
+                published_at = int(parsed.astimezone(timezone.utc).timestamp())
+            except (TypeError, ValueError, OverflowError):
+                published_at = parse_publication_time(date_value, REGION_TIMEZONES.get(region, "Europe/Moscow"))
+        if published_at is None:
+            continue
+        lat = lon = None
+        for child in node.iter():
+            child_name = child.tag.rsplit("}", 1)[-1].lower()
+            try:
+                if child_name in {"lat", "latitude"}:
+                    lat = float((child.text or "").strip())
+                elif child_name in {"long", "lon", "longitude"}:
+                    lon = float((child.text or "").strip())
+            except (TypeError, ValueError):
+                lat = lon = None
+        if lat is not None and lon is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            lat = lon = None
+        items.append({
+            "title": re.sub(r"\\s+", " ", title).strip()[:300],
+            "url": link,
+            "published_at": published_at,
+            "summary": plain_summary,
+            "latitude": lat,
+            "longitude": lon,
+        })
+    return items
 
 
 def get_publication_timestamp(parser, region=""):
