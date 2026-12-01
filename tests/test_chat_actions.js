@@ -7,7 +7,7 @@ assert.ok(app.includes("copy.title='Скопировать ответ'"),'Copy r
 assert.ok(app.includes("['Полезно',1,'thumbup']")&&app.includes("['Не помогло',-1,'thumbdown']"),'Feedback actions must remain');
 assert.ok(app.includes("edit.onclick=()=>setMessageEdit(messageId,content)"),'Editing own prompt must remain');
 assert.ok(app.includes('user-memory-action')&&app.includes('remember.onclick=async'),'Explicit save-to-memory action must be available');
-assert.ok(app.includes('appendGeneratedImage')&&app.includes('followup-suggestions'),'Generated images and contextual follow-ups must render');
+assert.ok(!app.includes('appendGeneratedImage')&&app.includes('followup-suggestions'),'Image generation UI must be removed while contextual follow-ups remain');
 for(const removed of ["suggestions.className='quick-suggestions'","modeButton.className='secondary response-mode-action'","rememberUser.onclick"])assert.ok(!app.includes(removed),'Removed action still present: '+removed);
 assert.ok(app.includes('syncVisibleViewport'),'Visual viewport synchronization must remain enabled');
 assert.ok(css.includes('body.keyboard-open #liquidGlassDock{display:none!important'),'Dock must yield while the mobile keyboard is open');
