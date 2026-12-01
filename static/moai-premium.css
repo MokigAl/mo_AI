@@ -2059,3 +2059,8 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 /* Mark is text-first: keep every media-import action out of his interface. */
 :root[data-agent=mark] #moaiGalleryScreen .moai-gallery-actions button:first-child,
 :root[data-agent=mark] #moaiGalleryScreen .moai-gallery-empty button{display:none!important}
+
+/* Agent/media guardrails and mobile popover viewport */
+.media-picker[hidden]{display:none!important}
+:root[data-agent=mark] .composer .media-picker{display:none!important}
+@media(max-width:760px){#agentMenu.agent-menu{max-height:min(58dvh,420px);overflow-y:auto}#mediaMenu.media-menu{max-height:58dvh;overflow-y:auto}}
