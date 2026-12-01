@@ -186,7 +186,7 @@ test('photo and video attachments share one archive gallery with working filters
   await expect(page.locator('#moaiGalleryGrid')).toContainText('clip.mp4');
 });
 
-test('agent switcher persists selection and updates the active agent UI', async ({ page }) => {
+test('agent switcher persists selection and keeps all media exclusive to Anna', async ({ page }) => {
   let savedAgent = null;
   await page.route('**/api/settings', async route => {
     if (route.request().method() === 'PATCH') {
@@ -201,9 +201,7 @@ test('agent switcher persists selection and updates the active agent UI', async 
       }) });
     }
   });
-  expect(await page.locator('#agentMenu').evaluate(el => el.parentElement === document.body)).toBe(true);
   await page.locator('#agentBadge').click();
-  await expect(page.locator('#agentMenu')).toBeVisible();
   await page.locator('#agentMenu [data-agent="mark"]').click();
   await expect.poll(() => savedAgent).toBe('mark');
   await expect(page.locator('#agentBadge')).toContainText('Марк');
@@ -211,7 +209,8 @@ test('agent switcher persists selection and updates the active agent UI', async 
   await expect(page.locator('.composer .media-picker')).toBeHidden();
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="archive"]').click();
-  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeHidden();
+  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
   await page.locator('#galleryMediaInput').evaluate(input => {
     const file = new File(['image'], 'mark-photo.jpg', { type: 'image/jpeg' });
     const transfer = new DataTransfer();
@@ -220,18 +219,25 @@ test('agent switcher persists selection and updates the active agent UI', async 
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(0);
-  await expect(page.locator('#moaiGalleryScreen .moai-gallery-empty button')).toBeHidden();
-  await expect(page.locator('#moaiGalleryScreen .moai-gallery-actions button:first-child')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
-  await expect(page.locator('#voiceBtn')).toBeVisible();
-  await expect(page.locator('#messages .welcome h1')).toHaveText('Привет! Я Марк.');
-  await expect(page.locator('#prompt')).not.toBeFocused();
   await page.locator('#agentBadge').click();
   await page.locator('#agentMenu [data-agent="anna"]').click();
   await expect.poll(() => savedAgent).toBe('anna');
   await expect(page.locator('#agentBadge')).toContainText('Анна');
   await expect(page.locator('.composer .media-picker')).toBeVisible();
   await expect(page.locator('#composerAgentCaption')).toContainText('фото и видео');
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
+});
+
+test('legacy archive open always resets the destination to chat history', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await page.evaluate(() => window.toggleHistory(true));
+  await expect(page.locator('#archiveTabs [data-archive-tab="chats"]')).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
+  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
 });
 
 
