@@ -424,6 +424,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
       choices.push(b);
       tools.append(b);
     }
+    const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn';remember.title='Сохранить ответ в память';remember.setAttribute('aria-label','Сохранить ответ в память');remember.innerHTML=iconSvg('bookmark');remember.onclick=async()=>{remember.disabled=true;try{await api('/api/memory',{method:'POST',body:JSON.stringify({content:String(content).replace(/\\s+/g,' ').trim().slice(0,500),category:'context'})});remember.innerHTML=iconSvg('check');remember.title='Сохранено в память';notify('Ответ сохранён в память')}catch(error){remember.disabled=false;notify(error.message)}};tools.append(remember);
     wrap.append(tools);
   }
   target.append(wrap);
@@ -600,6 +601,7 @@ function parseTimerCommand(text){
 }
 async function handleTimerCommand(text){
  const parsed=parseTimerCommand(text);if(!parsed)return false;
+ addMsg('user',text);
  if(parsed.list){const timers=readMoaiTimers();addMsg('assistant',timers.length?'Активные таймеры:\\n'+timers.map(t=>'• '+t.label+' — '+formatTimer(t.dueAt-Date.now())).join('\\n'):'Активных таймеров нет.');renderMoaiTimers();return true}
  if(parsed.cancelAll){saveMoaiTimers([]);renderMoaiTimers();addMsg('assistant','Все таймеры отменены.');return true}
  const timer={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),dueAt:Date.now()+parsed.duration,label:parsed.label};
