@@ -1091,7 +1091,7 @@ async def poll_emergency_source(source, region):
                         ).fetchone()
                     if row:
                         inserted += 1
-                        if severity == "urgent" and now - published_at <= 6 * 3600:
+                        if severity in {"urgent", "warning"} and now - published_at <= 6 * 3600:
                             await notify_emergency_event(row["id"])
                 except (httpx.HTTPError, ValueError, TypeError):
                     continue
@@ -1117,7 +1117,7 @@ async def retry_recent_emergency_pushes():
     cutoff = int(time.time()) - 6 * 3600
     with db() as con:
         rows = con.execute(
-            "SELECT id FROM emergency_events WHERE severity = 'urgent' AND published_at >= ? AND published_at <= ? ORDER BY published_at DESC LIMIT 100",
+            "SELECT id FROM emergency_events WHERE severity IN ('urgent', 'warning') AND published_at >= ? AND published_at <= ? ORDER BY published_at DESC LIMIT 100",
             (cutoff, int(time.time())),
         ).fetchall()
     for row in rows:
