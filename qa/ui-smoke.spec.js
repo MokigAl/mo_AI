@@ -244,6 +244,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await expect(page.locator('#galleryDescription')).toContainText('Режим просмотра');
   await expect(page.locator('#galleryAddBtn')).toBeHidden();
   await expect(page.locator('#galleryClearBtn')).toBeHidden();
   await expect(page.locator('.moai-gallery-remove')).toBeHidden();
