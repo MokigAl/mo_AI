@@ -127,7 +127,7 @@ const Router={
   go(view){
     const allowed=['chat','history','memory','settings'];if(!allowed.includes(view))view='chat';
     $('settingsOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
-    $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');
+    $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
     if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('archive');return}
     if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('archive');return}
