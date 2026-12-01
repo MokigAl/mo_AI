@@ -1,0 +1,39 @@
+(function(){
+ const languages=[
+  ['auto','🌐 Automatic','Автоматически'],['ru','Русский','Русский'],['en','English','English'],['zh-CN','简体中文','简体中文'],['be','Беларуская','Беларуская'],
+  ['es','Español','Español'],['fr','Français','Français'],['de','Deutsch','Deutsch'],['pt','Português','Português'],['ja','日本語','日本語'],['ko','한국어','한국어'],['ar','العربية','العربية'],['hi','हिन्दी','हिन्दी'],['tr','Türkçe','Türkçe'],['it','Italiano','Italiano'],['pl','Polski','Polski'],['uk','Українська','Українська'],['kk','Қазақша','Қазақша'],['uz','Oʻzbekcha','Oʻzbekcha'],['az','Azərbaycanca','Azərbaycanca'],['nl','Nederlands','Nederlands'],['sv','Svenska','Svenska'],['da','Dansk','Dansk'],['fi','Suomi','Suomi'],['no','Norsk','Norsk'],['cs','Čeština','Čeština'],['ro','Română','Română'],['el','Ελληνικά','Ελληνικά'],['he','עברית','עברית'],['id','Bahasa Indonesia','Bahasa Indonesia'],['th','ไทย','ไทย'],['vi','Tiếng Việt','Tiếng Việt']
+ ];
+ const dictionaries={
+  ru:{login:'Войти',register:'Создать аккаунт',username:'Логин',password:'Пароль',authDescription:'Твоя AI-платформа с Анной и Марком',language:'Язык приложения',automatic:'Автоматически',newChat:'Новый чат',documents:'Библиотека документов',emergency:'Оповещения и ЧС',settings:'Настройки',send:'Отправить сообщение',messagePlaceholder:'Напиши сообщение...',languageSettings:'Язык интерфейса',responseLanguage:'Язык ответов ИИ',save:'Сохранить',cancel:'Отмена',refresh:'Обновить',subscribe:'Включить push-уведомления',officialSources:'Официальные источники',map:'Карта угроз',events:'Сообщения и предупреждения',region:'Регион',noEvents:'Нет подтверждённых публикаций за последние 48 часов.',mapDisclaimer:'На карте показываются только координаты, опубликованные официальным источником. Зоны без подтверждённой геометрии не рисуются.'},
+  en:{login:'Sign in',register:'Create account',username:'Username',password:'Password',authDescription:'Your AI platform with Anna and Mark',language:'App language',automatic:'Automatic',newChat:'New chat',documents:'Document library',emergency:'Alerts & emergencies',settings:'Settings',send:'Send message',messagePlaceholder:'Write a message...',languageSettings:'Interface language',responseLanguage:'AI response language',save:'Save',cancel:'Cancel',refresh:'Refresh',subscribe:'Enable push notifications',officialSources:'Official sources',map:'Threat map',events:'Bulletins and warnings',region:'Region',noEvents:'No verified publications in the last 48 hours.',mapDisclaimer:'The map shows only coordinates published by official sources. Zones without verified geometry are not drawn.'},
+  'zh-CN':{login:'登录',register:'创建账户',username:'用户名',password:'密码',authDescription:'你的 AI 平台，拥有 Anna 和 Mark',language:'应用语言',automatic:'自动',newChat:'新建聊天',documents:'文档库',emergency:'预警与突发事件',settings:'设置',send:'发送消息',messagePlaceholder:'输入消息…',languageSettings:'界面语言',responseLanguage:'AI 回复语言',save:'保存',cancel:'取消',refresh:'刷新',subscribe:'启用推送通知',officialSources:'官方来源',map:'风险地图',events:'公告与预警',region:'地区',noEvents:'过去 48 小时内没有已核实的官方公告。',mapDisclaimer:'地图仅显示官方来源明确发布的坐标；没有经过核实的区域边界不会绘制。'},
+  be:{login:'Увайсці',register:'Стварыць акаўнт',username:'Лагін',password:'Пароль',authDescription:'Твая AI-платформа з Ганнай і Маркам',language:'Мова праграмы',automatic:'Аўтаматычна',newChat:'Новы чат',documents:'Бібліятэка дакументаў',emergency:'Абвесткі і надзвычайныя сітуацыі',settings:'Налады',send:'Адправіць паведамленне',messagePlaceholder:'Напішы паведамленне…',languageSettings:'Мова інтэрфейсу',responseLanguage:'Мова адказаў ІІ',save:'Захаваць',cancel:'Скасаваць',refresh:'Абнавіць',subscribe:'Уключыць push-апавяшчэнні',officialSources:'Афіцыйныя крыніцы',map:'Карта пагроз',events:'Паведамленні і папярэджанні',region:'Рэгіён',noEvents:'Няма пацверджаных публікацый за апошнія 48 гадзін.',mapDisclaimer:'На карце паказваюцца толькі каардынаты, апублікаваныя афіцыйнай крыніцай. Зоны без пацверджанай геаметрыі не малююцца.'}
+ };
+ let current='ru';
+ function detect(){
+  const raw=(navigator.language||'ru').toLowerCase();
+  if(raw.startsWith('zh'))return 'zh-CN';
+  const base=raw.split('-')[0];
+  return languages.some(x=>x[0]===base)?base:'en';
+ }
+ function resolve(value){return !value||value==='auto'?detect():value}
+ function translate(key,fallback){return (dictionaries[current]&&dictionaries[current][key])||(dictionaries.en[key])||fallback||key}
+ function apply(value){
+  current=resolve(value);
+  document.documentElement.lang=current==='zh-CN'?'zh-CN':current;
+  document.querySelectorAll('[data-i18n]').forEach(node=>{node.textContent=translate(node.dataset.i18n,node.textContent)});
+  document.querySelectorAll('[data-i18n-placeholder]').forEach(node=>{node.placeholder=translate(node.dataset.i18nPlaceholder,node.placeholder)});
+  document.dispatchEvent(new CustomEvent('moai:locale-changed',{detail:{locale:current}}));
+  return current;
+ }
+ function fill(select,includeAuto=true){
+  if(!select)return;
+  select.replaceChildren();
+  languages.filter(item=>includeAuto||item[0]!=='auto').forEach(([code,label])=>select.add(new Option(label,code)));
+ }
+ function formatDate(value,options){
+  const locale=current==='zh-CN'?'zh-CN':current;
+  return new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',...options}).format(new Date(value));
+ }
+ window.moAIi18n={languages,apply,fill,translate,formatDate,get locale(){return current},detect,resolve};
+})();
