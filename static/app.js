@@ -40,7 +40,7 @@ function tabs(){
  $('password').autocomplete=login?'current-password':'new-password';
  $('password').minLength=login?8:12;
  $('password').placeholder=login?'Твой пароль':'Не менее 12 символов';
- $('registerFields').classList.toggle('hidden',login);$('authError').textContent='';
+ $('authError').textContent='';
 }
 function getKnownAccounts(){try{const value=JSON.parse(localStorage.getItem('moai_accounts')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,3):[]}catch{return []}}
 function rememberAccount(username){const items=[username,...getKnownAccounts().filter(x=>x.toLowerCase()!==username.toLowerCase())].slice(0,3);try{localStorage.setItem('moai_accounts',JSON.stringify(items))}catch{}}
@@ -55,7 +55,7 @@ async function authSubmit(e){
 }
 async function start(){
  try{
-  const me=await api('/api/me');const galleryOwner=me.id!==undefined?'id:'+me.id:'username:'+String(me.username||'').trim().toLowerCase();window.moAIActiveUsername=galleryOwner;await window.moAIExperience?.Store?.setOwner(galleryOwner);$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
+  const me=await api('/api/me');const galleryOwner=me.id!==undefined?'id:'+me.id:'username:'+String(me.username||'').trim().toLowerCase();window.moAIActiveUsername=galleryOwner;await window.moAIExperience?.Store?.setOwner(galleryOwner);$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();document.querySelectorAll('#accountIdentity').forEach(identity=>identity.textContent='Текущий аккаунт · '+me.username);const profileId=$('profileAccountId');if(profileId)profileId.textContent='ID аккаунта · '+(me.id??'—');rememberAccount(me.username);renderAccountControls(me);
   const results=await Promise.allSettled([loadSettings(),loadChats(),loadAgentUsage()]);
   updateAgentDescription();
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
@@ -109,6 +109,12 @@ function renderAccountControls(me){
  const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='Удалить аккаунт';
  del.onclick=async()=>{if(!await uiConfirm('Удалить аккаунт '+me.username+' вместе с его чатами, памятью и настройками? Это действие нельзя отменить.'))return;const password=await uiPrompt('Для удаления введи пароль этого аккаунта:','',{inputType:'password',autocomplete:'current-password'});if(password===null)return;try{await api('/api/account',{method:'DELETE',body:JSON.stringify({password})});try{localStorage.setItem('moai_accounts',JSON.stringify(getKnownAccounts().filter(x=>x.toLowerCase()!==me.username.toLowerCase())))}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';$('username').value=''}catch(e){notify(e.message)}};
  root.append(del);
+ const passwordBox=document.createElement('div');passwordBox.className='profile-password-controls';
+ const currentPassword=document.createElement('input');currentPassword.type='password';currentPassword.autocomplete='current-password';currentPassword.placeholder='Текущий пароль';currentPassword.setAttribute('aria-label','Текущий пароль');
+ const newPassword=document.createElement('input');newPassword.type='password';newPassword.autocomplete='new-password';newPassword.minLength=12;newPassword.maxLength=128;newPassword.placeholder='Новый пароль · от 12 символов';newPassword.setAttribute('aria-label','Новый пароль');
+ const changePassword=document.createElement('button');changePassword.type='button';changePassword.className='secondary';changePassword.textContent='Изменить пароль';
+ changePassword.addEventListener('click',async()=>{if(!currentPassword.value||!newPassword.value){notify('Заполни текущий и новый пароль.');return}changePassword.disabled=true;try{await api('/api/account/password',{method:'PATCH',body:JSON.stringify({current_password:currentPassword.value,new_password:newPassword.value})});currentPassword.value='';newPassword.value='';notify('Пароль успешно изменён. Другие сеансы завершены.')}catch(error){notify(error.message)}finally{changePassword.disabled=false}});
+ passwordBox.append(currentPassword,newPassword,changePassword);root.append(passwordBox);
 }
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
@@ -236,12 +242,15 @@ async function toggleTheme(){
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingFriendliness').value=v.personality_friendliness??70;$('settingEnthusiasm').value=v.personality_enthusiasm??60;$('settingStructure').value=v.personality_structure??55;$('settingPersonalityEmojis').value=v.personality_emojis??35;$('settingLocationEnabled').checked=!!v.location_enabled;$('settingLocationLat').value=v.location_lat??'';$('settingLocationLon').value=v.location_lon??'';$('locationStatus').textContent=v.location_enabled?'Местоположение включено':'Местоположение выключено';$('settingProactive').value=String(v.proactive!==false);$('settingWeb').value=String(v.web_search_enabled!==false);updatePersonalityOutputs();updateAgentDescription();applyAgentUI()}
-function openSettings(){closeMemory();toggleHistory(false);fillSettings();loadMemoryPreference();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
+function openSettings(){closeMemory();closeProfile(false);toggleHistory(false);fillSettings();loadMemoryPreference();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
+function openProfile(){closeMemory();$('settingsOverlay').classList.add('hidden');toggleHistory(false);$('profileOverlay').classList.remove('hidden')}
+function closeProfile(updateRoute=true){$('profileOverlay')?.classList.add('hidden');if(updateRoute&&window.moAIExperience?.Router?.current==='profile')window.moAIExperience.Router.go('chat')}
 async function loadMemoryPreference(){try{const data=await api('/api/memory');$('settingMemoryEnabled').checked=!!data.enabled;$('settingMemoryStatus').textContent=data.enabled?'Память включена':'Память выключена'}catch(error){$('settingMemoryStatus').textContent='Не удалось загрузить состояние памяти'}}
 async function toggleMemoryFromSettings(enabled){const control=$('settingMemoryEnabled');control.disabled=true;$('settingMemoryStatus').textContent='Сохраняем…';try{await api('/api/memory/settings',{method:'PATCH',body:JSON.stringify({enabled})});$('settingMemoryStatus').textContent=enabled?'Память включена':'Память выключена';if($('memoryEnabled'))$('memoryEnabled').checked=enabled}catch(error){control.checked=!enabled;$('settingMemoryStatus').textContent='Не удалось сохранить: '+error.message}finally{control.disabled=false}}
 function updatePersonalityOutputs(){[['settingFriendliness','settingFriendlinessValue'],['settingEnthusiasm','settingEnthusiasmValue'],['settingStructure','settingStructureValue'],['settingPersonalityEmojis','settingPersonalityEmojisValue']].forEach(([id,out])=>{const el=$(id),target=$(out);if(el&&target)target.value=el.value})}
 document.querySelectorAll('.personality-slider input[type=range]').forEach(input=>input.addEventListener('input',updatePersonalityOutputs));
 function openChatHistory(){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}
+function openGallerySettings(){const gallery=$('moaiGalleryScreen');if(gallery){gallery.scrollIntoView({behavior:'smooth',block:'start'});gallery.classList.add('gallery-highlight');setTimeout(()=>gallery.classList.remove('gallery-highlight'),1200)}}
 function requestLocationAccess(enabled){const checkbox=$('settingLocationEnabled'),status=$('locationStatus');if(!enabled){status.textContent='Местоположение выключится после сохранения настроек.';return}if(!navigator.geolocation){checkbox.checked=false;status.textContent='Этот браузер не поддерживает геолокацию.';return}status.textContent='Запрашиваем разрешение браузера…';navigator.geolocation.getCurrentPosition(async position=>{const lat=Math.round(position.coords.latitude*1000)/1000,lon=Math.round(position.coords.longitude*1000)/1000;$('settingLocationLat').value=String(lat);$('settingLocationLon').value=String(lon);status.textContent='Доступ разрешён. Координаты будут сохранены после нажатия «Сохранить».'},error=>{checkbox.checked=false;status.textContent=error.code===1?'Доступ запрещён в настройках браузера.':'Не удалось определить местоположение. Попробуй ещё раз.'},{enableHighAccuracy:false,timeout:12000,maximumAge:300000})}
 async function loadAgentUsage(){try{agentUsage=await api('/api/usage')}catch(error){agentUsage=null;console.warn('Could not load agent usage',error)}}
 function updateAgentDescription(){
@@ -263,7 +272,7 @@ const onboardingSteps=[
   ['Добро пожаловать в moAI','Твоя AI-платформа с Анной и Марком.'],
   ['Твои чаты','Общайся с ИИ-агентами и продолжай диалоги в любое время.'],
   ['История чатов','Все диалоги и поиск доступны прямо из чата.'],
-  ['Твой аккаунт','Управляй профилем и безопасностью в настройках.'],
+  ['Твой профиль','Управляй логином, паролем и аккаунтами в отдельном разделе Профиль.'],
   ['Настроить','Управляй личностью ИИ, памятью и приложением в одном месте.']
  ];
 function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}

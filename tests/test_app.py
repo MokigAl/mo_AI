@@ -1190,6 +1190,31 @@ def test_new_account_is_usable_immediately_without_email_verification(client):
     assert client.get("/api/chats").status_code == 200
 
 
+def test_account_password_change_requires_current_password_and_revokes_old_credentials(client):
+    assert register_account(client, "password_change").status_code == 200
+    headers = same_origin()
+    wrong = client.patch(
+        "/api/account/password", headers=headers,
+        json={"current_password": "wrong-password-123", "new_password": "new-strong-password-456"},
+    )
+    assert wrong.status_code == 401
+    weak = client.patch(
+        "/api/account/password", headers=headers,
+        json={"current_password": "strong-password-123", "new_password": "qwerty123456"},
+    )
+    assert weak.status_code == 400
+    changed = client.patch(
+        "/api/account/password", headers=headers,
+        json={"current_password": "strong-password-123", "new_password": "new-strong-password-456"},
+    )
+    assert changed.status_code == 200
+    assert client.get("/api/me").status_code == 200
+    old_login = client.post("/api/login", headers=headers, json={"username": "password_change", "password": "strong-password-123"})
+    assert old_login.status_code == 401
+    new_login = client.post("/api/login", headers=headers, json={"username": "password_change", "password": "new-strong-password-456"})
+    assert new_login.status_code == 200
+
+
 def test_account_deletion_removes_user_and_revokes_session(client):
     assert register_account(client, "delete_me").status_code == 200
     with main.db() as con:
@@ -1499,8 +1524,10 @@ def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
     experience = (root / "static" / "app-experience.js").read_text(encoding="utf-8")
     css = (root / "static" / "moai-premium.css").read_text(encoding="utf-8")
 
-    assert 'data-archive-tab="chats"' in html and 'data-archive-tab="media"' in html
-    assert "sidebar.insertBefore(screen,footer||null)" in experience
+    assert 'id="gallerySettingsMount"' in html and 'data-archive-tab="media"' not in html
+    assert "mount.append(screen)" in experience
+    assert 'id="profileOverlay"' in html and 'settings-account-card' not in html
+    assert 'id="accountControls"' in html
     assert "if(document.documentElement.dataset.agent==='mark')return;" in experience
     assert "Router.go('gallery')" not in experience
     assert "addDockItem" not in experience

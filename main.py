@@ -1311,6 +1311,11 @@ class AccountUsernameChangeInput(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
 
+class AccountPasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=8, max_length=128)
+    new_password: str = Field(min_length=12, max_length=128)
+
+
 class AccountDeleteInput(BaseModel):
     password: str = Field(min_length=8, max_length=128)
 
@@ -1373,6 +1378,36 @@ def change_account_username(data: AccountUsernameChangeInput, request: Request, 
         except (sqlite3.IntegrityError, psycopg.IntegrityError):
             raise HTTPException(status_code=409, detail="Этот ID уже занят. Выбери другой.")
     return {"ok": True, "username": new_username, "username_change_available_at": now + 604800}
+
+
+@app.patch("/api/account/password")
+def change_account_password(data: AccountPasswordChangeInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    enforce_rate_limit("account-password:" + str(user["id"]))
+    normalized_password = data.new_password.casefold()
+    weak_passwords = {
+        "password1234", "qwerty123456", "123456789012", "admin12345678", "letmein123456",
+        "welcome123456", "iloveyou12345", "changeme12345", "qwertyuiop123", "asdfghjkl1234",
+        "abc123abc123", "passwordpassword", "monkeymonkey12", "trustno1trust", "welcomehome12",
+    }
+    if normalized_password in weak_passwords or len(set(normalized_password)) <= 2:
+        raise HTTPException(status_code=400, detail="Новый пароль слишком распространён или предсказуем.")
+    with db() as con:
+        row = con.execute("SELECT password_hash FROM users WHERE id = ?", (user["id"],)).fetchone()
+        if row is None:
+            raise HTTPException(status_code=401, detail="Аккаунт не найден. Войди снова.")
+        try:
+            password_hasher.verify(row["password_hash"], data.current_password)
+        except VerificationError:
+            raise HTTPException(status_code=401, detail="Неверный текущий пароль.")
+        con.execute("UPDATE users SET password_hash = ? WHERE id = ?", (password_hasher.hash(data.new_password), user["id"]))
+        token = request.cookies.get("moai_session")
+        if token:
+            con.execute(
+                "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ?",
+                (user["id"], token_digest(token)),
+            )
+    return {"ok": True}
 
 
 @app.post("/api/logout")
