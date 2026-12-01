@@ -954,7 +954,8 @@ async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name=
 
 
 def emergency_vapid_ready():
-    valid_subject = VAPID_SUBJECT.startswith("mailto:") or VAPID_SUBJECT.startswith("https://")
+    subject = urlsplit(VAPID_SUBJECT)
+    valid_subject = (subject.scheme == "mailto" and "@" in subject.path) or (subject.scheme == "https" and bool(subject.netloc))
     return bool(webpush and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY and valid_subject)
 
 
