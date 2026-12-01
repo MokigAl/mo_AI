@@ -45,7 +45,8 @@ function tabs(){
  $('authBtn').textContent=login?(window.moAIi18n?.translate('login','Войти')||'Войти'):(window.moAIi18n?.translate('register','Создать аккаунт')||'Создать аккаунт');
  $('password').autocomplete=login?'current-password':'new-password';
  $('password').minLength=login?8:12;
- $('password').placeholder=login?'Твой пароль':'Не менее 12 символов';
+ $('password').placeholder=login?(window.moAIi18n?.translate('passwordPlaceholder','Твой пароль')||'Твой пароль'):(window.moAIi18n?.translate('newPasswordPlaceholder','Не менее 12 символов')||'Не менее 12 символов');
+ const languageField=$('registrationLanguage')?.closest('.auth-language-field');if(languageField)languageField.hidden=login;
  $('authError').textContent='';
 }
 function getKnownAccounts(){try{const value=JSON.parse(localStorage.getItem('moai_accounts')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,3):[]}catch{return []}}
@@ -730,7 +731,7 @@ async function send(e){
  const editingId=editingMessageId;
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length&&!selectedDocuments.length&&!selectedAudio)return;
- if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
+ if(!editingId&&message&&!selectedImages.length&&!selectedDocuments.length&&!selectedAudio&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  const previousMedia=requestChatId?(chatMediaContext.get(requestChatId)||[]):[];
  const previousDocuments=requestChatId?(chatDocumentContext.get(requestChatId)||[]):[];
