@@ -3187,7 +3187,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
                     if user.get("memory_enabled"):
                         con.execute("""INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at)
                             SELECT ?, ?, 'pending', 0, ? WHERE NOT EXISTS (
-                              SELECT 1 FROM memory_jobs WHERE user_id = ? AND chat_id = ? AND status IN ('pending','processing'))""",
+                              SELECT 1 FROM memory_jobs WHERE user_id = ? AND chat_id = ? AND status = 'pending')""",
                             (user["id"], chat_id, saved_at, user["id"], chat_id))
                 print(f"moAI streaming timing: preparation={model_started - request_started:.2f}s; total={time.monotonic() - request_started:.2f}s; agent={agent}; model_name={used_stream_model}")
                 yield sse_event("done", {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent})
@@ -3305,7 +3305,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             con.execute(
                 """INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at)
                    SELECT ?, ?, 'pending', 0, ? WHERE NOT EXISTS (
-                     SELECT 1 FROM memory_jobs WHERE user_id = ? AND chat_id = ? AND status IN ('pending','processing'))""",
+                     SELECT 1 FROM memory_jobs WHERE user_id = ? AND chat_id = ? AND status = 'pending')""",
                 (user["id"], chat_id, saved_at, user["id"], chat_id),
             )
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent}
