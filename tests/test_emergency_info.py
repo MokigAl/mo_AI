@@ -124,3 +124,17 @@ def test_official_source_validator_requires_https_and_mchs_domain():
     assert is_allowed_official_url("https://13.mchs.gov.ru/news")
     assert not is_allowed_official_url("http://13.mchs.gov.ru/news")
     assert not is_allowed_official_url("https://mchs.gov.ru.example.com/news")
+
+
+def test_push_requires_explicit_valid_vapid_contact(monkeypatch):
+    monkeypatch.setattr(main, "webpush", lambda **kwargs: None)
+    monkeypatch.setattr(main, "VAPID_PUBLIC_KEY", "public-key")
+    monkeypatch.setattr(main, "VAPID_PRIVATE_KEY", "private-key")
+    monkeypatch.setattr(main, "VAPID_SUBJECT", "")
+    assert not main.emergency_vapid_ready()
+    monkeypatch.setattr(main, "VAPID_SUBJECT", "http://example.com/contact")
+    assert not main.emergency_vapid_ready()
+    monkeypatch.setattr(main, "VAPID_SUBJECT", "mailto:admin@example.com")
+    assert main.emergency_vapid_ready()
+    monkeypatch.setattr(main, "VAPID_SUBJECT", "https://moai.example/contact")
+    assert main.emergency_vapid_ready()
