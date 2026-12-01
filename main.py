@@ -55,7 +55,7 @@ ANNA_GEMINI_MODEL = os.getenv("ANNA_GEMINI_MODEL", "gemini-3.8-flash").strip()
 ANNA_ZAI_API_KEY = os.getenv("ANNA_ZAI_API_KEY", "").strip()
 ANNA_ZAI_BASE_URL = "https://api.z.ai/api/paas/v4"
 ANNA_ZAI_MODEL = os.getenv("ANNA_ZAI_MODEL", "glm-4.6v-flash").strip()
-ANNA_IMAGE_API_KEY = os.getenv("ANNA_IMAGE_API_KEY", ANNA_GEMINI_API_KEY).strip()
+ANNA_IMAGE_API_KEY = (os.getenv("ANNA_IMAGE_API_KEY") or ANNA_GEMINI_API_KEY).strip()
 ANNA_IMAGE_MODEL = os.getenv("ANNA_IMAGE_MODEL", "gemini-nano-banana-2.1").strip()
 
 
