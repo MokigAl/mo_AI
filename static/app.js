@@ -62,7 +62,7 @@ async function start(){
   if(userSettings.onboarding_completed===false)showOnboarding();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
-function resetAccountView(){window.moAIActiveUsername='';window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
+function resetAccountView(){window.moAIActiveUsername='';window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>'}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){
  const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');if(!app||!sidebar)return;
@@ -264,6 +264,24 @@ document.addEventListener('scroll',()=>positionMediaMenu(),true);
 window.visualViewport?.addEventListener('resize',()=>{positionAgentMenu();positionMediaMenu()},{passive:true});
 document.addEventListener('keydown',event=>{if(event.key==='Escape'){toggleAgentMenu(false);toggleMediaMenu(false)}});
 window.visualViewport?.addEventListener('scroll',()=>{positionAgentMenu();positionMediaMenu()},{passive:true});
+$('mediaMenu')?.addEventListener('keydown',event=>{
+ const items=[...$('mediaMenu').querySelectorAll('[role="menuitem"]:not([hidden]):not(:disabled)')];
+ const current=items.indexOf(document.activeElement);
+ if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+  event.preventDefault();const step=event.key==='ArrowDown'?1:-1;items[(current+step+items.length)%items.length]?.focus();
+ }else if(event.key==='Home'){event.preventDefault();items[0]?.focus()}
+ else if(event.key==='End'){event.preventDefault();items.at(-1)?.focus()}
+ else if(event.key==='Escape'){event.preventDefault();toggleMediaMenu(false);$('photoAttachBtn')?.focus()}
+});
+$('agentMenu')?.addEventListener('keydown',event=>{
+ const items=[...$('agentMenu').querySelectorAll('button[data-agent]:not(:disabled)')];
+ const current=items.indexOf(document.activeElement);
+ if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+  event.preventDefault();const step=event.key==='ArrowDown'?1:-1;items[(current+step+items.length)%items.length]?.focus();
+ }else if(event.key==='Home'){event.preventDefault();items[0]?.focus()}
+ else if(event.key==='End'){event.preventDefault();items.at(-1)?.focus()}
+ else if(event.key==='Escape'){event.preventDefault();toggleAgentMenu(false);$('agentBadge')?.focus()}
+});
 
 async function toggleTheme(){
  if(themeSaving)return;
@@ -358,7 +376,7 @@ function renderChats(){
 }
 async function renameChat(id,title){const next=await uiPrompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){notify(e.message)}}
 async function removeChat(id){if(!await uiConfirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){notify(e.message)}}
-function newChat(skipRefresh=false){clearSelectedImages();currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);if(!skipRefresh)loadChats()}
+function newChat(skipRefresh=false){clearSelectedImages();currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);if(!skipRefresh)loadChats()}
 async function copyMessage(content,button){try{navigator.clipboard.writeText(content).then(()=>{button.innerHTML=iconSvg('check');button.title='Скопировано';setTimeout(()=>{button.innerHTML=iconSvg('copy');button.title='Скопировать ответ'},1400)})}catch(e){notify('Не удалось скопировать. Проверь разрешение буфера обмена.')}}function startVoiceInput(){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){notify('Голосовой ввод пока не поддерживается этим браузером. Попробуй Chrome или используй диктовку клавиатуры.');return}if(voiceRecognition){voiceRecognition.stop();return}const recognition=new SpeechRecognition();voiceRecognition=recognition;recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;$('voiceBtn').classList.add('listening');$('voiceBtn').innerHTML='●';recognition.onresult=e=>{const transcript=e.results[0][0].transcript;$('prompt').value=($('prompt').value.trim()+' '+transcript).trim()};recognition.onerror=()=>{};recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')};try{recognition.start()}catch(e){voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')}}
 function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages'),messageAgent=null){
   const welcome=$('messages').querySelector('.welcome');
@@ -714,6 +732,7 @@ $('mediaMenu')?.querySelectorAll('[data-media-action]').forEach(item=>item.addEv
  if(inputId)openMediaPicker(inputId);
 }));
 $('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
+$('messages').addEventListener('click',event=>{const action=event.target.closest('[data-prompt]');if(!action)return;const prompt=$('prompt');prompt.value=action.dataset.prompt||'';resizeComposer();prompt.focus()});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
 $('prompt').addEventListener('input',resizeComposer);$('prompt').addEventListener('focus',()=>{if(window.matchMedia('(max-width:760px)').matches)$('app').classList.add('keyboard-open');document.body.classList.add('keyboard-open')});$('prompt').addEventListener('blur',()=>{$('app').classList.remove('keyboard-open');document.body.classList.remove('keyboard-open')});$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
