@@ -237,3 +237,14 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
   await expect(page.locator('#prompt')).toHaveValue(/Ключевой контекст из файла/);
 });
+
+
+test('photo picker accepts video and media controls stay Anna-only', async ({ page }) => {
+  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', /video/);
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="mark"]').click();
+  await expect(page.locator('.composer .media-picker')).toBeHidden();
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="anna"]').click();
+  await expect(page.locator('.composer .media-picker')).toBeVisible();
+});
