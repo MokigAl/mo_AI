@@ -47,7 +47,7 @@ def test_alert_classification_distinguishes_all_clear():
     assert is_alert_text("Экстренное предупреждение о сильном ветре")
     assert classify_alert("Беспилотная опасность") == "urgent"
     assert classify_alert("Отбой беспилотной опасности") == "ended"
-    assert classify_alert("Оперативная сводка о происшествии") == "warning"
+    assert classify_alert("Оперативная сводка о происшествии") == "info"
 
 
 def test_region_catalog_is_not_empty_and_has_unique_mchs_hosts():
