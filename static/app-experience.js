@@ -150,13 +150,6 @@ const App={
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
-    const overlayObserver=new MutationObserver(()=>{
-      if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))Router.setActive('settings');
-      else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))Router.setActive('archive');
-      else if($('app')?.classList.contains('archive-view')||Router.current==='history')Router.setActive('archive');
-      else if(Router.current!=='gallery')Router.setActive('chat');
-    });
-    ['settingsOverlay','memoryOverlay'].forEach(id=>{const el=$(id);if(el)overlayObserver.observe(el,{attributes:true,attributeFilter:['class']})});
     document.addEventListener('keydown',event=>{
       const target=event.target,editing=target&&(/INPUT|TEXTAREA|SELECT/.test(target.tagName)||target.isContentEditable);
       if(event.key==='Escape')UI.closePreview();
