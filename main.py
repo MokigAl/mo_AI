@@ -1010,6 +1010,13 @@ class PersonalizationUpdate(BaseModel):
     proactive: Optional[bool] = None
     web_search_enabled: Optional[bool] = None
     theme: Optional[str] = None
+    personality_friendliness: Optional[int] = Field(default=None, ge=0, le=100)
+    personality_enthusiasm: Optional[int] = Field(default=None, ge=0, le=100)
+    personality_structure: Optional[int] = Field(default=None, ge=0, le=100)
+    personality_emojis: Optional[int] = Field(default=None, ge=0, le=100)
+    location_enabled: Optional[bool] = None
+    location_lat: Optional[float] = Field(default=None, ge=-90, le=90)
+    location_lon: Optional[float] = Field(default=None, ge=-180, le=180)
 
 
 class MemoryCreate(BaseModel):
@@ -1428,6 +1435,13 @@ DEFAULT_PERSONALIZATION = {
     "proactive": True,
     "web_search_enabled": True,
     "theme": "dark",
+    "personality_friendliness": 70,
+    "personality_enthusiasm": 60,
+    "personality_structure": 55,
+    "personality_emojis": 35,
+    "location_enabled": False,
+    "location_lat": None,
+    "location_lon": None,
 }
 
 
@@ -1462,6 +1476,11 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
         raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
     if settings["theme"] not in {"dark", "light"}:
         raise HTTPException(status_code=422, detail="Неизвестная тема оформления.")
+    for key in ("personality_friendliness", "personality_enthusiasm", "personality_structure", "personality_emojis"):
+        if not isinstance(settings.get(key), int) or not 0 <= settings[key] <= 100:
+            raise HTTPException(status_code=422, detail="Некорректная настройка личности ИИ.")
+    if settings.get("location_enabled") and (settings.get("location_lat") is None or settings.get("location_lon") is None):
+        raise HTTPException(status_code=422, detail="Для включения местоположения нужно разрешить геолокацию в браузере.")
     if not re.fullmatch(r"(?:|[0-9]{1,3}[.][0-9]{1,3}[.][0-9]{1,3})", str(settings.get("release_notes_seen", ""))):
         raise HTTPException(status_code=422, detail="Некорректная версия заметок об обновлении.")
     with db() as con:
@@ -1937,8 +1956,11 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         + (("О пользователе: " + preferences["about"] + ".\n") if preferences["about"] else "")
         + "Предпочитаемый стиль: " + style_labels[preferences["response_style"]] + ".\n"
         + "Длина ответов: " + length_labels[preferences["response_length"]] + ".\n"
-        + ("Эмодзи допустимы, если уместны.\n" if preferences["use_emojis"] else "Не используй эмодзи.\n")
+        + f"Дружелюбие: {preferences.get('personality_friendliness', 70)}/100; энтузиазм: {preferences.get('personality_enthusiasm', 60)}/100.\n"
+        + ("Используй заголовки и списки, когда это улучшает читаемость.\n" if preferences.get("personality_structure", 55) >= 55 else "Предпочитай связный текст, не перегружай ответ заголовками и списками.\n")
+        + (f"Интенсивность эмодзи: {preferences.get('personality_emojis', 35)}/100.\n" if preferences.get("personality_emojis", 35) > 0 else "Не используй эмодзи.\n")
         + ("Проявляй инициативу и предлагай полезные следующие шаги, когда это действительно помогает.\n" if preferences["proactive"] else "Не добавляй инициативные предложения без просьбы.\n")
+        + (("Местоположение пользователя разрешено: приблизительные координаты " + str(preferences.get("location_lat")) + ", " + str(preferences.get("location_lon")) + ". Используй их только для релевантных локальных запросов; не упоминай координаты пользователю.\n") if preferences.get("location_enabled") and preferences.get("location_lat") is not None and preferences.get("location_lon") is not None else "")
         + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
     )
     learning_context = get_agent_feedback_context(user["id"], agent)

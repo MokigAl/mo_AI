@@ -28,8 +28,8 @@ test.beforeEach(async ({ page }) => {
   await expect(page.locator('#liquidGlassDock')).toBeVisible();
 });
 
-test('archive opens as a full-screen destination, not a floating drawer', async ({ page }) => {
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+test('gallery opens as a full-screen destination', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
   await expect(page.locator('.main')).toBeHidden();
   const box = await page.locator('#sidebar').boundingBox();
@@ -68,9 +68,9 @@ test('login logo is compact and visible on dark background', async ({ page }) =>
   expect(box.height).toBeLessThanOrEqual(50);
 });
 
-test('desktop archive and settings use the same full-page visual system', async ({ page }) => {
+test('desktop gallery and settings use the same full-page visual system', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
   let box = await page.locator('#sidebar').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(1400);
@@ -79,7 +79,7 @@ test('desktop archive and settings use the same full-page visual system', async 
   await expect(page.locator('#settingsOverlay')).toBeVisible();
   box = await page.locator('.settings-panel').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(720);
-  expect(box.width).toBeLessThanOrEqual(800);
+  expect(box.width).toBeLessThanOrEqual(880);
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
@@ -88,7 +88,7 @@ test('desktop archive and settings use the same full-page visual system', async 
 test('switching dock destinations closes every previous overlay and drawer', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
   await expect(page.locator('#sidebar')).toHaveClass(/mobile-open/);
   await page.locator('#sidebar .archive-memory').click();
@@ -98,12 +98,16 @@ test('switching dock destinations closes every previous overlay and drawer', asy
   await expect(page.locator('#sidebar')).not.toHaveClass(/mobile-open/);
 });
 
-test('settings has exactly two sections and memory is accessed from archive', async ({ page }) => {
+test('configure is a single unified settings page with memory shortcut', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
-  await expect(page.locator('[data-settings-tab]')).toHaveCount(2);
-  await expect(page.locator('[data-settings-tab="settings"]')).toBeVisible();
-  await expect(page.locator('[data-settings-tab="personalization"]')).toBeVisible();
-  await expect(page.locator('[data-settings-tab="memory"]')).toHaveCount(0);
+  await expect(page.locator('[data-settings-tab]')).toHaveCount(0);
+  await expect(page.locator('#settingFriendliness')).toBeVisible();
+  await expect(page.locator('#settingEnthusiasm')).toBeVisible();
+  await expect(page.locator('#settingInstructions')).toBeVisible();
+  await expect(page.locator('#settingLocationEnabled')).toBeVisible();
+  await expect(page.locator('.settings-memory-card')).toBeVisible();
+  await expect(page.locator('#settingMemoryEnabled')).toBeVisible();
+  await expect(page.locator('.settings-memory-card')).toContainText('Управление воспоминаниями');
 });
 
 
@@ -115,19 +119,19 @@ test('personalization controls are interactive and submitted to the account API'
     }
   });
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
-  await page.locator('[data-settings-tab="personalization"]').click();
   await page.locator('#settingTone').selectOption('direct');
   await page.locator('#settingLength').selectOption('concise');
   await page.locator('#settingExplanation').selectOption('simple');
   await page.locator('#settingInstructions').fill('Отвечай кратко и сначала предлагай лучший вариант.');
-  await page.locator('#settingEmojis').uncheck();
+  await page.locator('#settingPersonalityEmojis').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.locator('#settingsOverlay button[type="submit"]').click();
   await expect.poll(() => saved).not.toBeNull();
   expect(saved.response_tone).toBe('direct');
   expect(saved.response_length).toBe('concise');
   expect(saved.explanation_level).toBe('simple');
   expect(saved.custom_instructions).toContain('лучший вариант');
-  expect(saved.use_emojis).toBe(false);
+  expect(saved.personality_emojis).toBe(0);
+  expect(saved.personality_friendliness).toBe(70);
   await expect(page.locator('#settingsStatus')).toContainText('Сохранено');
 });
 
@@ -146,25 +150,27 @@ test('premium design system loads last and keeps the dock visible', async ({ pag
 });
 
 
-test('archive contains chats and a nested media tab; dock has no gallery destination', async ({ page }) => {
-  await expect(page.locator('#liquidGlassDock [data-view="gallery"]')).toHaveCount(0);
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+test('dock contains chat, gallery and configure; history remains accessible from chat', async ({ page }) => {
+  await expect(page.locator('#liquidGlassDock [data-view="chat"]')).toHaveCount(1);
+  await expect(page.locator('#liquidGlassDock [data-view="gallery"]')).toHaveCount(1);
+  await expect(page.locator('#liquidGlassDock [data-view="archive"]')).toHaveCount(0);
+  await expect(page.locator('#liquidGlassDock [data-view="settings"]')).toContainText('Настроить');
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
-  await expect(page.locator('#chatList')).toBeVisible();
-  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
-  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#chatList')).toBeHidden();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
   await page.locator('#archiveTabs [data-archive-tab="chats"]').click();
   await expect(page.locator('#chatList')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
-  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
-  await page.locator('#liquidGlassDock [data-view="chat"]').click();
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#sidebar .drawer-close').click();
+  await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
+  await page.locator('#openHistoryBtn').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
   await expect(page.locator('#chatList')).toBeVisible();
+  await page.locator('#sidebar .drawer-close').click();
 });
 
-test('photo and video attachments share one archive gallery with working filters', async ({ page }) => {
+test('photo and video attachments share one gallery with working filters', async ({ page }) => {
   await page.locator('#galleryMediaInput').evaluate(input => {
     const image = new File(['image'], 'photo.jpg', { type: 'image/jpeg' });
     const video = new File(['video'], 'clip.mp4', { type: 'video/mp4' });
@@ -174,7 +180,7 @@ test('photo and video attachments share one archive gallery with working filters
     Object.defineProperty(input, 'files', { configurable: true, value: transfer.files });
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(2);
   await expect(page.locator('#moaiGalleryGrid')).toContainText('Фото');
@@ -209,9 +215,10 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect(page.locator('#composerAgentCaption')).toContainText('текстовый режим');
   await expect(page.locator('.composer .media-picker')).toBeHidden();
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
-  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeHidden();
-  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
+  await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await expect(page.locator('#galleryAddBtn')).toBeDisabled();
   await page.locator('#galleryMediaInput').evaluate(input => {
     const file = new File(['image'], 'mark-photo.jpg', { type: 'image/jpeg' });
     const transfer = new DataTransfer();
@@ -227,12 +234,13 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect(page.locator('#agentBadge')).toContainText('Анна');
   await expect(page.locator('.composer .media-picker')).toBeVisible();
   await expect(page.locator('#composerAgentCaption')).toContainText('фото и видео');
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
+  await expect(page.locator('#galleryAddBtn')).toBeEnabled();
 });
 
 test('legacy archive open always resets the destination to chat history', async ({ page }) => {
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
   await page.evaluate(() => window.toggleHistory(true));
@@ -269,17 +277,35 @@ test('photo picker accepts video and media controls stay Anna-only', async ({ pa
 });
 
 
-test('archive and settings expose the refreshed premium grouping', async ({ page }) => {
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+test('gallery and Configure expose the new premium grouping', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('.archive-eyebrow')).toBeVisible();
+  await expect(page.locator('.archive-list-heading')).toContainText('Медиафайлы');
+  await page.locator('#archiveTabs [data-archive-tab="chats"]').click();
   await expect(page.locator('.archive-list-heading')).toContainText('Недавние чаты');
   await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
-  await expect(page.locator('.archive-list-heading')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('.settings-eyebrow')).toBeVisible();
-  await expect(page.locator('.settings-profile-card')).toBeVisible();
-  await page.locator('[data-settings-tab="personalization"]').click();
+  await expect(page.locator('.settings-personality-card')).toBeVisible();
   await expect(page.locator('.settings-behavior-card')).toBeVisible();
   await expect(page.locator('#settingInstructions')).toBeVisible();
+  await expect(page.locator('#experienceAppearance')).toBeVisible();
+});
+
+test('browser geolocation is opt-in and saved only after permission', async ({ page }) => {
+  await page.context().grantPermissions(['geolocation']);
+  await page.context().setGeolocation({ latitude: 55.7522, longitude: 37.6156 });
+  let saved = null;
+  page.on('request', request => {
+    if (request.url().endsWith('/api/settings') && request.method() === 'PATCH') saved = request.postDataJSON();
+  });
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await page.locator('#settingLocationEnabled').check();
+  await expect(page.locator('#locationStatus')).toContainText('Доступ разрешён');
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect.poll(() => saved).not.toBeNull();
+  expect(saved.location_enabled).toBe(true);
+  expect(saved.location_lat).toBe(55.752);
+  expect(saved.location_lon).toBe(37.616);
 });

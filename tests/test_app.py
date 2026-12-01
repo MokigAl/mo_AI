@@ -267,13 +267,46 @@ def test_personalization_settings_are_validated_and_persisted(client):
     assert settings["theme"] == "light"
     assert settings["response_length"] == "concise"
 
+    invalid_location = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"location_enabled": True},
+    )
+    assert invalid_location.status_code == 422
+
+    personality = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={
+            "personality_friendliness": 90,
+            "personality_enthusiasm": 75,
+            "personality_structure": 30,
+            "personality_emojis": 0,
+            "location_enabled": True,
+            "location_lat": 55.75,
+            "location_lon": 37.61,
+        },
+    )
+    assert personality.status_code == 200
+    saved = client.get("/api/settings").json()
+    assert saved["personality_friendliness"] == 90
+    assert saved["personality_emojis"] == 0
+    assert saved["location_enabled"] is True
+    assert saved["location_lat"] == 55.75
+
+    invalid_slider = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"personality_enthusiasm": 120},
+    )
+    assert invalid_slider.status_code == 422
+
     invalid = client.patch(
         "/api/settings",
         headers=same_origin(),
         json={"agent": "unknown-agent"},
     )
     assert invalid.status_code == 422
-
 
 def test_chat_history_pagination_returns_latest_then_older_messages(client):
     register_account(client, "history_user")

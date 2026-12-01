@@ -38,7 +38,7 @@ const UI={
     const head=document.createElement('header');head.className='moai-gallery-head';
     const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты прикреплял в этой сессии. Файлы хранятся локально в памяти вкладки.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
-    const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
+    const add=document.createElement('button');add.id='galleryAddBtn';add.type='button';add.disabled=document.documentElement.dataset.agent==='mark';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
     const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить'},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';Store.clear();this.toast('Галерея очищена')});
     actions.append(add,clear);head.append(copy,actions);
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
@@ -54,7 +54,7 @@ const UI={
       const inner=document.createElement('div');const symbol=document.createElement('div');symbol.className='empty-symbol';symbol.textContent='▧';
       const title=document.createElement('strong');title.textContent='Пока здесь пусто';
       const text=document.createElement('p');text.textContent=Store.attachments.length?'В этой категории пока нет файлов.':'Добавь фото и видео — все вложения появятся в одной галерее.';
-      const add=document.createElement('button');add.type='button';add.textContent='Выбрать фото и видео';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
+      const add=document.createElement('button');add.type='button';add.disabled=document.documentElement.dataset.agent==='mark';add.textContent='Выбрать фото и видео';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
       inner.append(symbol,title,text,add);empty.append(inner);grid.append(empty);return;
     }
     items.forEach(item=>{
@@ -96,7 +96,7 @@ const UI={
     actions.insertBefore(button,actions.firstChild);
   },
   injectAppearanceControls(){
-    const panel=document.querySelector('[data-settings-panel=personalization]');if(!panel||$('experienceAppearance'))return;
+    const panel=document.querySelector('.settings-hub-content');if(!panel||$('experienceAppearance'))return;
     const card=document.createElement('div');card.id='experienceAppearance';card.className='experience-appearance-card';
     const title=document.createElement('div');title.className='experience-appearance-title';title.textContent='Внешний вид приложения';
     const row=document.createElement('div');row.className='experience-appearance-row';const label=document.createElement('label');label.htmlFor='experienceGlassStrength';label.textContent='Эффект стекла';
@@ -117,20 +117,21 @@ const Router={
   current:'chat',archiveTab:'chats',
   setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
   setArchiveTab(tab){
-    const requested=tab==='media'?'media':'chats',selected=requested==='media'&&document.documentElement.dataset.agent!=='mark'?'media':'chats',media=selected==='media';this.archiveTab=selected;
+    const requested=tab==='media'?'media':'chats',selected=requested,media=selected==='media';this.archiveTab=selected;
     $('archiveTabs')?.querySelectorAll('[data-archive-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.archiveTab===selected?'page':'false'));
     $('chatList')?.classList.toggle('experience-hidden',media);$('chatSearch')?.classList.toggle('experience-hidden',media);$('archiveNewChat')?.classList.toggle('experience-hidden',media);
     $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);const archiveHeading=$('archiveListTitle');if(archiveHeading)archiveHeading.textContent=media?'Медиафайлы':'Недавние чаты';$('chatSearch')?.setAttribute('aria-label',media?'Поиск по архиву чатов':'Поиск по архиву');
-    if(media)UI.renderGallery();this.setActive('archive');
+    if(media)UI.renderGallery();this.setActive(media?'gallery':'chat');
     window.dispatchEvent(new CustomEvent('moai:archive-tab',{detail:{tab:selected}}));
   },
   go(view){
-    const allowed=['chat','history','memory','settings'];if(!allowed.includes(view))view='chat';
+    const allowed=['chat','history','gallery','memory','settings'];if(!allowed.includes(view))view='chat';
     $('settingsOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
-    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('archive');return}
-    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('archive');return}
+    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
+    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('chat');return}
+    if(view==='gallery'){if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.current='gallery';this.setArchiveTab('media');this.setActive('gallery');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     this.setArchiveTab('chats');$('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
@@ -150,14 +151,12 @@ const App={
     UI.createGallery();
     window.addEventListener('moai:agent-change',event=>{
       const agent=event.detail?.agent||document.documentElement.dataset.agent||'anna';
-      const mediaTab=$('archiveTabs')?.querySelector('[data-archive-tab="media"]');
-      if(mediaTab)mediaTab.hidden=agent==='mark';
-      if(agent==='mark'&&Router.archiveTab==='media')Router.setArchiveTab('chats');
+      const addButton=$('galleryAddBtn');if(addButton)addButton.disabled=agent==='mark';
       UI.renderGallery();
     });
     window.addEventListener('moai:history-toggle',event=>{
       if(event.detail?.open){Router.current='history';Router.setArchiveTab('chats')}
-      else if(Router.current==='history'){Router.current='chat';Router.setArchiveTab('chats')}
+      else if(Router.current==='history'||Router.current==='gallery'){Router.current='chat';Router.setArchiveTab('chats')}
     });
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
