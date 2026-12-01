@@ -13,6 +13,8 @@ async function mockBackend(page) {
       web_search_enabled: true, onboarding_completed: true
     };
     else if (path === '/api/chats') body = [];
+    else if (path === '/api/documents') body = { items: [] };
+    else if (path === '/api/styles') body = { styles: [], active_style_id: '' };
     else if (path.startsWith('/api/chats/')) body = {
       chat: { id: 1, title: 'QA chat', agent: 'anna' }, messages: [], has_more: false
     };
@@ -72,6 +74,32 @@ test('mobile keyboard hides the dock and keeps every composer control in the vis
   }, initialHeight);
   await expect(page.locator('#app')).not.toHaveClass(/keyboard-open/);
   await expect(page.locator('#liquidGlassDock')).toBeVisible();
+});
+
+
+
+test('document library opens on mobile and exposes upload and search controls', async ({ page }) => {
+  await page.locator('#openHistoryBtn').click();
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await page.getByRole('button', { name: /Библиотека документов/ }).click();
+  await expect(page.locator('#documentLibraryOverlay')).toBeVisible();
+  await expect(page.locator('#libraryDocumentInput')).toHaveAttribute('accept', /pdf/);
+  await expect(page.locator('#librarySearchQuery')).toBeVisible();
+  await expect(page.locator('#askLibraryDocuments')).toBeDisabled();
+  const panel = await page.locator('.document-library-panel').boundingBox();
+  expect(panel.width).toBeGreaterThanOrEqual(380);
+  expect(panel.height).toBeGreaterThanOrEqual(780);
+  await page.locator('#documentLibraryOverlay button[aria-label="Закрыть библиотеку"]').click();
+  await expect(page.locator('#documentLibraryOverlay')).toBeHidden();
+});
+
+test('saved communication styles expose format, formality and preset controls', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingFormat')).toBeVisible();
+  await expect(page.locator('#settingFormality')).toBeVisible();
+  await expect(page.locator('#stylePreset')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Сохранить как стиль' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Обновить выбранный' })).toBeVisible();
 });
 
 test('login logo is compact and visible on dark background', async ({ page }) => {
