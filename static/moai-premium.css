@@ -550,3 +550,49 @@ button:disabled{opacity:.48}
  .agent-picker-name{display:inline}
 }
 @media(prefers-reduced-motion:reduce){.moai-gallery-card,.agent-picker-button{transition:none!important}}
+
+
+/* ===== Brand and authentication rules migrated from retired layers ===== */
+/* moAI monochrome brand system */
+.brand-logo{display:flex;align-items:center;justify-content:center;width:min(100%,260px);margin:0 auto 12px!important}
+.brand-logo img{display:block;width:100%;height:auto;max-height:76px;object-fit:contain}
+.brand-logo-light{display:none!important}
+:root[data-theme="light"] .brand-logo-light{display:block!important}
+:root[data-theme="light"] .brand-logo-dark{display:none!important}
+:root:not([data-theme="light"]) .brand-logo-dark{display:block!important}
+:root:not([data-theme="light"]) .brand-logo-light{display:none!important}
+.top-title{display:flex;align-items:center;gap:14px;min-width:0}
+.top-brand-logo{display:block;width:68px;height:auto;max-height:26px;object-fit:contain;flex:none}
+.top-brand-logo.brand-logo-light{display:none!important}
+:root[data-theme="light"] .top-brand-logo.brand-logo-light{display:block!important}
+:root[data-theme="light"] .top-brand-logo.brand-logo-dark{display:none!important}
+.onboarding-brand{display:flex;align-items:center;justify-content:center;gap:12px}
+.onboarding-brand img{display:block;width:74px;height:auto;max-height:25px;object-fit:contain}
+.onboarding-brand span{font-size:12px;opacity:.72}
+@media(max-width:390px){.top-brand-logo{width:58px}.top-title{gap:9px}}
+
+/* Dedicated dark authentication experience, independent from app theme */
+html:has(#auth:not(.hidden)),body:has(#auth:not(.hidden)){background:#08090d!important;color-scheme:dark}
+#auth.center:not(.hidden){position:fixed;inset:0;z-index:100;min-height:100dvh;width:100%;padding:max(22px,env(safe-area-inset-top)) 16px max(22px,env(safe-area-inset-bottom));display:flex;align-items:center;justify-content:center;overflow-y:auto;background:radial-gradient(ellipse at 50% 0%,rgba(55,67,95,.22),transparent 55%),#08090d!important;color:#f5f6fa!important}
+#auth .auth{position:relative;inset:auto;left:auto;top:auto;transform:none;width:min(440px,100%);max-height:calc(100dvh - 40px);overflow-y:auto;padding:clamp(22px,5vw,34px);border:1px solid rgba(255,255,255,.13);border-radius:28px;background:linear-gradient(145deg,rgba(31,34,45,.96),rgba(15,17,24,.98))!important;box-shadow:0 28px 90px rgba(0,0,0,.48);color:#f5f6fa!important;-webkit-backdrop-filter:blur(24px) saturate(150%);backdrop-filter:blur(24px) saturate(150%)}
+#auth .brand-logo{width:min(230px,75%);margin:0 auto 18px!important;min-height:68px}
+#auth .brand-logo img{display:block!important;width:100%;max-height:70px;object-fit:contain}
+#auth .brand-logo .brand-logo-dark{display:block!important}
+#auth .brand-logo .brand-logo-light{display:none!important}
+#auth p{color:#c3c6d1!important;font-size:15px;line-height:1.5;text-align:center;margin:0 0 20px}
+#auth .switch{gap:9px;margin:18px 0 22px}
+#auth .switch button{min-height:46px;border-radius:14px;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.10);color:#f4f5f8}
+#auth .switch button[style*="opacity: 1"]{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.23)}
+#auth form{gap:10px}
+#auth label{color:#e6e8ef;font-size:14px;font-weight:600;margin-top:3px}
+#auth input{width:100%;min-height:52px;padding:13px 15px;border-radius:15px;background:rgba(5,7,12,.72)!important;border:1px solid rgba(255,255,255,.13)!important;color:#fff!important;caret-color:#fff}
+#auth input::placeholder{color:#858b9a}
+#auth input:focus{border-color:#8dbbff!important;box-shadow:0 0 0 3px rgba(83,151,255,.16)!important}
+#auth #authBtn{min-height:52px;margin-top:7px;border-radius:15px;background:#f4f5f8!important;color:#11131a!important;border:1px solid rgba(255,255,255,.8)!important;font-weight:650}
+#auth #authBtn:disabled{opacity:.55}
+#auth .small{color:#9298a7!important;line-height:1.5;margin-top:17px}
+#auth .error{color:#ff8792!important;margin-top:10px}
+#auth a{color:#a8caff}
+#auth .auth-links{font-size:12px;color:#aab0be;margin:4px 0 8px}
+@media(max-width:480px){#auth.center:not(.hidden){align-items:center;padding-left:14px;padding-right:14px}#auth .auth{border-radius:25px;padding:24px 21px}#auth .brand-logo{width:min(210px,72%);min-height:58px}}
+@media(prefers-reduced-motion:reduce){#auth *{animation:none!important;transition:none!important}}
