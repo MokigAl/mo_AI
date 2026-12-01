@@ -4,6 +4,7 @@ Only public pages under verified government/MChS domains are configured here.
 Missing publication timestamps or coordinates remain missing; never synthesize them.
 """
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 from html.parser import HTMLParser
 import re
 from urllib.parse import urljoin, urlsplit
@@ -57,17 +58,57 @@ def classify_alert(value):
     return "warning"
 
 
-def parse_publication_time(value):
-    """Parse only explicit timezone-aware ISO timestamps; otherwise return None."""
+REGION_TIMEZONES = {
+    "Россия": "Europe/Moscow",
+    "Республика Мордовия": "Europe/Moscow",
+    "Республика Татарстан": "Europe/Moscow",
+    "Республика Башкортостан": "Asia/Yekaterinburg",
+    "Удмуртская Республика": "Europe/Samara",
+    "Чувашская Республика": "Europe/Moscow",
+    "Республика Марий Эл": "Europe/Moscow",
+    "Кировская область": "Europe/Kirov",
+    "Нижегородская область": "Europe/Moscow",
+    "Оренбургская область": "Asia/Yekaterinburg",
+    "Пензенская область": "Europe/Moscow",
+    "Пермский край": "Asia/Yekaterinburg",
+    "Самарская область": "Europe/Samara",
+    "Саратовская область": "Europe/Saratov",
+    "Ульяновская область": "Europe/Samara",
+}
+RUSSIAN_MONTHS = {
+    "января": 1, "февраля": 2, "марта": 3, "апреля": 4, "мая": 5, "июня": 6,
+    "июля": 7, "августа": 8, "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12,
+}
+
+
+def parse_publication_time(value, timezone_name=None):
+    """Parse ISO timestamps, or an explicit local Russian date/time with a known source timezone."""
     raw = str(value or "").strip()
     if not raw:
         return None
     try:
         parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
         if parsed.tzinfo is None:
-            return None
+            if not timezone_name:
+                return None
+            parsed = parsed.replace(tzinfo=ZoneInfo(timezone_name))
         return int(parsed.astimezone(timezone.utc).timestamp())
     except (TypeError, ValueError, OverflowError):
+        pass
+    if not timezone_name:
+        return None
+    match = re.search(r"(\\d{1,2})\\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\\s+(\\d{4})(?:\\s*г\\.?)?[, ]+?(\\d{1,2}):(\\d{2})", raw, re.I)
+    if not match:
+        match = re.search(r"(\\d{1,2})[.]([0-9]{1,2})[.](\\d{4})\\s+(\\d{1,2}):(\\d{2})", raw)
+        if not match:
+            return None
+        day, month, year, hour, minute = map(int, match.groups())
+    else:
+        day, month, year, hour, minute = int(match.group(1)), RUSSIAN_MONTHS[match.group(2).lower()], int(match.group(3)), int(match.group(4)), int(match.group(5))
+    try:
+        parsed = datetime(year, month, day, hour, minute, tzinfo=ZoneInfo(timezone_name))
+        return int(parsed.astimezone(timezone.utc).timestamp())
+    except (TypeError, ValueError, OverflowError, KeyError):
         return None
 
 
@@ -157,9 +198,10 @@ def get_region_sources(region):
     return sources
 
 
-def get_publication_timestamp(parser):
+def get_publication_timestamp(parser, region=""):
+    timezone_name = REGION_TIMEZONES.get(region, "Europe/Moscow")
     for value in parser.published_values:
-        timestamp = parse_publication_time(value)
+        timestamp = parse_publication_time(value, timezone_name)
         if timestamp is not None:
             return timestamp
     return None
