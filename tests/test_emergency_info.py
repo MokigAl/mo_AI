@@ -47,6 +47,7 @@ def test_official_region_registry_has_mordovia_and_national_channel():
     sources = get_region_sources("Республика Мордовия")
     assert sources[0]["region"] == "Россия"
     assert sources[1]["url"] == "https://13.mchs.gov.ru/deyatelnost/stranicy-s-glavnoy/operativnaya-informaciya/shtormovye-i-ekstrennye-preduprezhdeniya"
+    assert sources[1]["rss_url"].endswith("/shtormovye-i-ekstrennye-preduprezhdeniya/rss")
     assert sources[2]["url"].endswith("/operativnye-sobytiya")
 
 
@@ -90,3 +91,34 @@ def test_audio_chat_payload_and_registration_locale_are_available():
     assert "audio_mime" in main.ChatInput.model_fields
     assert "interface_language" in main.Registration.model_fields
     assert "response_language" in main.PersonalizationUpdate.model_fields
+
+
+def test_official_rss_parser_extracts_alert_time_and_coordinates():
+    from emergency_monitor import parse_rss_feed
+    feed = """<?xml version="1.0"?>
+    <rss version="2.0" xmlns:geo="http://www.w3.org/2003/01/geo/wgs84_pos#">
+      <channel><item>
+        <title>Экстренное предупреждение о сильном ветре</title>
+        <link>https://13.mchs.gov.ru/news/123</link>
+        <pubDate>Tue, 01 Dec 2026 10:00:00 +0300</pubDate>
+        <description><![CDATA[Порывы ветра могут достигать опасных значений.]]></description>
+        <geo:lat>54.18</geo:lat><geo:long>45.18</geo:long>
+      </item><item>
+        <title>Сборная МЧС выиграла соревнования</title>
+        <link>https://13.mchs.gov.ru/news/124</link>
+        <pubDate>Tue, 01 Dec 2026 11:00:00 +0300</pubDate>
+      </item></channel>
+    </rss>"""
+    items = parse_rss_feed(feed, "https://13.mchs.gov.ru/feed/rss", "Республика Мордовия")
+    assert len(items) == 1
+    assert items[0]["title"].startswith("Экстренное предупреждение")
+    assert items[0]["latitude"] == 54.18
+    assert items[0]["longitude"] == 45.18
+    assert items[0]["published_at"] > 0
+
+
+def test_official_source_validator_requires_https_and_mchs_domain():
+    from emergency_monitor import is_allowed_official_url
+    assert is_allowed_official_url("https://13.mchs.gov.ru/news")
+    assert not is_allowed_official_url("http://13.mchs.gov.ru/news")
+    assert not is_allowed_official_url("https://mchs.gov.ru.example.com/news")
