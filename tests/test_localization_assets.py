@@ -69,3 +69,9 @@ def test_auto_response_language_is_detected_from_message_not_ui_locale():
         {"interface_language": "ru", "response_language": "auto"},
         "Hello, how are you today?",
     ) == "en"
+
+
+def test_automatic_language_option_is_refreshed_when_locale_changes():
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    assert "['registrationLanguage','settingInterfaceLanguage','settingResponseLanguage']" in source
+    assert "option.textContent=translate('automatic','Automatic')" in source
