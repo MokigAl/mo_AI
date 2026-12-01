@@ -82,3 +82,25 @@ test('desktop archive and settings use the same full-page visual system', async 
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
+
+
+test('switching dock destinations closes every previous overlay and drawer', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeVisible();
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeHidden();
+  await expect(page.locator('#sidebar')).toHaveClass(/mobile-open/);
+  await page.locator('#sidebar .archive-memory').click();
+  await expect(page.locator('#memoryOverlay')).toBeVisible();
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await expect(page.locator('#memoryOverlay')).toBeHidden();
+  await expect(page.locator('#sidebar')).not.toHaveClass(/mobile-open/);
+});
+
+test('settings has exactly two sections and memory is accessed from archive', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('[data-settings-tab]')).toHaveCount(2);
+  await expect(page.locator('[data-settings-tab="settings"]')).toBeVisible();
+  await expect(page.locator('[data-settings-tab="personalization"]')).toBeVisible();
+  await expect(page.locator('[data-settings-tab="memory"]')).toHaveCount(0);
+});
