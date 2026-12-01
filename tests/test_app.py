@@ -1461,3 +1461,32 @@ def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
     assert "function handleFileSelection" in app_js
     assert ".composer-input-row" in css
     assert "#mediaMenu button" in css
+
+
+def test_personality_and_location_preferences_are_validated_and_persisted(client):
+    register_account(client, "configure_user")
+    response = client.patch("/api/settings", headers=same_origin(), json={
+        "personality_friendliness": 90, "personality_enthusiasm": 75,
+        "personality_headings": 40, "personality_emoji_level": 10,
+        "location_enabled": True,
+    })
+    assert response.status_code == 200
+    saved = client.get("/api/settings").json()
+    assert saved["personality_friendliness"] == 90
+    assert saved["personality_enthusiasm"] == 75
+    assert saved["personality_headings"] == 40
+    assert saved["personality_emoji_level"] == 10
+    assert saved["location_enabled"] is True
+
+
+def test_personality_slider_values_outside_range_are_rejected(client):
+    register_account(client, "configure_range")
+    response = client.patch("/api/settings", headers=same_origin(), json={"personality_friendliness": 101})
+    assert response.status_code == 422
+
+
+def test_chat_location_requires_valid_coordinates():
+    location = main.LocationContext(latitude=55.75, longitude=37.61, accuracy=30)
+    assert location.latitude == 55.75
+    with pytest.raises(Exception):
+        main.LocationContext(latitude=120, longitude=37.61, accuracy=30)
