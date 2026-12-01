@@ -26,7 +26,7 @@ const Store={
   }
 };
 const UI={
-  toastTimer:0,
+  toastTimer:0,galleryFilter:'all',
   toast(message){
     let node=$('experienceToast');if(!node){node=document.createElement('div');node.id='experienceToast';node.className='experience-toast';node.setAttribute('role','status');node.setAttribute('aria-live','polite');document.body.append(node)}
     node.textContent=message;node.classList.add('visible');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>node.classList.remove('visible'),2200);
@@ -37,23 +37,26 @@ const UI={
     const head=document.createElement('header');head.className='moai-gallery-head';
     const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Галерея';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты добавлял в moAI в этой сессии. Файлы остаются на устройстве и не загружаются в галерею отдельно.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
-    const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryInput')?.click()});
+    const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
     const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(window.confirm('Очистить список файлов этой сессии?'))Store.clear()});
     actions.append(add,clear);head.append(copy,actions);
+    const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
+    [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
     const grid=document.createElement('div');grid.id='moaiGalleryGrid';grid.className='moai-gallery-grid';
-    screen.append(head,grid);messages.parentNode.insertBefore(screen,messages);this.renderGallery();
+    screen.append(head,filters,grid);messages.parentNode.insertBefore(screen,messages);this.renderGallery();
   },
   renderGallery(){
     const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();
-    if(!Store.attachments.length){
+    const items=Store.attachments.filter(item=>this.galleryFilter==='all'||(this.galleryFilter==='video'?item.type.startsWith('video/'):item.type.startsWith('image/')));
+    if(!items.length){
       const empty=document.createElement('div');empty.className='moai-gallery-empty';
       const inner=document.createElement('div');const symbol=document.createElement('div');symbol.className='empty-symbol';symbol.textContent='▧';
       const title=document.createElement('strong');title.textContent='Пока здесь пусто';
-      const text=document.createElement('p');text.textContent='Добавь фото или видео в чат — они появятся здесь, пока открыта эта вкладка приложения.';
-      const add=document.createElement('button');add.type='button';add.textContent='Выбрать файлы';add.addEventListener('click',()=>{$('galleryInput')?.click()});
+      const text=document.createElement('p');text.textContent=Store.attachments.length?'В этой категории пока нет файлов.':'Добавь фото и видео — все вложения появятся в одной галерее.';
+      const add=document.createElement('button');add.type='button';add.textContent='Выбрать фото и видео';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
       inner.append(symbol,title,text,add);empty.append(inner);grid.append(empty);return;
     }
-    Store.attachments.forEach(item=>{
+    items.forEach(item=>{
       const card=document.createElement('article');card.className='moai-gallery-card';
       const preview=document.createElement('button');preview.type='button';preview.className='moai-gallery-preview';preview.setAttribute('aria-label','Открыть '+item.name);
       if(item.type.startsWith('image/')){const image=document.createElement('img');image.src=item.url;image.alt=item.name;image.loading='lazy';preview.append(image)}
@@ -94,7 +97,7 @@ const UI={
   addDockItem(){
     const dock=$('liquidGlassDock');if(!dock||dock.querySelector('[data-view=gallery]'))return;
     const button=document.createElement('button');button.type='button';button.dataset.view='gallery';button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>Галерея</span>';
-    button.addEventListener('click',()=>Router.go('gallery'));const history=dock.querySelector('[data-view=history]');dock.insertBefore(button,history||dock.children[1]||null);
+    button.addEventListener('click',()=>Router.go('gallery'));const settings=dock.querySelector('[data-view=settings]');dock.insertBefore(button,settings||null);
   },
   injectAppearanceControls(){
     const panel=document.querySelector('[data-settings-panel=personalization]');if(!panel||$('experienceAppearance'))return;
@@ -128,15 +131,24 @@ const Router={
     if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
     if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('archive');return}
-    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('archive');return}
+    if(view==='history'){
+      this.current='history';
+      $('moaiGalleryScreen')?.classList.add('experience-hidden');
+      $('messages')?.classList.remove('experience-hidden');
+      $('chatForm')?.classList.remove('experience-hidden');
+      $('imagePreview')?.classList.remove('experience-hidden');
+      if(typeof window.toggleHistory==='function')window.toggleHistory(true);
+      this.setActive('archive');return;
+    }
     const messages=$('messages'),composer=$('chatForm'),preview=$('imagePreview'),gallery=$('moaiGalleryScreen');
     if(view==='gallery'){
       if(this.current!=='gallery')Store.previousTitle=$('chatTitle')?.textContent||'Новый чат';
+      window.toggleHistory?.(false);
       this.current='gallery';messages?.classList.add('experience-hidden');composer?.classList.add('experience-hidden');preview?.classList.add('experience-hidden');gallery?.classList.remove('experience-hidden');
       if($('chatTitle'))$('chatTitle').textContent='Галерея';
       UI.renderGallery();this.setActive('gallery');return;
     }
-    this.current='chat';gallery?.classList.add('experience-hidden');messages?.classList.remove('experience-hidden');composer?.classList.remove('experience-hidden');preview?.classList.remove('experience-hidden');
+    this.current='chat';window.toggleHistory?.(false);gallery?.classList.add('experience-hidden');messages?.classList.remove('experience-hidden');composer?.classList.remove('experience-hidden');preview?.classList.remove('experience-hidden');
     if($('chatTitle'))$('chatTitle').textContent=Store.previousTitle||'Новый чат';
     this.setActive('chat');$('prompt')?.focus({preventScroll:true});
   }
@@ -151,7 +163,8 @@ const App={
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
     Store.loadPreferences();UI.injectAppearanceControls();
-    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','videoInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
+    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','videoInput','galleryMediaInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
+    UI.createGallery();UI.addDockItem();
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
     const overlayObserver=new MutationObserver(()=>{
