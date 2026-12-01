@@ -208,6 +208,14 @@ test('agent switcher persists selection and updates the active agent UI', async 
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="archive"]').click();
   await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await page.locator('#galleryMediaInput').evaluate(input => {
+    const file = new File(['image'], 'mark-photo.jpg', { type: 'image/jpeg' });
+    const transfer = new DataTransfer();
+    transfer.items.add(file);
+    Object.defineProperty(input, 'files', { configurable: true, value: transfer.files });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(0);
   await expect(page.locator('#moaiGalleryScreen .moai-gallery-empty button')).toBeHidden();
   await expect(page.locator('#moaiGalleryScreen .moai-gallery-actions button:first-child')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
