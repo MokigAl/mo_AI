@@ -770,6 +770,42 @@ def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monke
     assert wrong_agent_stream.status_code == 422
 
 
+def test_mark_vision_stream_forwards_attached_photo_to_vision_model(client, monkeypatch):
+    register_account(client, "mark_vision")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "mark-test-key")
+    monkeypatch.setattr(main, "MARK_VISION_MODEL", "qwen/qwen3.8-27b")
+    captured = {}
+
+    async def fake_stream(messages, model, agent):
+        captured["messages"] = messages
+        captured["model"] = model
+        captured["agent"] = agent
+        yield "На фотографии тестовый объект."
+
+    monkeypatch.setattr(main, "stream_model_completion", fake_stream)
+    image = "data:image/jpeg;base64,/9j/"
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Что на фото?", "agent": "mark", "images": [image]},
+    )
+
+    assert response.status_code == 200
+    assert "На фотографии тестовый объект." in response.text
+    assert "event: done" in response.text
+    assert captured["agent"] == "mark"
+    assert captured["model"] == "qwen/qwen3.8-27b"
+    visual_content = captured["messages"][-1]["content"]
+    assert visual_content[0] == {"type": "text", "text": "Что на фото?"}
+    assert visual_content[1] == {"type": "image_url", "image_url": {"url": image}}
+    with main.db() as con:
+        saved = con.execute(
+            "SELECT content FROM messages WHERE role = 'user' ORDER BY id DESC LIMIT 1"
+        ).fetchone()["content"]
+    assert "Изображений: 1" in saved
+    assert image not in saved
+
+
 def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, monkeypatch):
     register_account(client, "anna_vision")
     monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://moai-model.example/v1")
@@ -1065,7 +1101,8 @@ def test_agent_tier_daily_limits_and_visual_permissions():
     assert '"mark": None, "anna": 50' in source
     assert "agent_daily_usage" in source
     assert '"max_tokens": {"mark": 500, "anna": 3600}' in source
-    assert 'agent == "mark" and data.images' in source
+    assert 'MARK_VISION_MODEL = os.getenv("MARK_VISION_MODEL"' in source
+    assert '(MARK_VISION_MODEL if validated_images else MODEL_NAME)' in source
     assert 'agent not in {"mark", "anna"}' in source
     frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
     assert "Без дневного лимита" in frontend
@@ -1081,7 +1118,9 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert "Анализ видео доступен только Анне." in js
     assert "кадры из одного видео" in js
     assert "Анализ видео доступен только Анне." in js
-    assert ":root[data-agent=mark] .composer .media-picker{display:none!important}" in css
+    assert ":root[data-agent=mark] .composer .media-picker{display:block!important}" in css
+    assert "Марк может работать только с фотографиями." in js
+    assert "MARK_VISION_MODEL" in (root / "main.py").read_text(encoding="utf-8")
     assert 'id="fileInput"' in html
     assert 'id="videoBtn"' not in html
     assert 'id="videoInput"' not in html
