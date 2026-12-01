@@ -144,7 +144,7 @@ function applyAgentUI(){
   badge.setAttribute('aria-label',uiText('agentSelect','Выбрать агента. Сейчас: ')+name);
   badge.title=uiText('agentSelect','Выбрать агента. Сейчас: ')+name;
  }
- $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Спроси Марка или добавь фото…';
+ $('prompt').placeholder=uiText(a==='anna'?'promptPlaceholderAnna':'promptPlaceholderMark',a==='anna'?'Спроси Анну или добавь фото/видео…':'Спроси Марка или добавь фото…');
   const caption=$('composerAgentCaption');if(caption)caption.textContent=uiText(a==='anna'?'composerAnna':'composerMark',a==='anna'?'Анна · фото, видео и файлы':'Марк · только фото');
   if(a!=='anna'){toggleMediaMenu(false);clearSelectedImages()}
  document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>{
