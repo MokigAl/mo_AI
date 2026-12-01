@@ -1,0 +1,161 @@
+"""Official-source emergency bulletin discovery helpers for moAI.
+
+Only public pages under verified government/MChS domains are configured here.
+Missing publication timestamps or coordinates remain missing; never synthesize them.
+"""
+from datetime import datetime, timezone
+from html.parser import HTMLParser
+import re
+from urllib.parse import urljoin, urlsplit
+
+REGION_CATALOG = {
+    "Республика Мордовия": {"code": "13", "host": "13.mchs.gov.ru", "channel": "https://max.ru/id1326192116_gos", "channel_name": "МЧС Мордовии"},
+    "Республика Татарстан": {"code": "16", "host": "16.mchs.gov.ru", "channel": "https://max.ru/mchs_tatarstan", "channel_name": "ГУ МЧС России по Республике Татарстан"},
+    "Республика Башкортостан": {"code": "02", "host": "02.mchs.gov.ru", "channel": "https://max.ru/mchsrb", "channel_name": "ГУ МЧС России по Республике Башкортостан"},
+    "Удмуртская Республика": {"code": "18", "host": "18.mchs.gov.ru", "channel": "https://max.ru/mchsUR", "channel_name": "ГУ МЧС России по Удмуртской Республике"},
+    "Чувашская Республика": {"code": "21", "host": "21.mchs.gov.ru", "channel": "https://max.ru/id2128056868_gos", "channel_name": "ГУ МЧС России по Чувашской Республике"},
+    "Республика Марий Эл": {"code": "12", "host": "12.mchs.gov.ru", "channel": "https://max.ru/id1215098830_gos", "channel_name": "ГУ МЧС России по Республике Марий Эл"},
+    "Кировская область": {"code": "43", "host": "43.mchs.gov.ru", "channel": "https://max.ru/id4345091888_gos", "channel_name": "ГУ МЧС России по Кировской области"},
+    "Нижегородская область": {"code": "52", "host": "52.mchs.gov.ru", "channel": "https://max.ru/mchs52", "channel_name": "ГУ МЧС России по Нижегородской области"},
+    "Оренбургская область": {"code": "56", "host": "56.mchs.gov.ru", "channel": "https://max.ru/id5610084427_gos", "channel_name": "ГУ МЧС России по Оренбургской области"},
+    "Пензенская область": {"code": "58", "host": "58.mchs.gov.ru", "channel": "https://max.ru/id5836013273_gos", "channel_name": "ГУ МЧС России по Пензенской области"},
+    "Пермский край": {"code": "59", "host": "59.mchs.gov.ru", "channel": "https://max.ru/mchsprikamia", "channel_name": "ГУ МЧС России по Пермскому краю"},
+    "Самарская область": {"code": "63", "host": "63.mchs.gov.ru", "channel": "https://max.ru/id6315800812_gos", "channel_name": "ГУ МЧС России по Самарской области"},
+    "Саратовская область": {"code": "64", "host": "64.mchs.gov.ru", "channel": "https://max.ru/id6450604733_gos", "channel_name": "ГУ МЧС России по Саратовской области"},
+    "Ульяновская область": {"code": "73", "host": "73.mchs.gov.ru", "channel": "https://max.ru/id7325050261_gos", "channel_name": "ГУ МЧС России по Ульяновской области"},
+}
+NATIONAL_SOURCE = {
+    "name": "МЧС России",
+    "url": "https://mchs.gov.ru/deyatelnost/press-centr/vse-novosti",
+    "channel": "https://max.ru/mchs_official",
+    "channel_name": "МЧС России",
+}
+ALERT_RE = re.compile(
+    r"экстренн.{0,20}предупрежден|штормов.{0,15}предупрежден|"
+    r"беспилотн.{0,20}опасност|ракетн.{0,20}опасност|воздушн.{0,20}тревог|"
+    r"сигнал.{0,30}опасност|угроз.{0,30}(?:жизни|населени|атаки)|"
+    r"эвакуац|чрезвыча[йи]н.{0,20}ситуац|опасн.{0,20}(?:погод|явлени)|"
+    r"подтоплен|павод|ураган|смерч|сильн.{0,20}ветер|заморозк|"
+    r"закрыт.{0,30}(?:дорог|трасс)|режим.{0,20}чс",
+    re.IGNORECASE,
+)
+ENDED_RE = re.compile(r"отбой|отмен[её]н|снят.{0,15}(?:режим|ограничени|сигнал)|угроз.{0,15}миновал", re.IGNORECASE)
+
+
+def is_alert_text(value):
+    return bool(ALERT_RE.search(str(value or "")))
+
+
+def classify_alert(value):
+    text = str(value or "")
+    if ENDED_RE.search(text):
+        return "ended"
+    if re.search(r"беспилотн.{0,20}опасност|ракетн.{0,20}опасност|воздушн.{0,20}тревог|эвакуац|сигнал.{0,30}опасност", text, re.I):
+        return "urgent"
+    return "warning"
+
+
+def parse_publication_time(value):
+    """Parse only explicit timezone-aware ISO timestamps; otherwise return None."""
+    raw = str(value or "").strip()
+    if not raw:
+        return None
+    try:
+        parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        if parsed.tzinfo is None:
+            return None
+        return int(parsed.astimezone(timezone.utc).timestamp())
+    except (TypeError, ValueError, OverflowError):
+        return None
+
+
+class OfficialPageParser(HTMLParser):
+    def __init__(self, base_url=""):
+        super().__init__(convert_charrefs=True)
+        self.base_url = base_url
+        self.links = []
+        self._anchor = None
+        self.published_values = []
+        self.latitude = None
+        self.longitude = None
+        self._time_open = False
+        self._time_value = ""
+        self._script_geo = False
+        self.geo_json = None
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag.lower() == "a" and attrs.get("href"):
+            self._anchor = {"url": urljoin(self.base_url, attrs["href"]), "title": ""}
+        if tag.lower() == "time":
+            self._time_open = True
+            if attrs.get("datetime"):
+                self.published_values.append(attrs["datetime"])
+        if tag.lower() == "meta":
+            key = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
+            content = attrs.get("content", "")
+            if key in {"article:published_time", "datepublished", "date"} and content:
+                self.published_values.append(content)
+            if key in {"geo.position", "icbm"} and content:
+                parts = re.split(r"[,;\s]+", content.strip())
+                if len(parts) >= 2:
+                    try:
+                        self.latitude, self.longitude = float(parts[0]), float(parts[1])
+                    except ValueError:
+                        pass
+        if tag.lower() == "script" and "geo+json" in (attrs.get("type") or "").lower():
+            self._script_geo = True
+
+    def handle_data(self, data):
+        if self._anchor is not None:
+            self._anchor["title"] += data
+        if self._time_open:
+            value = data.strip()
+            if value:
+                self.published_values.append(value)
+        if self._script_geo and data.strip():
+            try:
+                self.geo_json = data.strip()[:200000]
+            except Exception:
+                self.geo_json = None
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._anchor is not None:
+            item = {"url": self._anchor["url"], "title": re.sub(r"\s+", " ", self._anchor["title"]).strip()}
+            if item["title"]:
+                self.links.append(item)
+            self._anchor = None
+        if tag.lower() == "time":
+            self._time_open = False
+        if tag.lower() == "script":
+            self._script_geo = False
+
+
+def is_allowed_official_url(url):
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    return host == "mchs.gov.ru" or host.endswith(".mchs.gov.ru") or host == "gov.ru" or host.endswith(".gov.ru")
+
+
+def get_region_sources(region):
+    sources = [{"name": NATIONAL_SOURCE["name"], "url": NATIONAL_SOURCE["url"], "channel": NATIONAL_SOURCE["channel"], "channel_name": NATIONAL_SOURCE["channel_name"], "region": "Россия"}]
+    config = REGION_CATALOG.get(region)
+    if config:
+        sources.append({
+            "name": config["channel_name"],
+            "url": f"https://{config['host']}/deyatelnost/press-centr/vse-novosti",
+            "channel": config["channel"],
+            "channel_name": config["channel_name"],
+            "region": region,
+        })
+    return sources
+
+
+def get_publication_timestamp(parser):
+    for value in parser.published_values:
+        timestamp = parse_publication_time(value)
+        if timestamp is not None:
+            return timestamp
+    return None
