@@ -466,7 +466,7 @@ def test_liquid_glass_agent_palettes_are_present():
     assert "prefers-reduced-motion:reduce" in css
 
 def test_ios_keyboard_and_header_stability_rules():
-    css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
+    css_path = Path(__file__).resolve().parents[1] / "static" / "moai-premium.css"
     js_path = Path(__file__).resolve().parents[1] / "static" / "app.js"
     css = css_path.read_text(encoding="utf-8")
     js = js_path.read_text(encoding="utf-8")
