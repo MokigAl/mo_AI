@@ -105,7 +105,9 @@ test('configure is a single unified settings page with memory shortcut', async (
   await expect(page.locator('#settingEnthusiasm')).toBeVisible();
   await expect(page.locator('#settingInstructions')).toBeVisible();
   await expect(page.locator('#settingLocationEnabled')).toBeVisible();
-  await expect(page.locator('.settings-quick-actions')).toContainText('Управление памятью');
+  await expect(page.locator('.settings-memory-card')).toBeVisible();
+  await expect(page.locator('#settingMemoryEnabled')).toBeVisible();
+  await expect(page.locator('.settings-memory-card')).toContainText('Управление воспоминаниями');
 });
 
 
