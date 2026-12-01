@@ -119,9 +119,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
 }
 
 /* Authentication, accessibility and offline states */
-#liquidGlassDock{display:none}
-body:has(#auth:not(.hidden)) #liquidGlassDock,
-#auth:not(.hidden)~#liquidGlassDock{display:none!important}
+body:has(#auth:not(.hidden)) #liquidGlassDock{display:none!important}
 #loginTab[aria-selected=true],#regTab[aria-selected=true]{opacity:1!important;background:var(--tint);border-color:var(--accent);color:var(--fg)}
 #loginTab[aria-selected=false],#regTab[aria-selected=false]{opacity:.62}
 #auth input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
