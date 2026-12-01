@@ -361,7 +361,7 @@ def is_allowed_official_url(url):
 
 
 def get_region_sources(region):
-    sources = [{"name": NATIONAL_SOURCE["name"], "url": NATIONAL_SOURCE["url"], "channel": NATIONAL_SOURCE["channel"], "channel_name": NATIONAL_SOURCE["channel_name"], "region": "Россия"}]
+    sources = [{"name": NATIONAL_SOURCE["name"], "url": NATIONAL_SOURCE["url"], "rss_url": NATIONAL_SOURCE["rss_url"], "channel": NATIONAL_SOURCE["channel"], "channel_name": NATIONAL_SOURCE["channel_name"], "region": "Россия"}]
     config = REGION_CATALOG.get(region)
     if config:
         paths = [config.get("news_path", "/deyatelnost/press-centr/vse_novosti"), *config.get("extra_paths", [])]
