@@ -200,6 +200,7 @@ test('agent switcher persists selection and updates the active agent UI', async 
   await expect.poll(() => savedAgent).toBe('mark');
   await expect(page.locator('#agentBadge')).toContainText('Марк');
   await expect(page.locator('#messages .welcome h1')).toHaveText('Привет! Я Марк.');
+  await expect(page.locator('#prompt')).not.toBeFocused();
   await page.locator('#agentBadge').click();
   await page.locator('#agentMenu [data-agent="anna"]').click();
   await expect.poll(() => savedAgent).toBe('anna');
