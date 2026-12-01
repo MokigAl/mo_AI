@@ -76,6 +76,7 @@ def test_language_detection_handles_required_languages():
     assert main.detect_message_language("Привет, как дела?") == "ru"
     assert main.detect_message_language("Што ты робіш сёння?") == "be"
     assert main.detect_message_language("你好，最近怎么样？") == "zh-CN"
+    assert main.detect_message_language("Привіт, як ти?") == "uk"
     assert main.detect_message_language("Hello, how are you doing today?") == "en"
 
 
