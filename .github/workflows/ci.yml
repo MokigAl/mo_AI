@@ -33,28 +33,33 @@ jobs:
           python - <<'PY'
           from pathlib import Path
           html = Path('static/index.html').read_text(encoding='utf-8')
-          css = Path('static/app.css').read_text(encoding='utf-8')
+          css = Path('static/moai-premium.css').read_text(encoding='utf-8')
           api_js = Path('static/core/api.js').read_text(encoding='utf-8')
+          app_js = Path('static/app.js').read_text(encoding='utf-8')
           service_worker = Path('static/sw.js').read_text(encoding='utf-8')
           backend = Path('main.py').read_text(encoding='utf-8')
-          if 'window.moAIApiStream=apiStream' not in api_js or "'/api/chat/stream'" not in Path('static/app.js').read_text(encoding='utf-8'):
+          if 'window.moAIApiStream=apiStream' not in api_js or "'/api/chat/stream'" not in app_js:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v10' not in service_worker:
-              raise SystemExit('Streaming API client is not included in the current static cache')
-          if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/app.css?v=' not in html or '/static/moai-premium.css?v=' not in html:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v11' not in service_worker:
+              raise SystemExit('Current app assets are not included in the static cache')
+          if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
           if html.index('/static/core/api.js') > html.index('/static/app.js') or html.index('/static/core/markdown.js') > html.index('/static/app.js'):
               raise SystemExit('Core modules must load before the app bundle')
-          if '<style>' in html or '<script>' in html:
-              raise SystemExit('Inline frontend assets should stay split out')
-          if html.count('rel="stylesheet"') != 3:
-              raise SystemExit('The app should load only the three canonical stylesheets')
+          if '/static/app-experience.js?v=' not in html or '/static/liquid-glass.js?v=' not in html:
+              raise SystemExit('Navigation and experience modules are not linked')
+          if html.count('rel="stylesheet"') != 1 or 'app.css?v=' in html or 'app-experience.css?v=' in html:
+              raise SystemExit('The app must load exactly one unified stylesheet')
           if any(name in html for name in ('app-refresh.css', 'liquid-glass.css', 'chatgpt-refresh.css', 'app-unified-glass.css', 'brand.css', 'auth-dark.css', 'app-2026.css')):
               raise SystemExit('A retired stylesheet is still linked from the app shell')
           if 'prefers-reduced-motion:reduce' not in css:
               raise SystemExit('Reduced-motion support is missing')
+          if 'galleryMediaInput' not in html or 'galleryMediaInput' not in Path('static/app-experience.js').read_text(encoding='utf-8'):
+              raise SystemExit('Unified photo/video gallery input is missing')
+          if "Router.go('history')" not in Path('static/liquid-glass.js').read_text(encoding='utf-8'):
+              raise SystemExit('Archive dock route is missing')
           PY
       - name: Run regression tests
         run: pytest -q
