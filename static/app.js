@@ -112,7 +112,7 @@ function renderAccountControls(me){
  const idPassword=document.createElement('input');idPassword.type='password';idPassword.autocomplete='current-password';idPassword.placeholder=uiText('currentPassword','Текущий пароль');idPassword.setAttribute('aria-label',uiText('currentPassword','Текущий пароль'));
  const idButton=document.createElement('button');idButton.type='button';idButton.className='secondary';
  const availableAt=me.username_change_available_at;const cooldown=availableAt?Math.max(0,availableAt*1000-Date.now()):0;
- if(cooldown>0){idInput.disabled=true;idPassword.disabled=true;idButton.disabled=true;idButton.textContent='ID доступен '+new Date(availableAt*1000).toLocaleDateString()}
+ if(cooldown>0){idInput.disabled=true;idPassword.disabled=true;idButton.disabled=true;idButton.textContent='ID доступен '+(window.moAIi18n?.formatDateOnly(availableAt*1000)||new Date(availableAt*1000).toLocaleDateString())}
  else{idButton.textContent=uiText('changeId','Изменить ID');idButton.onclick=async()=>{try{await api('/api/account/username',{method:'PATCH',body:JSON.stringify({username:idInput.value.trim(),password:idPassword.value})});resetAccountView();await start()}catch(e){notify(e.message)}}}
  idBox.append(idInput,idPassword,idButton);root.append(idBox);
  const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent=uiText('deleteAccount','Удалить аккаунт');
