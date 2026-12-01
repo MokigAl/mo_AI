@@ -63,6 +63,7 @@ function toggleSidebarCollapsed(force){
  if(button){button.setAttribute('aria-label',collapsed?'Развернуть боковую панель':'Свернуть боковую панель');button.title=collapsed?'Развернуть панель':'Свернуть панель'}
 }
 function restoreSidebarState(){
+ if(window.matchMedia('(max-width:760px)').matches)return;
  let collapsed=false;try{collapsed=localStorage.getItem('moai_sidebar_collapsed')==='1'}catch{}
  toggleSidebarCollapsed(collapsed);
 }
