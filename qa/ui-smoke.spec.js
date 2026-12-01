@@ -67,3 +67,18 @@ test('login logo is compact and visible on dark background', async ({ page }) =>
   expect(box.width).toBeLessThanOrEqual(150);
   expect(box.height).toBeLessThanOrEqual(50);
 });
+
+test('desktop archive and settings use the same full-page visual system', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  let box = await page.locator('#sidebar').boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(1400);
+  await page.locator('#sidebar .drawer-close').click();
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeVisible();
+  box = await page.locator('.settings-panel').boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(1400);
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeHidden();
+});
