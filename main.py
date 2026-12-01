@@ -2231,6 +2231,8 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     agent = data.agent or stored_agent
     if agent not in {"mark", "anna"}:
         raise HTTPException(status_code=422, detail="Этот ИИ-агент больше не доступен. Выбери Анну или Марка.")
+    if agent != "anna" and data.documents:
+        raise HTTPException(status_code=403, detail="Анализ документов доступен только Анне.")
     if len(data.documents) > 2:
         raise HTTPException(status_code=422, detail="За один запрос можно добавить не больше 2 документов.")
     document_context = []
