@@ -198,3 +198,9 @@ input:focus,textarea:focus,select:focus{border-color:color-mix(in srgb,var(--acc
  .lg-dock button svg{transition:none!important}
  .settings-overlay,.memory-overlay{overscroll-behavior:contain}
 }
+
+
+/* Settings are intentionally split into two clear destinations. */
+.settings-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+.settings-tab{min-width:0!important}
+@media(max-width:760px){.settings-tabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
