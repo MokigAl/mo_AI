@@ -162,6 +162,10 @@ test('dock contains chat, gallery and configure; history remains accessible from
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
   await page.locator('#sidebar .drawer-close').click();
   await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
+  await page.locator('#openHistoryBtn').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  await expect(page.locator('#chatList')).toBeVisible();
+  await page.locator('#sidebar .drawer-close').click();
 });
 
 test('photo and video attachments share one gallery with working filters', async ({ page }) => {
