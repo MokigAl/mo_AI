@@ -2354,15 +2354,15 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .composer .agent-picker-button{min-width:82px!important;padding:0 8px!important}
 }
 
-/* Keep modal surfaces above the floating dock, especially the sticky Save action. */
-.settings-overlay,.memory-overlay,.memory-edit-overlay,.onboarding-overlay{z-index:160!important}
-.settings-hub{display:flex!important;flex-direction:column!important;overflow:hidden!important;max-height:min(90dvh,900px)!important;padding-bottom:0!important}
+/* Keep the Dock interactive while reserving a clear save area above it. */
+.settings-overlay,.memory-overlay,.memory-edit-overlay,.onboarding-overlay{z-index:50!important}
+.settings-hub{position:relative!important;display:flex!important;flex-direction:column!important;overflow:hidden!important;max-height:min(90dvh,900px)!important;padding-bottom:0!important}
 .settings-hub>.settings-head{flex:0 0 auto!important}
-.settings-hub-content{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain!important;scrollbar-gutter:stable}
+.settings-hub-content{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain!important;scrollbar-gutter:stable;padding-bottom:96px!important}
 .settings-hub .settings-actions-fixed{
- position:sticky!important;bottom:0!important;z-index:12!important;flex:0 0 auto!important;
+ position:absolute!important;left:22px!important;right:22px!important;bottom:72px!important;z-index:12!important;flex:0 0 auto!important;
  display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;
- margin:0 -22px!important;padding:13px 22px max(13px,env(safe-area-inset-bottom))!important;
+ margin:0!important;padding:13px 0 max(13px,env(safe-area-inset-bottom))!important;
  border-top:1px solid var(--line)!important;background:var(--panel-solid,var(--solid))!important;
  box-shadow:0 -10px 26px rgba(0,0,0,.08)!important;
 }
@@ -2382,7 +2382,8 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .settings-overlay{align-items:flex-end!important;padding:0!important}
  .settings-hub{width:100%!important;max-height:94dvh!important;padding:calc(16px + env(safe-area-inset-top,0px)) 15px 0!important;border-radius:24px 24px 0 0!important}
  .settings-hub-content{padding:7px 0 16px!important;gap:18px!important}
- .settings-hub .settings-actions-fixed{margin:0 -15px!important;padding:11px 15px max(12px,env(safe-area-inset-bottom))!important}
+ .settings-hub-content{padding-bottom:104px!important}
+ .settings-hub .settings-actions-fixed{left:15px!important;right:15px!important;bottom:72px!important;padding:11px 0 max(12px,env(safe-area-inset-bottom))!important}
  .settings-hub .settings-actions-fixed button{min-width:116px!important;min-height:44px!important}
  .settings-hub .settings-status{max-width:56%!important;font-size:10px!important}
  .profile-panel{width:100%!important;max-height:90dvh!important;padding:calc(16px + env(safe-area-inset-top,0px)) 15px max(15px,env(safe-area-inset-bottom,0px))!important;border-radius:24px 24px 0 0!important}
