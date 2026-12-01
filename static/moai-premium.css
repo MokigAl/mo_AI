@@ -2059,3 +2059,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 /* Mark is text-first: keep every media-import action out of his interface. */
 :root[data-agent=mark] #moaiGalleryScreen .moai-gallery-actions button:first-child,
 :root[data-agent=mark] #moaiGalleryScreen .moai-gallery-empty button{display:none!important}
+
+/* Hide media destination and all media actions while the text-only agent is active. */
+#archiveTabs [data-archive-tab=media][hidden]{display:none!important}
+.media-picker[hidden]{display:none!important}
