@@ -982,8 +982,15 @@ class Registration(BaseModel):
 
 
 
+class LocationContext(BaseModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy: float = Field(ge=0, le=1000000)
+
+
 class ChatInput(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
+    location: Optional[LocationContext] = None
     chat_id: Optional[int] = None
     agent: Optional[str] = Field(default=None, max_length=16)
     images: list[str] = Field(default_factory=list, max_length=3)
@@ -1010,6 +1017,11 @@ class PersonalizationUpdate(BaseModel):
     proactive: Optional[bool] = None
     web_search_enabled: Optional[bool] = None
     theme: Optional[str] = None
+    personality_friendliness: Optional[int] = Field(default=None, ge=0, le=100)
+    personality_enthusiasm: Optional[int] = Field(default=None, ge=0, le=100)
+    personality_headings: Optional[int] = Field(default=None, ge=0, le=100)
+    personality_emoji_level: Optional[int] = Field(default=None, ge=0, le=100)
+    location_enabled: Optional[bool] = None
 
 
 class MemoryCreate(BaseModel):
@@ -1428,6 +1440,11 @@ DEFAULT_PERSONALIZATION = {
     "proactive": True,
     "web_search_enabled": True,
     "theme": "dark",
+    "personality_friendliness": 65,
+    "personality_enthusiasm": 60,
+    "personality_headings": 55,
+    "personality_emoji_level": 35,
+    "location_enabled": False,
 }
 
 
@@ -1941,6 +1958,19 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         + ("Проявляй инициативу и предлагай полезные следующие шаги, когда это действительно помогает.\n" if preferences["proactive"] else "Не добавляй инициативные предложения без просьбы.\n")
         + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
     )
+    if preferences.get("location_enabled") and data.location:
+        personalization_context += (
+            "\nТекущее местоположение пользователя (передано с разрешения браузера для этого запроса): широта "
+            + str(round(data.location.latitude, 4)) + ", долгота " + str(round(data.location.longitude, 4))
+            + ", точность около " + str(round(data.location.accuracy)) + " м. Используй только если это помогает ответу; не повторяй координаты без необходимости."
+        )
+    personality_levels = {
+        "дружелюбие": preferences.get("personality_friendliness", 65),
+        "энтузиазм": preferences.get("personality_enthusiasm", 60),
+        "структурирование заголовками и списками": preferences.get("personality_headings", 55),
+        "частота эмодзи": preferences.get("personality_emoji_level", 35),
+    }
+    personalization_context += "\nНастройки личности (шкала 0–100): " + "; ".join(f"{key} — {value}/100" for key, value in personality_levels.items()) + ". Подстрой выраженность этих особенностей пропорционально значениям."
     learning_context = get_agent_feedback_context(user["id"], agent)
 
     memory_context = ""
