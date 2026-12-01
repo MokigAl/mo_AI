@@ -1,4 +1,4 @@
-const CACHE='moai-static-v8';
+const CACHE='moai-static-v9';
 const STATIC_ASSETS=['/static/core/api.js','/static/core/markdown.js','/static/moai-icon.svg','/static/moai-logo-light.svg','/static/moai-logo-dark.svg','/static/app.css','/static/app-experience.css','/static/moai-premium.css'];
 self.addEventListener('install',event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(STATIC_ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener('activate',event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('moai-static-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
