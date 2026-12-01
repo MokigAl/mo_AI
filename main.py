@@ -1117,6 +1117,15 @@ def init_db():
                     agent TEXT NOT NULL DEFAULT 'mark',
                     created_at BIGINT NOT NULL
                 )""",
+                """CREATE TABLE IF NOT EXISTS generated_images (
+                    id BIGSERIAL PRIMARY KEY,
+                    user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+                    mime_type TEXT NOT NULL,
+                    image_data BYTEA NOT NULL,
+                    created_at BIGINT NOT NULL
+                )""",
+                "CREATE INDEX IF NOT EXISTS idx_generated_images_user_chat ON generated_images(user_id, chat_id)",
                 """CREATE TABLE IF NOT EXISTS auth_limits (
                     rate_key TEXT PRIMARY KEY,
                     window_started BIGINT NOT NULL,
@@ -1200,6 +1209,15 @@ def init_db():
               agent TEXT NOT NULL DEFAULT 'mark',
               created_at INTEGER NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS generated_images (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+              chat_id INTEGER NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+              mime_type TEXT NOT NULL,
+              image_data BLOB NOT NULL,
+              created_at INTEGER NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_generated_images_user_chat ON generated_images(user_id, chat_id);
             CREATE TABLE IF NOT EXISTS auth_limits (
               rate_key TEXT PRIMARY KEY,
               window_started INTEGER NOT NULL,
