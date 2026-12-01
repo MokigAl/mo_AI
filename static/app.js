@@ -234,9 +234,13 @@ async function toggleTheme(){
  finally{themeSaving=false;$('themeToggle').disabled=false}
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
-function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
+function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;$('settingFriendliness').value=v.personality_friendliness??65;$('settingEnthusiasm').value=v.personality_enthusiasm??60;$('settingHeadings').value=v.personality_headings??55;$('settingEmojiLevel').value=v.personality_emoji_level??35;['Friendliness','Enthusiasm','Headings','EmojiLevel'].forEach(key=>{const el=$('setting'+key),out=$('setting'+key+'Value');if(el&&out)out.value=el.value});$('settingLocationEnabled').checked=v.location_enabled===true;updateLocationStatus();updateAgentDescription();applyAgentUI()}
 function openSettings(){closeMemory();toggleHistory(false);fillSettings();setSettingsTab('settings');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
-function setSettingsTab(tab){const selected=['settings','personalization'].includes(tab)?tab:'settings';document.querySelectorAll('[data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===selected));document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.settingsPanel!==selected));}
+function setSettingsTab(){document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.remove('hidden'))}
+function updateLocationStatus(){const status=$('locationStatus');if(!status)return;if(!$('settingLocationEnabled').checked){status.textContent='Местоположение выключено';return}const loc=window.moAILocation;status.textContent=loc?'Геопозиция получена · точность около '+Math.round(loc.accuracy)+' м':'Включено · нажми «Определить местоположение», чтобы разрешить доступ браузеру'}
+function requestBrowserLocation(){if(!$('settingLocationEnabled').checked){notify('Сначала включи определение местоположения.');return}if(!navigator.geolocation){notify('Этот браузер не поддерживает геолокацию.');return}const button=$('locationRefresh');button.disabled=true;$('locationStatus').textContent='Определяем местоположение…';navigator.geolocation.getCurrentPosition(position=>{window.moAILocation={latitude:position.coords.latitude,longitude:position.coords.longitude,accuracy:position.coords.accuracy};updateLocationStatus();button.disabled=false;window.dispatchEvent(new CustomEvent('moai:location-updated'))},error=>{const messages={1:'Доступ запрещён. Разреши геолокацию в настройках браузера.',2:'Не удалось определить местоположение.',3:'Время ожидания геолокации истекло.'};$('locationStatus').textContent=messages[error.code]||'Не удалось определить местоположение.';button.disabled=false},{enableHighAccuracy:false,timeout:12000,maximumAge:300000})}
+$('settingLocationEnabled')?.addEventListener('change',event=>{if(!event.target.checked){window.moAILocation=null;$('locationStatus').textContent='Местоположение выключено'}else requestBrowserLocation()});
+['Friendliness','Enthusiasm','Headings','EmojiLevel'].forEach(key=>$('setting'+key)?.addEventListener('input',event=>{$('setting'+key+'Value').value=event.target.value}));
 async function loadAgentUsage(){try{agentUsage=await api('/api/usage')}catch(error){agentUsage=null;console.warn('Could not load agent usage',error)}}
 function updateAgentDescription(){
  const agent=$('settingAgent').value==='anna'?'anna':'mark';
@@ -256,9 +260,9 @@ const RELEASE_VERSION='3.5.0';
 const onboardingSteps=[
   ['Добро пожаловать в moAI','Твоя AI-платформа с Анной и Марком.'],
   ['Твои чаты','Общайся с ИИ-агентами и продолжай диалоги в любое время.'],
-  ['Архив','Сохранённые чаты и поиск по истории собраны в одном месте.'],
+  ['История чатов','Все диалоги и поиск собраны в отдельном разделе.'],
   ['Твой аккаунт','Управляй профилем и безопасностью в настройках.'],
-  ['Персонализация','Настрой внешний вид и поведение moAI под себя.']
+  ['Настроить','Выбери характер ИИ, местоположение и поведение приложения.']
  ];
 function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
 function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
@@ -269,7 +273,7 @@ function closeSettings(){$('settingsOverlay').classList.add('hidden');if(window.
 async function saveSettings(event){
  event.preventDefault();
  const previousAgent=userSettings.agent||'anna';
- const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};
+ const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked,personality_friendliness:Number($('settingFriendliness').value),personality_enthusiasm:Number($('settingEnthusiasm').value),personality_headings:Number($('settingHeadings').value),personality_emoji_level:Number($('settingEmojiLevel').value),location_enabled:$('settingLocationEnabled').checked};
  const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
  try{
   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings||values;applyTheme(userSettings.theme);
@@ -511,7 +515,7 @@ async function send(e){
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  let streamedText='';
  try{
-  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})},token=>{
+  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,...(userSettings.location_enabled&&window.moAILocation?{location:window.moAILocation}:{})})},token=>{
    streamedText+=token;
    if(stillShowingRequest()){
     wait.textContent=streamedText;
