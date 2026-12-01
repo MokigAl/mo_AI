@@ -2198,9 +2198,3 @@ def delete_account(
     )
     return {"ok": True}
 
-
-# Social MVP is mounted after the existing account/chat application is fully defined.
-from social import init_social_db, router as social_router
-
-app.include_router(social_router)
-init_social_db()
