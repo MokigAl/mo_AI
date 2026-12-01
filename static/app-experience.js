@@ -120,7 +120,7 @@ const Router={
     const requested=tab==='media'?'media':'chats',selected=requested==='media'&&document.documentElement.dataset.agent!=='mark'?'media':'chats',media=selected==='media';this.archiveTab=selected;
     $('archiveTabs')?.querySelectorAll('[data-archive-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.archiveTab===selected?'page':'false'));
     $('chatList')?.classList.toggle('experience-hidden',media);$('chatSearch')?.classList.toggle('experience-hidden',media);$('archiveNewChat')?.classList.toggle('experience-hidden',media);
-    $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);
+    $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);const archiveHeading=$('archiveListTitle');if(archiveHeading)archiveHeading.textContent=media?'Медиафайлы':'Недавние чаты';$('chatSearch')?.setAttribute('aria-label',media?'Поиск по архиву чатов':'Поиск по архиву');
     if(media)UI.renderGallery();this.setActive('archive');
     window.dispatchEvent(new CustomEvent('moai:archive-tab',{detail:{tab:selected}}));
   },
