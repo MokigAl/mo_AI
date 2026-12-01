@@ -266,3 +266,18 @@ test('photo picker accepts video and media controls stay Anna-only', async ({ pa
   await page.locator('#agentMenu [data-agent="anna"]').click();
   await expect(page.locator('.composer .media-picker')).toBeVisible();
 });
+
+
+test('archive and settings expose the refreshed premium grouping', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('.archive-eyebrow')).toBeVisible();
+  await expect(page.locator('.archive-list-heading')).toContainText('Недавние чаты');
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('.settings-eyebrow')).toBeVisible();
+  await expect(page.locator('.settings-profile-card')).toBeVisible();
+  await page.locator('[data-settings-tab="personalization"]').click();
+  await expect(page.locator('.settings-behavior-card')).toBeVisible();
+  await expect(page.locator('#settingInstructions')).toBeVisible();
+});
