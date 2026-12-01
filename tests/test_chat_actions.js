@@ -7,6 +7,8 @@ assert.ok(app.includes("copy.title='Скопировать ответ'"),'Copy r
 assert.ok(app.includes("['Полезно',1,'thumbup']")&&app.includes("['Не помогло',-1,'thumbdown']"),'Feedback actions must remain');
 assert.ok(app.includes("edit.onclick=()=>setMessageEdit(messageId,content)"),'Editing own prompt must remain');
 for(const removed of ["suggestions.className='quick-suggestions'","modeButton.className='secondary response-mode-action'","rememberUser.onclick","remember.onclick"])assert.ok(!app.includes(removed),'Removed action still present: '+removed);
-assert.ok(css.includes('margin-bottom:calc(88px + env(safe-area-inset-bottom,0px))'),'Mobile composer must reserve dock space');
+assert.ok(app.includes('syncVisibleViewport'),'Visual viewport synchronization must remain enabled');
+assert.ok(css.includes('body.keyboard-open #liquidGlassDock{display:none!important'),'Dock must yield while the mobile keyboard is open');
+assert.ok(css.includes('body.keyboard-open #app .main .composer{margin-bottom:8px!important'),'Composer must use a compact keyboard-open margin');
 assert.ok(html.includes('app.js?v=70'),'JS cache version must be refreshed');
 console.log('Mobile composer overlap and toolbar cleanup tests passed');
