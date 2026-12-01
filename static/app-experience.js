@@ -159,7 +159,6 @@ const App={
       if(editing)return;
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='e'){event.preventDefault();UI.exportChat()}
       if(event.altKey&&event.key==='1'){event.preventDefault();Router.go('chat')}
-      if(event.altKey&&event.key==='2'){event.preventDefault();Router.go('gallery')}
     });
     window.moAIExperience={UI,Router,Store,App};
   },
