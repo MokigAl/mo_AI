@@ -571,7 +571,7 @@ def should_search_web(message):
         r"(погод|курс валют|цена сейчас|сейчас стоит|сегодня|на данный момент|последн|свеж|актуальн|новост|прямо сейчас|в реальном времени|найди|найти|поищи|поиск|загугли|проверь в интернете|посмотри на сайте|что происходит|когда выйдет|расписание|сирен|тревог|мчс|оповещен|воздушн|эвакуац)",
         r"\b(weather|today|latest|current|breaking|news|search the web|look up|find online|right now|real.time|exchange rate)\b"
     ]
-    return bool(re.search(r"https?://[^\\s<>]+", message, re.IGNORECASE)) or any(re.search(pattern, message, re.IGNORECASE) for pattern in patterns)
+    return bool(re.search(r"https?://[^\s<>]+", message, re.IGNORECASE)) or any(re.search(pattern, message, re.IGNORECASE) for pattern in patterns)
 
 
 def extract_message_urls(message):
