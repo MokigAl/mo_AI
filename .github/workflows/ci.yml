@@ -24,14 +24,16 @@ jobs:
           node --check static/app.js
           test -s static/core/api.js
           node --check static/core/api.js
+          test -s static/core/markdown.js
+          node --check static/core/markdown.js
           python - <<'PY'
           from pathlib import Path
           html = Path('static/index.html').read_text(encoding='utf-8')
           css = Path('static/app.css').read_text(encoding='utf-8')
-          if '/static/core/api.js?v=' not in html or '/static/app.js?v=' not in html or '/static/app.css?v=' not in html:
+          if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/app.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
-          if html.index('/static/core/api.js') > html.index('/static/app.js'):
-              raise SystemExit('API client must load before the app bundle')
+          if html.index('/static/core/api.js') > html.index('/static/app.js') or html.index('/static/core/markdown.js') > html.index('/static/app.js'):
+              raise SystemExit('Core modules must load before the app bundle')
           if '<style>' in html or '<script>' in html:
               raise SystemExit('Inline frontend assets should stay split out')
           if 'prefers-reduced-motion:reduce' not in css:
