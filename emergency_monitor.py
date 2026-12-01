@@ -264,7 +264,7 @@ def parse_publication_time(value, timezone_name=None):
         if parsed.tzinfo is None:
             if not timezone_name:
                 return None
-            parsed = parsed.replace(tzinfo=ZoneInfo(timezone_name))
+            parsed = parsed.replace(tzinfo=source_timezone(timezone_name))
         return int(parsed.astimezone(timezone.utc).timestamp())
     except (TypeError, ValueError, OverflowError, KeyError):
         pass
@@ -281,7 +281,7 @@ def parse_publication_time(value, timezone_name=None):
     else:
         day, month, year, hour, minute = int(match.group(1)), RUSSIAN_MONTHS[match.group(2).lower()], int(match.group(3)), int(match.group(4)), int(match.group(5))
     try:
-        parsed = datetime(year, month, day, hour, minute, tzinfo=ZoneInfo(timezone_name))
+        parsed = datetime(year, month, day, hour, minute, tzinfo=source_timezone(timezone_name))
         return int(parsed.astimezone(timezone.utc).timestamp())
     except (TypeError, ValueError, OverflowError, KeyError):
         return None
