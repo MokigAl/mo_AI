@@ -73,13 +73,13 @@ test('desktop archive and settings use the same full-page visual system', async 
   await page.locator('#liquidGlassDock [data-view="archive"]').click();
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
   let box = await page.locator('#sidebar').boundingBox();
-  expect(box.width).toBeGreaterThanOrEqual(720);
-  expect(box.width).toBeLessThanOrEqual(800);
+  expect(box.width).toBeGreaterThanOrEqual(1400);
   await page.locator('#sidebar .drawer-close').click();
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
   box = await page.locator('.settings-panel').boundingBox();
-  expect(box.width).toBeGreaterThanOrEqual(1400);
+  expect(box.width).toBeGreaterThanOrEqual(720);
+  expect(box.width).toBeLessThanOrEqual(800);
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
