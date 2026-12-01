@@ -146,9 +146,19 @@ const App={
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
     Store.loadPreferences();UI.injectAppearanceControls();
-    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
+    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id)){if(document.documentElement.dataset.agent==='mark')return;Store.addFiles(event.target.files)}},true);
     UI.createGallery();
-    window.addEventListener('moai:agent-change',()=>{if(document.documentElement.dataset.agent==='mark')Router.setArchiveTab('chats');UI.renderGallery()});
+    window.addEventListener('moai:agent-change',event=>{
+      const agent=event.detail?.agent||document.documentElement.dataset.agent||'anna';
+      const mediaTab=$('archiveTabs')?.querySelector('[data-archive-tab="media"]');
+      if(mediaTab)mediaTab.hidden=agent==='mark';
+      if(agent==='mark'&&Router.archiveTab==='media')Router.setArchiveTab('chats');
+      UI.renderGallery();
+    });
+    window.addEventListener('moai:history-toggle',event=>{
+      if(event.detail?.open){Router.current='history';Router.setArchiveTab('chats')}
+      else if(Router.current==='history'){Router.current='chat';Router.setArchiveTab('chats')}
+    });
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
