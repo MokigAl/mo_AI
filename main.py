@@ -13,6 +13,7 @@ import re
 import secrets
 import sqlite3
 import time
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager, contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
@@ -30,6 +31,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from document_library import chunk_document_segments, extract_document_segments, safe_document_name, MAX_FILE_BYTES
+from emergency_monitor import REGION_CATALOG, get_region_sources, is_alert_text, classify_alert, OfficialPageParser, get_publication_timestamp, is_allowed_official_url
+try:
+    from pywebpush import webpush, WebPushException
+except ImportError:
+    webpush = None
+    WebPushException = Exception
+try:
+    from langdetect import detect as detect_language
+except ImportError:
+    detect_language = None
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -60,6 +71,12 @@ ANNA_ZAI_MODEL = os.getenv("ANNA_ZAI_MODEL", "glm-4.6v-flash").strip()
 DOCUMENT_EMBEDDING_BASE_URL = os.getenv("DOCUMENT_EMBEDDING_BASE_URL", "").strip().rstrip("/")
 DOCUMENT_EMBEDDING_API_KEY = os.getenv("DOCUMENT_EMBEDDING_API_KEY", "").strip()
 DOCUMENT_EMBEDDING_MODEL = os.getenv("DOCUMENT_EMBEDDING_MODEL", "").strip()
+TRANSCRIPTION_BASE_URL = os.getenv("TRANSCRIPTION_BASE_URL", "").strip().rstrip("/")
+TRANSCRIPTION_API_KEY = os.getenv("TRANSCRIPTION_API_KEY", "").strip()
+TRANSCRIPTION_MODEL = os.getenv("TRANSCRIPTION_MODEL", "").strip()
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:admin@moai.example").strip()
 
 def anna_provider_config():
     """Prefer private moAI, then Gemini, then the separately configured Z.AI backup."""
@@ -831,23 +848,29 @@ CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
 _memory_worker_task = None
+_emergency_worker_task = None
+_emergency_last_poll = {}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _memory_worker_task
+    global _memory_worker_task, _emergency_worker_task
     if _memory_worker_task is None or _memory_worker_task.done():
         _memory_worker_task = asyncio.create_task(memory_worker())
+    if _emergency_worker_task is None or _emergency_worker_task.done():
+        _emergency_worker_task = asyncio.create_task(emergency_worker())
     try:
         yield
     finally:
-        if _memory_worker_task is not None:
-            _memory_worker_task.cancel()
-            try:
-                await _memory_worker_task
-            except asyncio.CancelledError:
-                pass
-            _memory_worker_task = None
+        for task_name in ("_memory_worker_task", "_emergency_worker_task"):
+            task = globals().get(task_name)
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+                globals()[task_name] = None
 
 
 app = FastAPI(title="moAI", lifespan=lifespan)
@@ -1252,6 +1275,27 @@ def init_db():
         con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
             SELECT id, username, created_at, created_at FROM users WHERE TRUE
             ON CONFLICT(user_id) DO NOTHING""")
+        emergency_id_type = "BIGSERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        con.execute(f"""CREATE TABLE IF NOT EXISTS emergency_events (
+            id {emergency_id_type}, region TEXT NOT NULL, title TEXT NOT NULL,
+            source_name TEXT NOT NULL, source_url TEXT NOT NULL UNIQUE,
+            published_at BIGINT NOT NULL, fetched_at BIGINT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'warning', status TEXT NOT NULL DEFAULT 'reported',
+            latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, geometry_json TEXT,
+            summary TEXT NOT NULL DEFAULT ''
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_emergency_region_published ON emergency_events(region, published_at DESC)")
+        con.execute(f"""CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id {emergency_id_type}, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            endpoint_hash TEXT NOT NULL UNIQUE, subscription_json TEXT NOT NULL,
+            created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)")
+        con.execute(f"""CREATE TABLE IF NOT EXISTS emergency_deliveries (
+            id {emergency_id_type}, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            event_id BIGINT NOT NULL REFERENCES emergency_events(id) ON DELETE CASCADE,
+            delivered_at BIGINT NOT NULL, UNIQUE(user_id, event_id)
+        )""")
 
 
 def cleanup_expired_records(now: Optional[int] = None):
@@ -1280,17 +1324,35 @@ class Credentials(BaseModel):
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=24)
     password: str = Field(min_length=12, max_length=128)
+    interface_language: str = Field(default="auto", max_length=16)
 
 
 
 class ChatInput(BaseModel):
-    message: str = Field(min_length=1, max_length=16000)
+    message: str = Field(default="", max_length=16000)
     chat_id: Optional[int] = None
     agent: Optional[str] = Field(default=None, max_length=16)
     images: list[str] = Field(default_factory=list, max_length=6)
     documents: list[dict[str, str]] = Field(default_factory=list, max_length=2)
     document_ids: list[int] = Field(default_factory=list, max_length=20)
+    audio_data: Optional[str] = Field(default=None, max_length=28_000_000)
+    audio_mime: Optional[str] = Field(default=None, max_length=80)
+    audio_name: Optional[str] = Field(default=None, max_length=160)
     edit_message_id: Optional[int] = Field(default=None, gt=0)
+
+
+class EmergencySettingsUpdate(BaseModel):
+    region: str = Field(default="", max_length=100)
+    notifications_enabled: bool = False
+
+
+class EmergencyPushSubscription(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=2048)
+    keys: dict[str, str]
+
+
+class EmergencyPushDelete(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=2048)
 
 def extract_document_text(filename: str, content: bytes) -> str:
     """Extract bounded text from supported user documents without executing embedded content."""
@@ -1366,6 +1428,8 @@ class MemorySettings(BaseModel):
 class PersonalizationUpdate(BaseModel):
     nickname: Optional[str] = Field(default=None, max_length=40)
     about: Optional[str] = Field(default=None, max_length=1000)
+    interface_language: Optional[str] = Field(default=None, max_length=16)
+    response_language: Optional[str] = Field(default=None, max_length=16)
     custom_instructions: Optional[str] = Field(default=None, max_length=2000)
     response_style: Optional[str] = None
     response_length: Optional[str] = None
@@ -1620,6 +1684,9 @@ def register(data: Registration, request: Request, response: Response):
     password_hash = password_hasher.hash(data.password)
     initial_preferences = dict(DEFAULT_PERSONALIZATION)
     initial_preferences["onboarding_completed"] = False
+    if data.interface_language not in SUPPORTED_LANGUAGE_CODES and data.interface_language != "auto":
+        raise HTTPException(status_code=422, detail="Unsupported interface language.")
+    initial_preferences["interface_language"] = data.interface_language
     try:
         with db() as con:
             cursor = con.execute(
@@ -2251,6 +2318,8 @@ async def search_documents(data: DocumentSearch, request: Request, user=Depends(
 DEFAULT_PERSONALIZATION = {
     "nickname": "",
     "about": "",
+    "interface_language": "auto",
+    "response_language": "auto",
     "custom_instructions": "",
     "response_style": "friendly",
     "response_length": "balanced",
@@ -2268,6 +2337,8 @@ DEFAULT_PERSONALIZATION = {
     "web_search_enabled": True,
     "important_alerts_enabled": True,
     "emergency_assistance_enabled": True,
+    "emergency_region": "",
+    "emergency_notifications_enabled": False,
     "theme": "dark",
     "personality_friendliness": 70,
     "personality_enthusiasm": 60,
@@ -2320,6 +2391,12 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
         raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
     if settings["theme"] not in {"dark", "light"}:
         raise HTTPException(status_code=422, detail="Неизвестная тема оформления.")
+    if settings.get("interface_language") not in SUPPORTED_LANGUAGE_CODES | {"auto"}:
+        raise HTTPException(status_code=422, detail="Unsupported interface language.")
+    if settings.get("response_language") not in SUPPORTED_LANGUAGE_CODES | {"auto"}:
+        raise HTTPException(status_code=422, detail="Unsupported response language.")
+    if settings.get("emergency_region") and settings["emergency_region"] not in REGION_CATALOG:
+        raise HTTPException(status_code=422, detail="Выбранный регион пока не подключён к региональному источнику МЧС.")
     for key in ("personality_friendliness", "personality_enthusiasm", "personality_structure", "personality_emojis"):
         if not isinstance(settings.get(key), int) or not 0 <= settings[key] <= 100:
             raise HTTPException(status_code=422, detail="Некорректная настройка личности ИИ.")
