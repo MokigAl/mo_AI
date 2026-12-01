@@ -845,8 +845,43 @@ async function deleteStylePreset(){
 }
 
 let librarySearchResults=[];
-let emergencyOverviewData=null;
+let emergencyOverviewData=null,emergencyUserLocation=null,emergencyRadiusHandlerBound=false;
 const emergencyText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback;
+function emergencyDistanceKm(a,b){
+ const radians=value=>value*Math.PI/180,lat1=radians(a.latitude),lat2=radians(b.latitude),dLat=lat2-lat1,dLon=radians(b.longitude-a.longitude);
+ const h=Math.sin(dLat/2)**2+Math.cos(lat1)*Math.cos(lat2)*Math.sin(dLon/2)**2;
+ return 6371*2*Math.atan2(Math.sqrt(h),Math.sqrt(Math.max(0,1-h)));
+}
+function emergencyVisibleItems(items){
+ if(!emergencyUserLocation)return items;
+ const radius=Number($('emergencyRadius')?.value||100);
+ // Unknown coordinates stay visible; the client never guesses their distance.
+ return items.filter(item=>{
+  const lat=Number(item.latitude),lon=Number(item.longitude);
+  if(item.latitude===null||item.latitude===undefined||item.longitude===null||item.longitude===undefined||!Number.isFinite(lat)||!Number.isFinite(lon))return true;
+  return emergencyDistanceKm(emergencyUserLocation,{latitude:lat,longitude:lon})<=radius;
+ });
+}
+function enableEmergencyLocationFilter(){
+ if(!navigator.geolocation){notify(emergencyText('geolocationUnsupported','Геолокация не поддерживается браузером.'));return}
+ const button=$('emergencyLocateButton');button.disabled=true;
+ navigator.geolocation.getCurrentPosition(position=>{
+  emergencyUserLocation={latitude:position.coords.latitude,longitude:position.coords.longitude};
+  button.disabled=false;
+  $('emergencyLocationStatus').textContent=emergencyText('locationFilterOn','Фильтр по расстоянию включён. Координаты остаются на устройстве.');
+  renderEmergencyEvents(emergencyOverviewData?.items||[]);
+  renderEmergencyMap(emergencyOverviewData?.items||[]);
+ },error=>{
+  button.disabled=false;
+  $('emergencyLocationStatus').textContent=error.code===1?emergencyText('locationDenied','Доступ к местоположению запрещён.'):emergencyText('locationUnavailable','Не удалось определить местоположение.');
+ },{enableHighAccuracy:false,timeout:10000,maximumAge:300000});
+}
+function clearEmergencyLocationFilter(){
+ emergencyUserLocation=null;
+ $('emergencyLocationStatus').textContent=emergencyText('locationNotUsed','Местоположение не используется.');
+ renderEmergencyEvents(emergencyOverviewData?.items||[]);
+ renderEmergencyMap(emergencyOverviewData?.items||[]);
+}
 function showEmergencyCenter(){closeSettings();closeMemory();toggleHistory(false);$('emergencyOverlay').classList.remove('hidden');loadEmergencyCenter()}
 function closeEmergencyCenter(){$('emergencyOverlay').classList.add('hidden')}
 function base64UrlToBytes(value){
@@ -883,12 +918,14 @@ async function refreshEmergencyCenter(){
   $('emergencyStatus').textContent=emergencyText('lastChecked','Последняя проверка')+': '+(checked||emergencyText('unknownTime','время пока недоступно'))+' · '+(data.region||emergencyText('generalMessages','Россия · общие сообщения'));
   $('emergencyMapNote').textContent=emergencyText('mapDisclaimer',data.map_note||'');
   renderEmergencyEvents(data.items||[]);renderEmergencySources(data.sources||[]);renderEmergencyMap(data.items||[]);
+  if(!emergencyRadiusHandlerBound){$('emergencyRadius')?.addEventListener('change',()=>{renderEmergencyEvents(emergencyOverviewData?.items||[]);renderEmergencyMap(emergencyOverviewData?.items||[])});emergencyRadiusHandlerBound=true}
   const pushEnabled=!!data.notifications_enabled&&!!data.push_subscribed;
   $('emergencyPushButton').textContent=pushEnabled?emergencyText('pushDisable','Отключить push-уведомления'):(data.push_ready?emergencyText('pushEnable','Включить push-уведомления'):emergencyText('pushNotReady','Push-уведомления не настроены'));
   $('emergencyPushButton').disabled=!data.push_ready&&!pushEnabled;
  }catch(error){$('emergencyStatus').textContent=emergencyText('refreshFailed','Не удалось обновить: ')+error.message}
 }
 function renderEmergencyEvents(items){
+ items=emergencyVisibleItems(items);
  const host=$('emergencyEvents');host.replaceChildren();
  if(!items.length){const empty=document.createElement('p');empty.className='small';empty.textContent=window.moAIi18n?.translate('noEvents','Нет подтверждённых публикаций за последние 48 часов.')||'Нет подтверждённых публикаций за последние 48 часов.';host.append(empty);return}
  items.forEach(item=>{
@@ -929,7 +966,12 @@ async function renderEmergencyMap(items){
   if(!emergencyMapInstance){emergencyMapInstance=L.map(host).setView([55.75,37.61],4);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(emergencyMapInstance);emergencyMapLayer=L.featureGroup().addTo(emergencyMapInstance)}
   emergencyMapLayer.clearLayers();
   let points=0;
-  items.forEach(item=>{
+  const visibleItems=emergencyVisibleItems(items);
+  if(emergencyUserLocation){
+   const marker=L.circleMarker([emergencyUserLocation.latitude,emergencyUserLocation.longitude],{radius:8,weight:2,fillOpacity:.35,color:'#3987ff'});
+   marker.bindPopup(emergencyText('yourLocation','Ваше местоположение'));emergencyMapLayer.addLayer(marker);
+  }
+  visibleItems.forEach(item=>{
    if(item.latitude!==null&&item.longitude!==null&&Number.isFinite(Number(item.latitude))&&Number.isFinite(Number(item.longitude))){
     const marker=L.marker([Number(item.latitude),Number(item.longitude)]);
     const popup=document.createElement('div'),heading=document.createElement('strong'),source=document.createElement('a');heading.textContent=String(item.title||'Официальное сообщение');source.href=item.source_url;source.target='_blank';source.rel='noopener noreferrer';source.textContent=emergencyText('officialSite','Официальный источник');popup.append(heading,document.createElement('br'),source);marker.bindPopup(popup);
@@ -937,7 +979,7 @@ async function renderEmergencyMap(items){
    }
    if(item.geometry&&typeof item.geometry==='object')L.geoJSON(item.geometry,{style:{weight:2,fillOpacity:.12}}).addTo(emergencyMapLayer);
   });
-  if(points){emergencyMapInstance.fitBounds(emergencyMapLayer.getBounds().pad(.18),{maxZoom:10})}
+  if(emergencyMapLayer.getLayers().length){emergencyMapInstance.fitBounds(emergencyMapLayer.getBounds().pad(.18),{maxZoom:10})}
   else if(!items.some(item=>item.geometry))$('emergencyMapNote').textContent=emergencyText('mapNoCoords','Официальные публикации найдены, но в них нет подтверждённых географических координат или границ зон. Поэтому карта не показывает вымышленные точки и зоны.');
   setTimeout(()=>emergencyMapInstance?.invalidateSize(),120);
  }catch(error){host.textContent=emergencyText('mapUnavailable','Карта временно недоступна. Список официальных сообщений и ссылки на источники остаются доступными.')}
@@ -965,7 +1007,7 @@ async function enableEmergencyPush(){
   await refreshEmergencyCenter();notify(emergencyText('pushEnabledToast','Push-уведомления включены для выбранного региона.'));
  }catch(error){notify(error.message)}
 }
-document.addEventListener('moai:locale-changed',()=>{if(emergencyOverviewData&&$('emergencyOverlay')&&!$('emergencyOverlay').classList.contains('hidden'))renderEmergencyEvents(emergencyOverviewData.items||[])});
+document.addEventListener('moai:locale-changed',()=>{if(emergencyOverviewData&&$('emergencyOverlay')&&!$('emergencyOverlay').classList.contains('hidden')){renderEmergencyEvents(emergencyOverviewData.items||[]);renderEmergencySources(emergencyOverviewData.sources||[])}});
 
 
 async function showDocumentLibrary(){
