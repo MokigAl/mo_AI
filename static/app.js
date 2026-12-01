@@ -143,7 +143,7 @@ function applyAgentUI(){
   welcome.querySelector('p').textContent=a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?';
  }
 }
-function toggleAgentMenu(){const menu=$('agentMenu'),open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('agentBadge').setAttribute('aria-expanded',String(open));if(open){applyAgentUI();menu.querySelector('button.active')?.focus()}}
+function toggleAgentMenu(){const menu=$('agentMenu'),open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('agentBadge').setAttribute('aria-expanded',String(open));if(open)menu.querySelector('button.active')?.focus()}
 async function activateAgentChat(agent){
  clearSelectedImages();chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
  $('chatSearch').value='';
