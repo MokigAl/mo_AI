@@ -583,7 +583,7 @@ function renderMoaiTimers(){
  host.replaceChildren();
  if(!timers.length){host.classList.add('hidden');return}
  host.classList.remove('hidden');
- const heading=document.createElement('div');heading.className='moai-timers-heading';heading.textContent='Активные таймеры';host.append(heading);
+ const heading=document.createElement('div');heading.className='moai-timers-heading';heading.textContent='Активные таймеры';const cancelAll=document.createElement('button');cancelAll.type='button';cancelAll.className='secondary';cancelAll.textContent='Отменить все';cancelAll.onclick=()=>{saveMoaiTimers([]);renderMoaiTimers();notify('Все таймеры отменены')};heading.append(cancelAll);host.append(heading);
  timers.forEach(timer=>{const row=document.createElement('div');row.className='moai-timer-row';const label=document.createElement('span');label.textContent=timer.label+' · '+formatTimer(timer.dueAt-Date.now());const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Отменить';cancel.onclick=()=>{saveMoaiTimers(readMoaiTimers().filter(t=>t.id!==timer.id));renderMoaiTimers();notify('Таймер отменён')};row.append(label,cancel);host.append(row)});
 }
 function notifyTimerFinished(timer){
@@ -602,7 +602,7 @@ function checkMoaiTimers(){
 function ensureMoaiTimerTicker(){if(!moaiTimerInterval)moaiTimerInterval=setInterval(checkMoaiTimers,1000);checkMoaiTimers()}
 function parseTimerCommand(text){
  const raw=(text||'').trim();
- if(/^(?:покажи\s+)?(?:список\s+)?(?:мои\s+)?(?:активные\s+)?таймеры$/i.test(raw)||/^(покажи|какие)\s+(?:мои\s+)?таймеры$/i.test(raw))return {list:true};
+ if(/^(?:покажи\s+)?(?:список\s+)?(?:мои\s+)?(?:активные\s+таймеры|активных\s+таймеров|таймеры|таймеров)$/i.test(raw)||/^(покажи|какие)\s+(?:мои\s+)?таймеры$/i.test(raw))return {list:true};
  if(/^(отмени|отменить)\s+все\s+таймеры$/i.test(raw))return {cancelAll:true};
  const cancel=raw.match(/^(?:отмени|отменить)\s+(?:таймер\s+)?(.+)$/i);
  if(cancel&&!/^(все|всё|таймеры)$/i.test(cancel[1]))return {cancelLabel:cancel[1].trim()};
@@ -626,6 +626,7 @@ async function handleTimerCommand(text){
  }
  const timer={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),dueAt:Date.now()+parsed.duration,label:parsed.label};
  const timers=readMoaiTimers();timers.push(timer);saveMoaiTimers(timers);ensureMoaiTimerTicker();
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkMoaiTimers()});
  if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
  addMsg('assistant','⏱️ Таймер установлен: **'+parsed.label+'**. Сработает через '+formatTimer(parsed.duration)+'. Он будет работать, пока moAI открыт в этом браузере.');renderMoaiTimers();return true;
 }
