@@ -33,13 +33,12 @@
 </div>
 <div id="settingsOverlay" class="settings-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" onclick="if(event.target===this)closeSettings()">
   <form class="settings-panel" onsubmit="saveSettings(event)">
-    <header class="settings-head"><div><h2 id="settingsTitle">Настройки moAI</h2><p class="small">Управляй профилем, поведением и памятью.</p></div><button class="secondary" type="button" aria-label="Закрыть настройки" onclick="closeSettings()">✕</button></header>
+    <header class="settings-head"><div><h2 id="settingsTitle">Настройки moAI</h2><p class="small">Управляй аккаунтом и поведением moAI.</p></div><button class="secondary" type="button" aria-label="Закрыть настройки" onclick="closeSettings()">✕</button></header>
     <nav class="settings-tabs" aria-label="Разделы настроек">
-      <button type="button" class="settings-tab active" data-settings-tab="profile" onclick="setSettingsTab('profile')"><span class="settings-tab-icon">◉</span>Профиль</button>
+      <button type="button" class="settings-tab active" data-settings-tab="settings" onclick="setSettingsTab('settings')"><span class="settings-tab-icon">⚙</span>Настройки</button>
       <button type="button" class="settings-tab" data-settings-tab="personalization" onclick="setSettingsTab('personalization')"><span class="settings-tab-icon">✧</span>Персонализация</button>
-      <button type="button" class="settings-tab" data-settings-tab="memory" onclick="setSettingsTab('memory')"><span class="settings-tab-icon">▦</span>Память</button>
     </nav>
-    <section class="settings-tab-panel" data-settings-panel="profile">
+    <section class="settings-tab-panel" data-settings-panel="settings">
       <div class="settings-section-title">Профиль moAI</div>
       <div class="settings-field"><label for="settingNickname">Как к тебе обращаться</label><input id="settingNickname" maxlength="40" placeholder="Имя или ник"></div>
       <div class="settings-field"><label for="settingAbout">Кратко о тебе</label><textarea id="settingAbout" maxlength="1000" placeholder="Интересы, занятия, цели"></textarea></div>
@@ -64,11 +63,6 @@
         <label class="settings-check"><input id="settingProactive" type="checkbox"> Полезные инициативные предложения</label>
         <label class="settings-check"><input id="settingWeb" type="checkbox"> Веб-поиск и актуальная информация</label>
       </div>
-    </section>
-    <section class="settings-tab-panel hidden" data-settings-panel="memory">
-      <div class="settings-section-title">Память moAI</div>
-      <p class="settings-memory-copy">Память помогает учитывать важные факты о тебе в будущих диалогах. Ею можно управлять отдельно: просматривать, искать, добавлять и удалять записи.</p>
-      <button class="secondary settings-memory-open" type="button" onclick="closeSettings();showMemory()">Открыть управление памятью <span>↗</span></button>
     </section>
     <div class="settings-actions"><span id="settingsStatus" class="settings-status">Изменения применятся к следующим ответам.</span><button type="submit">Сохранить</button></div>
   </form>

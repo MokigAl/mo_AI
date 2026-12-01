@@ -10,9 +10,9 @@
   const app=$('app'),main=app?.querySelector('.main');if(!app||!main||$('liquidGlassDock'))return;
   const dock=document.createElement('nav');dock.id='liquidGlassDock';dock.className='lg-dock';dock.setAttribute('aria-label','Навигация moAI');
   const items=[
-   ['chat','Чат',()=>{if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))$('settingsOverlay').classList.add('hidden');if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))$('memoryOverlay').classList.add('hidden');dockActive('chat');$('prompt')?.focus()}],
-   ['archive','Архив',()=>{if(typeof toggleHistory==='function')toggleHistory(true);dockActive('archive')}],
-   ['settings','Настройки',()=>{if(typeof openSettings==='function')openSettings();dockActive('settings')}]
+   ['chat','Чат',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('chat');else{if($('settingsOverlay'))$('settingsOverlay').classList.add('hidden');if($('memoryOverlay'))$('memoryOverlay').classList.add('hidden');if(typeof toggleHistory==='function')toggleHistory(false);dockActive('chat')}$('prompt')?.focus()}],
+   ['archive','Архив',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else{if($('settingsOverlay'))$('settingsOverlay').classList.add('hidden');if($('memoryOverlay'))$('memoryOverlay').classList.add('hidden');if(typeof toggleHistory==='function')toggleHistory(true);dockActive('archive')}}],
+   ['settings','Настройки',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('settings');else{if($('memoryOverlay'))$('memoryOverlay').classList.add('hidden');if(typeof openSettings==='function')openSettings();dockActive('settings')}}]
   ];
   items.forEach(([id,label,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.innerHTML=icons[id]+'<span>'+label+'</span>';b.addEventListener('click',action);dock.append(b)});
   document.body.append(dock);dockActive('chat');
