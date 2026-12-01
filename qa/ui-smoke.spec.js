@@ -1,0 +1,84 @@
+const { test, expect } = require('@playwright/test');
+
+async function mockBackend(page) {
+  await page.route('**/api/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    let body = {};
+    if (path === '/api/me') body = { username: 'qa_test_user' };
+    else if (path === '/api/settings') body = {
+      theme: 'dark', agent: 'anna', response_tone: 'natural',
+      explanation_level: 'normal', nickname: '', about: '',
+      custom_instructions: '', response_style: 'friendly',
+      response_length: 'balanced', use_emojis: true, proactive: true,
+      web_search_enabled: true, onboarding_completed: true
+    };
+    else if (path === '/api/chats') body = [];
+    else if (path.startsWith('/api/chats/')) body = {
+      chat: { id: 1, title: 'QA chat', agent: 'anna' }, messages: [], has_more: false
+    };
+    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  });
+}
+
+test.beforeEach(async ({ page }) => {
+  await mockBackend(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('#app')).toBeVisible({ timeout: 10000 });
+  await expect(page.locator('#liquidGlassDock')).toBeVisible();
+});
+
+test('archive opens as a full-screen destination, not a floating drawer', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  await expect(page.locator('.main')).toBeHidden();
+  const box = await page.locator('#sidebar').boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(380);
+  await page.locator('#sidebar .drawer-close').click();
+  await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
+});
+
+test('settings opens as a full-screen page and can return to chat', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeVisible();
+  const box = await page.locator('.settings-panel').boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(380);
+  expect(box.height).toBeGreaterThanOrEqual(800);
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeHidden();
+});
+
+test('mobile keyboard focus hides the dock so it cannot cover the composer', async ({ page }) => {
+  await page.locator('#prompt').focus();
+  await expect(page.locator('#app')).toHaveClass(/keyboard-open/);
+  await expect(page.locator('#liquidGlassDock')).toBeHidden();
+  await page.locator('#prompt').blur();
+  await expect(page.locator('#app')).not.toHaveClass(/keyboard-open/);
+});
+
+test('login logo is compact and visible on dark background', async ({ page }) => {
+  await page.evaluate(() => {
+    document.querySelector('#app').classList.add('hidden');
+    document.querySelector('#auth').classList.remove('hidden');
+  });
+  const logo = page.locator('#auth .brand-logo img.brand-logo-dark');
+  await expect(logo).toBeVisible();
+  const box = await logo.boundingBox();
+  expect(box.width).toBeLessThanOrEqual(150);
+  expect(box.height).toBeLessThanOrEqual(50);
+});
+
+test('desktop archive and settings use the same full-page visual system', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  let box = await page.locator('#sidebar').boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(1400);
+  await page.locator('#sidebar .drawer-close').click();
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeVisible();
+  box = await page.locator('.settings-panel').boundingBox();
+  expect(box.width).toBeGreaterThanOrEqual(1400);
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeHidden();
+});

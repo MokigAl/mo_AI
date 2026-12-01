@@ -15,7 +15,7 @@
    ['settings','Настройки',()=>{if(typeof openSettings==='function')openSettings();dockActive('settings')}]
   ];
   items.forEach(([id,label,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.innerHTML=icons[id]+'<span>'+label+'</span>';b.addEventListener('click',action);dock.append(b)});
-  app.append(dock);dockActive('chat');
+  document.body.append(dock);dockActive('chat');
   main.querySelector('.top')?.classList.remove('lg-compact');
   const observer=new MutationObserver(()=>{if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))dockActive('settings');else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))dockActive('archive')});
   ['settingsOverlay','memoryOverlay'].forEach(id=>{const el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['class']})});

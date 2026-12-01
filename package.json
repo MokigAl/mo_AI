@@ -1,0 +1,1 @@
+{"name":"moai-ui-quality","private":true,"scripts":{"test:ui":"playwright test"},"devDependencies":{"@playwright/test":"^1.56.0"}}
