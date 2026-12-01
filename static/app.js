@@ -229,7 +229,7 @@ async function toggleTheme(){
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
-function openSettings(){closeMemory();toggleHistory(false);fillSettings();setSettingsTab('settings');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='settings')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
+function openSettings(){closeMemory();toggleHistory(false);fillSettings();setSettingsTab('settings');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
 function setSettingsTab(tab){const selected=['settings','personalization'].includes(tab)?tab:'settings';document.querySelectorAll('[data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===selected));document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.settingsPanel!==selected));}
 async function loadAgentUsage(){try{agentUsage=await api('/api/usage')}catch(error){agentUsage=null;console.warn('Could not load agent usage',error)}}
 function updateAgentDescription(){
@@ -549,7 +549,7 @@ async function showMemory(){
     $('memorySearch').value='';
     $('memoryCategoryFilter').value='all';
     renderMemory();
-    $('memoryOverlay').classList.remove('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='archive')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')});
+    $('memoryOverlay').classList.remove('hidden');
   }catch(e){notify(e.message)}
 }
 function closeMemory(){$('memoryOverlay').classList.add('hidden');closeMemoryEdit();if(window.moAIExperience?.Router?.current==='memory')window.moAIExperience.Router.go('chat')}
