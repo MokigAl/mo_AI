@@ -217,6 +217,31 @@ async def request_model_completion(client, messages, model, agent="mark"):
             provider_host = (urlsplit(base_url).hostname or "").lower()
             response = await client.post(endpoint, headers=headers, json=body)
 
+    # The private moAI inference server may be text-only or use a stricter
+    # OpenAI-compatible schema. If it rejects a multimodal content array,
+    # retry the same request with the configured Gemini vision provider.
+    if (
+        agent == "anna"
+        and has_image_input
+        and provider_host not in {"generativelanguage.googleapis.com", "api.z.ai", "api.groq.com"}
+        and getattr(response, "status_code", None) in {400, 404, 415, 422}
+        and ANNA_GEMINI_API_KEY
+    ):
+        print("Anna private provider rejected image payload; retrying with Gemini vision.")
+        base_url, api_key, model = ANNA_GEMINI_BASE_URL, ANNA_GEMINI_API_KEY, ANNA_GEMINI_MODEL
+        endpoint, headers, body = request_parts(base_url, api_key, model)
+        provider_host = (urlsplit(base_url).hostname or "").lower()
+        response = await client.post(endpoint, headers=headers, json=body)
+        if (
+            getattr(response, "status_code", None) in {400, 404, 415, 422}
+            and ANNA_ZAI_API_KEY
+        ):
+            print("Gemini rejected Anna's image payload; retrying with configured Z.AI vision.")
+            base_url, api_key, model = ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL
+            endpoint, headers, body = request_parts(base_url, api_key, model)
+            provider_host = (urlsplit(base_url).hostname or "").lower()
+            response = await client.post(endpoint, headers=headers, json=body)
+
     # If Anna's primary provider (Gemini or Z.AI) is unavailable, use the
     # already-configured Groq credentials as a second independent fallback.
     # This avoids making Anna depend on a separate Z.AI key being present.
