@@ -1766,3 +1766,62 @@ def test_task_guidance_activates_real_workflows():
     assert "ПОШАГОВЫЙ РЕЖИМ" in steps
     assert "ГЛУБОКИЙ АНАЛИЗ" in research
     assert "ГЛУБОКИЙ АНАЛИЗ" in long_text
+
+
+def test_gemini_image_request_uses_configured_native_image_model(monkeypatch):
+    import asyncio
+    import base64
+
+    image_bytes = b"\\x89PNG\\r\\n\\x1a\\nmodel-output"
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+
+        def json(self):
+            return {"candidates": [{"content": {"parts": [
+                {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(image_bytes).decode()}}
+            ]}}]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return None
+
+        async def post(self, url, headers, json):
+            calls.append((url, headers, json))
+            return FakeResponse()
+
+    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "image-test-secret")
+    monkeypatch.setattr(main, "ANNA_IMAGE_MODEL", "gemini-nano-banana-2.1")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+    generated = asyncio.run(main.generate_image_with_gemini("Обложка 16:9"))
+
+    assert generated == (image_bytes, "image/png")
+    assert len(calls) == 1
+    url, headers, body = calls[0]
+    assert url.endswith("/v1beta/models/gemini-nano-banana-2.1:generateContent")
+    assert headers["x-goog-api-key"] == "image-test-secret"
+    assert body["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
+    assert body["generationConfig"]["imageConfig"] == {"aspectRatio": "16:9", "imageSize": "1K"}
+
+
+def test_image_generation_reports_missing_key_for_valid_prompt(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "")
+    with pytest.raises(main.HTTPException) as error:
+        asyncio.run(main.handle_image_generation(
+            main.ChatInput(message="Нарисуй фиолетового дракона"),
+            {"id": 123, "memory_enabled": False},
+            "Нарисуй фиолетового дракона",
+            "anna",
+            [],
+        ))
+    assert error.value.status_code == 503
+    assert "ANNA_IMAGE_API_KEY" in error.value.detail
