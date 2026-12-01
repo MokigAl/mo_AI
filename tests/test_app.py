@@ -1451,6 +1451,7 @@ def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
 
     assert 'data-archive-tab="chats"' in html and 'data-archive-tab="media"' in html
     assert "sidebar.insertBefore(screen,$('sideFooter'))" in experience
+    assert "if(document.documentElement.dataset.agent==='mark')return;" in experience
     assert "Router.go('gallery')" not in experience
     assert "addDockItem" not in experience
     assert "Router.current='history'" not in app_js
