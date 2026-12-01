@@ -691,5 +691,8 @@ window.moAIMessenger={
 };
 
 tabs();
+window.addEventListener('offline',()=>notify('Нет подключения к интернету. Черновик сообщения останется в поле ввода.'));
+window.addEventListener('online',()=>notify('Соединение восстановлено. Можно продолжать работу.'));
+if(!navigator.onLine)notify('Сейчас нет подключения к интернету.');
 if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('/static/sw.js').catch(error=>console.warn('PWA worker unavailable',error)));
 start();
