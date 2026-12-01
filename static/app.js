@@ -1,14 +1,14 @@
 let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
-function showAppDialog(message,{prompt=false,defaultValue=''}={}){
+function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
  return new Promise(resolve=>{
   const dialog=document.createElement('dialog');dialog.className='moai-dialog';
   const form=document.createElement('form');form.method='dialog';
   const text=document.createElement('p');text.className='moai-dialog-message';text.textContent=String(message);
   form.append(text);
   let input=null;
-  if(prompt){input=document.createElement('input');input.className='moai-dialog-input';input.type='text';input.value=defaultValue;input.maxLength=120;input.setAttribute('aria-label','Значение');form.append(input)}
+  if(prompt){input=document.createElement('input');input.className='moai-dialog-input';input.type=inputType;input.autocomplete=autocomplete;input.value=defaultValue;input.maxLength=120;input.setAttribute('aria-label',inputType==='password'?'Пароль':'Значение');form.append(input)}
   const actions=document.createElement('div');actions.className='moai-dialog-actions';
   const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Отмена';cancel.addEventListener('click',()=>dialog.close('cancel'));
   const accept=document.createElement('button');accept.type='submit';accept.className='primary';accept.value='ok';accept.textContent='Подтвердить';
@@ -19,7 +19,7 @@ function showAppDialog(message,{prompt=false,defaultValue=''}={}){
  });
 }
 const uiConfirm=message=>showAppDialog(message);
-const uiPrompt=(message,value='')=>showAppDialog(message,{prompt:true,defaultValue:value});
+const uiPrompt=(message,value='',options={})=>showAppDialog(message,{prompt:true,defaultValue:value,...options});
 function notify(message){
  let host=document.getElementById('moaiToastHost');
  if(!host){host=document.createElement('div');host.id='moaiToastHost';host.className='moai-toast-host';host.setAttribute('role','status');host.setAttribute('aria-live','polite');document.body.append(host)}
@@ -127,7 +127,7 @@ function renderAccountControls(me){
  if(accounts.length>1){
   const select=document.createElement('select');select.setAttribute('aria-label','Переключить аккаунт');
   for(const username of accounts){const option=document.createElement('option');option.value=username;option.textContent=username+(username===me.username?' · текущий':'');option.selected=username===me.username;select.append(option)}
-  select.addEventListener('change',async()=>{if(select.value===me.username)return;const password=await uiPrompt('Введи пароль аккаунта '+select.value);if(password===null){select.value=me.username;return}try{await api('/api/accounts/switch',{method:'POST',body:JSON.stringify({username:select.value,password})});rememberAccount(select.value);resetAccountView();await start()}catch(e){notify(e.message);select.value=me.username}});
+  select.addEventListener('change',async()=>{if(select.value===me.username)return;const password=await uiPrompt('Введи пароль аккаунта '+select.value,'',{inputType:'password',autocomplete:'current-password'});if(password===null){select.value=me.username;return}try{await api('/api/accounts/switch',{method:'POST',body:JSON.stringify({username:select.value,password})});rememberAccount(select.value);resetAccountView();await start()}catch(e){notify(e.message);select.value=me.username}});
   root.append(select);
  }
  if(accounts.length<3){
@@ -144,7 +144,7 @@ function renderAccountControls(me){
  else{idButton.textContent='Изменить ID';idButton.onclick=async()=>{try{await api('/api/account/username',{method:'PATCH',body:JSON.stringify({username:idInput.value.trim(),password:idPassword.value})});resetAccountView();await start()}catch(e){notify(e.message)}}}
  idBox.append(idInput,idPassword,idButton);root.append(idBox);
  const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='Удалить аккаунт';
- del.onclick=async()=>{if(!await uiConfirm('Удалить аккаунт '+me.username+' вместе с его чатами, памятью и настройками? Это действие нельзя отменить.'))return;const password=await uiPrompt('Для удаления введи пароль этого аккаунта:');if(password===null)return;try{await api('/api/account',{method:'DELETE',body:JSON.stringify({password})});try{localStorage.setItem('moai_accounts',JSON.stringify(getKnownAccounts().filter(x=>x.toLowerCase()!==me.username.toLowerCase())))}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';$('username').value=''}catch(e){notify(e.message)}};
+ del.onclick=async()=>{if(!await uiConfirm('Удалить аккаунт '+me.username+' вместе с его чатами, памятью и настройками? Это действие нельзя отменить.'))return;const password=await uiPrompt('Для удаления введи пароль этого аккаунта:','',{inputType:'password',autocomplete:'current-password'});if(password===null)return;try{await api('/api/account',{method:'DELETE',body:JSON.stringify({password})});try{localStorage.setItem('moai_accounts',JSON.stringify(getKnownAccounts().filter(x=>x.toLowerCase()!==me.username.toLowerCase())))}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';$('username').value=''}catch(e){notify(e.message)}};
  root.append(del);
 }
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
