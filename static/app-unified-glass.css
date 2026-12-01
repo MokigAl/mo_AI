@@ -188,3 +188,13 @@ input:focus,textarea:focus,select:focus{border-color:color-mix(in srgb,var(--acc
  .settings-actions{position:sticky;bottom:-16px;padding:12px 0 max(6px,env(safe-area-inset-bottom,0px));background:var(--panel);z-index:2}
 }
 @media(prefers-reduced-motion:reduce){.lg-dock button svg,.welcome-mark{animation:none!important;transition:none!important}}
+
+@media(max-width:760px){
+ body:before,body:after{animation:none!important;filter:blur(32px)!important;opacity:.18!important}
+ .side,.top,.settings-panel,.memory-panel,.memory-edit-panel,.agent-menu,.media-menu,.lg-dock{
+  -webkit-backdrop-filter:blur(8px) saturate(125%)!important;backdrop-filter:blur(8px) saturate(125%)!important
+ }
+ button,.settings-tab,.chatitem,input,textarea,select{transition:background .12s ease,border-color .12s ease,opacity .12s ease!important}
+ .lg-dock button svg{transition:none!important}
+ .settings-overlay,.memory-overlay{overscroll-behavior:contain}
+}
