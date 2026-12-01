@@ -134,6 +134,8 @@ test('personalization controls are interactive and submitted to the account API'
 test('premium design system loads last and keeps the dock visible', async ({ page }) => {
   const premium = page.locator('link[href*="moai-premium.css"]');
   await expect(premium).toHaveCount(1);
+  await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
+  await expect(page.locator('link[href*="app.css"], link[href*="app-experience.css"]')).toHaveCount(0);
   const loaded = await premium.evaluate(link => link.sheet !== null);
   expect(loaded).toBe(true);
   const dockDisplay = await page.locator('#liquidGlassDock').evaluate(el => getComputedStyle(el).display);
