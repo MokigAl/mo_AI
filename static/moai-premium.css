@@ -2403,3 +2403,13 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 .welcome-prompts button span{color:var(--accent);font-size:14px}
 .welcome-prompts button:hover{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--tint)}
 @media(max-width:520px){.welcome{padding:16px 8px!important}.welcome-prompts{display:grid;grid-template-columns:1fr;gap:7px;margin-top:17px}.welcome-prompts button{width:100%;min-height:42px}}
+
+
+/* Keep file inputs in the rendered tree: iOS Safari can ignore clicks on display:none inputs. */
+#cameraInput,#galleryInput,#fileInput,#galleryMediaInput{
+ display:block!important;position:fixed!important;left:-10000px!important;top:0!important;
+ width:1px!important;height:1px!important;min-width:1px!important;min-height:1px!important;
+ margin:0!important;padding:0!important;border:0!important;opacity:.001!important;
+ overflow:hidden!important;pointer-events:none!important;clip:rect(0,0,0,0)!important;
+ clip-path:inset(50%)!important;white-space:nowrap!important;
+}
