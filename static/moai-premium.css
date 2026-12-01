@@ -553,3 +553,7 @@ button:disabled{opacity:.48}
 
 /* Higher-specificity override for the compact legacy composer selector. */
 .composer .agent-picker-button{display:inline-flex!important;grid-template-columns:none!important;align-items:center;justify-content:center;gap:8px;min-width:104px!important;width:auto!important}
+
+/* The selector menu is portaled to body so glass/overflow on the composer cannot clip it. */
+#agentMenu.agent-menu{position:fixed!important;z-index:260!important;overflow:auto!important;max-height:55dvh!important;max-width:calc(100vw - 24px)!important;box-sizing:border-box}
+#galleryMediaInput{display:none!important}
