@@ -599,7 +599,7 @@ async function handleFileSelection(event){
  if(userSettings.agent==='mark'){notify('Марк может работать только с фотографиями.');return}
  if(file.type.startsWith('image/')){await handleImageSelection({target:{files:[file],value:''}});return}
  if(file.type.startsWith('video/')){await handleVideoSelection({target:{files:[file],value:''}});return}
- if(/\\.(pdf|docx)$/i.test(file.name)){
+ if(/\.(pdf|docx)$/i.test(file.name)){
   if(selectedDocuments.length>=2){notify('За один запрос можно добавить не больше 2 документов.');return}
   if(file.size>8*1024*1024){notify('Документ должен быть не больше 8 МБ.');return}
   try{
@@ -666,7 +666,7 @@ function parseTimerCommand(text){
 async function handleTimerCommand(text){
  const parsed=parseTimerCommand(text);if(!parsed)return false;
  addMsg('user',text);
- if(parsed.list){const timers=readMoaiTimers();addMsg('assistant',timers.length?'Активные таймеры:\\n'+timers.map(t=>'• '+t.label+' — '+formatTimer(t.dueAt-Date.now())).join('\\n'):'Активных таймеров нет.');renderMoaiTimers();return true}
+ if(parsed.list){const timers=readMoaiTimers();addMsg('assistant',timers.length?'Активные таймеры:\n'+timers.map(t=>'• '+t.label+' — '+formatTimer(t.dueAt-Date.now())).join('\n'):'Активных таймеров нет.');renderMoaiTimers();return true}
  if(parsed.cancelAll){saveMoaiTimers([]);renderMoaiTimers();addMsg('assistant','Все таймеры отменены.');return true}
  if(parsed.cancelLabel){
   const timers=readMoaiTimers(),needle=parsed.cancelLabel.toLocaleLowerCase('ru');
@@ -688,7 +688,7 @@ async function send(e){
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length&&!selectedDocuments.length)return;
  if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
- const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const frameTimes=selectedImages.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
+ const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const frameTimes=selectedImages.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
  const requestImages=selectedImages.map(item=>item.data),requestDocuments=selectedDocuments.map(item=>({...item}));
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
