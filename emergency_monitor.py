@@ -235,7 +235,7 @@ def parse_rss_feed(xml_text, source_url, region=""):
             continue
         description = child_text(node, {"description", "summary", "encoded", "content"})
         plain_summary = re.sub(r"<[^>]+>", " ", description)
-        plain_summary = re.sub(r"\\s+", " ", plain_summary).strip()[:1000]
+        plain_summary = re.sub(r"\s+", " ", plain_summary).strip()[:1000]
         if not is_alert_text(title + " " + plain_summary):
             continue
         date_value = child_text(node, {"pubdate", "published", "updated", "date"})
@@ -263,7 +263,7 @@ def parse_rss_feed(xml_text, source_url, region=""):
         if lat is not None and lon is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
             lat = lon = None
         items.append({
-            "title": re.sub(r"\\s+", " ", title).strip()[:300],
+            "title": re.sub(r"\s+", " ", title).strip()[:300],
             "url": link,
             "published_at": published_at,
             "summary": plain_summary,
