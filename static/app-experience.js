@@ -156,7 +156,8 @@ const App={
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
     const overlayObserver=new MutationObserver(()=>{
       if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))Router.setActive('settings');
-      else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))Router.setActive('memory');
+      else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))Router.setActive('archive');
+      else if($('app')?.classList.contains('archive-view')||Router.current==='history')Router.setActive('archive');
       else if(Router.current!=='gallery')Router.setActive('chat');
     });
     ['settingsOverlay','memoryOverlay'].forEach(id=>{const el=$(id);if(el)overlayObserver.observe(el,{attributes:true,attributeFilter:['class']})});
