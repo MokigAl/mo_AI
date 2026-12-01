@@ -2419,3 +2419,8 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 .moai-timers-heading{font-size:12px;font-weight:650;color:var(--muted)}
 .moai-timer-row{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
 .moai-timer-row button{font-size:12px;padding:5px 9px;white-space:nowrap}
+
+.user-edit-action{align-self:flex-start;margin:4px 0 0 8px;opacity:.72}
+.user-edit-action:hover{opacity:1}
+.response-mode-action,.quick-suggestion{font-size:11px;padding:5px 8px}
+.response-mode-action.selected{border-color:var(--accent);color:var(--accent)}
