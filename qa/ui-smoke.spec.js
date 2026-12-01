@@ -104,3 +104,28 @@ test('settings has exactly two sections and memory is accessed from archive', as
   await expect(page.locator('[data-settings-tab="personalization"]')).toBeVisible();
   await expect(page.locator('[data-settings-tab="memory"]')).toHaveCount(0);
 });
+
+
+test('personalization controls are interactive and submitted to the account API', async ({ page }) => {
+  let saved = null;
+  page.on('request', request => {
+    if (request.url().endsWith('/api/settings') && request.method() === 'PATCH') {
+      saved = request.postDataJSON();
+    }
+  });
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await page.locator('[data-settings-tab="personalization"]').click();
+  await page.locator('#settingTone').selectOption('direct');
+  await page.locator('#settingLength').selectOption('concise');
+  await page.locator('#settingExplanation').selectOption('simple');
+  await page.locator('#settingInstructions').fill('Отвечай кратко и сначала предлагай лучший вариант.');
+  await page.locator('#settingEmojis').uncheck();
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect.poll(() => saved).not.toBeNull();
+  expect(saved.response_tone).toBe('direct');
+  expect(saved.response_length).toBe('concise');
+  expect(saved.explanation_level).toBe('simple');
+  expect(saved.custom_instructions).toContain('лучший вариант');
+  expect(saved.use_emojis).toBe(false);
+  await expect(page.locator('#settingsStatus')).toContainText('Сохранено');
+});
