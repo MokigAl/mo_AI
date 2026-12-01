@@ -68,7 +68,7 @@ test('desktop Configure and Profile use the same premium full-page system', asyn
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
-  let box = await page.locator('.settings-panel').boundingBox();
+  let box = await page.locator('#settingsOverlay .settings-panel').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(720);
   expect(box.width).toBeLessThanOrEqual(880);
   await page.locator('#liquidGlassDock [data-view="profile"]').click();
