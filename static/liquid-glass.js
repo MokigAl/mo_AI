@@ -16,12 +16,7 @@
   ];
   items.forEach(([id,label,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.innerHTML=icons[id]+'<span>'+label+'</span>';b.addEventListener('click',action);dock.append(b)});
   app.append(dock);dockActive('chat');
-  const messages=$('messages'),header=main.querySelector('.top');
-  let compact=false,raf=0;
-  if(messages&&header){messages.addEventListener('scroll',()=>{if(raf)return;raf=requestAnimationFrame(()=>{raf=0;const next=messages.scrollTop>36;if(next!==compact){compact=next;header.classList.toggle('lg-compact',compact)}})},{passive:true})}
-  app.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('.lg-dock'))return;const rect=b.getBoundingClientRect();if(!rect.width||!rect.height)return;const size=Math.max(rect.width,rect.height)*1.5;const ripple=document.createElement('span');ripple.className='lg-ripple';ripple.style.width=ripple.style.height=size+'px';ripple.style.left=(e.clientX-rect.left-size/2)+'px';ripple.style.top=(e.clientY-rect.top-size/2)+'px';const old=getComputedStyle(b).position;if(old==='static')b.style.position='relative';b.style.overflow='hidden';b.append(ripple);setTimeout(()=>ripple.remove(),600)},{passive:true});
-  let startX=0,startY=0;main.addEventListener('touchstart',e=>{const t=e.touches[0];startX=t.clientX;startY=t.clientY},{passive:true});
-  main.addEventListener('touchend',e=>{const t=e.changedTouches[0],dx=t.clientX-startX,dy=t.clientY-startY;if(Math.abs(dx)>95&&Math.abs(dx)>Math.abs(dy)*1.35&&startX<38&&dx>0){if(typeof toggleHistory==='function')toggleHistory(true)}},{passive:true});
+  main.querySelector('.top')?.classList.remove('lg-compact');
   const observer=new MutationObserver(()=>{if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))dockActive('settings');else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))dockActive('archive')});
   ['settingsOverlay','memoryOverlay'].forEach(id=>{const el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['class']})});
   const chatList=$('chatList');if(chatList)chatList.addEventListener('click',()=>dockActive('chat'));
