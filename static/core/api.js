@@ -73,7 +73,7 @@
     let payload;try{payload=JSON.parse(data.join('\n'))}catch{return}
     if(event==='token'&&typeof payload.text==='string')onToken(payload.text);
     else if(event==='done')completed=payload;
-    else if(event==='error')streamError=new Error(payload.message||'Ошибка потоковой генерации.');
+    else if(event==='error')streamError=new Error(window.moAIi18n?.translateError(payload.message)||payload.message||'Ошибка потоковой генерации.');
    };
    while(true){
     const {value,done}=await reader.read();
