@@ -894,7 +894,7 @@ function renderEmergencyEvents(items){
  items.forEach(item=>{
   const card=document.createElement('article');card.className='emergency-event';card.dataset.severity=item.severity||'warning';
   const top=document.createElement('div');top.className='emergency-event-top';
-  const severity=document.createElement('span');severity.className='emergency-severity';severity.textContent=item.severity==='urgent'?emergencyText('urgentMessage','Срочное сообщение'):item.severity==='ended'?emergencyText('allClear','Отбой / отмена'):emergencyText('warningMessage','Предупреждение');
+  const severity=document.createElement('span');severity.className='emergency-severity';severity.textContent=item.severity==='urgent'?emergencyText('urgentMessage','Срочное сообщение'):item.severity==='ended'?emergencyText('allClear','Отбой / отмена'):item.severity==='info'?emergencyText('incidentInfo','Информация о происшествии'):emergencyText('warningMessage','Предупреждение');
   const time=document.createElement('time');time.className='small';time.dateTime=new Date(item.published_at*1000).toISOString();time.textContent=window.moAIi18n?.formatDate(item.published_at*1000)||new Date(item.published_at*1000).toLocaleString();top.append(severity,time);
   const title=document.createElement('h4');title.textContent=item.title;
   const meta=document.createElement('p');meta.className='small';meta.textContent=item.region+' · '+item.source_name+' · статус: '+(item.status==='ended'?emergencyText('statusEnded','отмена/отбой указаны источником'):emergencyText('statusReported','публикация найдена; текущий статус нужно проверить в источнике'));
