@@ -117,7 +117,7 @@ const Router={
   current:'chat',archiveTab:'chats',
   setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
   setArchiveTab(tab){
-    const selected=tab==='media'?'media':'chats',media=selected==='media';this.archiveTab=selected;
+    const requested=tab==='media'?'media':'chats';const selected=requested==='media'&&document.documentElement.dataset.agent!=='mark'?'media':'chats',media=selected==='media';this.archiveTab=selected;
     $('archiveTabs')?.querySelectorAll('[data-archive-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.archiveTab===selected?'page':'false'));
     $('chatList')?.classList.toggle('experience-hidden',media);$('chatSearch')?.classList.toggle('experience-hidden',media);$('archiveNewChat')?.classList.toggle('experience-hidden',media);
     $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);
@@ -146,13 +146,22 @@ const App={
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
     Store.loadPreferences();UI.injectAppearanceControls();
-    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
+    document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id)){if(document.documentElement.dataset.agent==='mark')return;Store.addFiles(event.target.files)}},true);
     UI.createGallery();
-    window.addEventListener('moai:agent-change',()=>UI.renderGallery());
+    window.addEventListener('moai:agent-change',event=>{
+      const agent=event.detail?.agent||document.documentElement.dataset.agent||'anna';
+      const mediaTab=$('archiveTabs')?.querySelector('[data-archive-tab="media"]');
+      if(mediaTab)mediaTab.hidden=agent==='mark';
+      if(agent==='mark'&&Router.archiveTab==='media')Router.setArchiveTab('chats');
+      UI.renderGallery();
+    });
+    window.addEventListener('moai:history-toggle',event=>{
+      if(event.detail?.open){Router.current='history';Router.setArchiveTab('chats')}
+      else if(Router.current==='history'){Router.current='chat';Router.setArchiveTab('chats')}
+    });
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
-    const originalToggleHistory=window.toggleHistory;if(typeof originalToggleHistory==='function')window.toggleHistory=function(open){const result=originalToggleHistory.apply(this,arguments);if(open){Router.current='history';Router.setArchiveTab('chats')}else if(Router.current==='history'){Router.current='chat';Router.setArchiveTab('chats')}return result};
     document.addEventListener('keydown',event=>{
       const target=event.target,editing=target&&(/INPUT|TEXTAREA|SELECT/.test(target.tagName)||target.isContentEditable);
       if(event.key==='Escape')UI.closePreview();
