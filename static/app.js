@@ -143,7 +143,24 @@ function applyAgentUI(){
   welcome.querySelector('p').textContent=a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?';
  }
 }
-function toggleAgentMenu(){const menu=$('agentMenu'),open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('agentBadge').setAttribute('aria-expanded',String(open));if(open)menu.querySelector('button.active')?.focus()}
+function positionAgentMenu(){
+ const menu=$('agentMenu'),badge=$('agentBadge');if(!menu||!badge)return;
+ const rect=badge.getBoundingClientRect();
+ menu.style.position='fixed';menu.style.zIndex='260';
+ if(window.innerWidth<=760){
+  menu.style.left='12px';menu.style.right='12px';menu.style.top='auto';menu.style.bottom='calc(92px + env(safe-area-inset-bottom, 0px))';menu.style.width='auto';
+ }else{
+  menu.style.right='auto';menu.style.width='300px';menu.style.left=Math.max(12,Math.min(rect.left,window.innerWidth-312))+'px';
+  const height=menu.offsetHeight;let top=rect.top-height-10;if(top<12)top=Math.min(window.innerHeight-height-12,rect.bottom+10);
+  menu.style.top=Math.max(12,top)+'px';menu.style.bottom='auto';
+ }
+}
+function toggleAgentMenu(){
+ const menu=$('agentMenu'),badge=$('agentBadge');if(!menu||!badge)return;
+ const open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);badge.setAttribute('aria-expanded',String(open));
+ if(open){positionAgentMenu();menu.querySelector('button.active')?.focus()}
+}
+const agentMenuElement=$('agentMenu');if(agentMenuElement&&agentMenuElement.parentElement!==document.body)document.body.append(agentMenuElement);
 async function activateAgentChat(agent){
  clearSelectedImages();chatOpenToken++;clearTimeout(searchTimer);searchRequestId++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;
  $('chatSearch').value='';
@@ -183,7 +200,8 @@ function toggleMediaMenu(force){
  $('photoAttachBtn').setAttribute('aria-expanded',String(open));
 }
 function toggleToolFolder(force){const menu=$('toolFolderMenu');if(!menu)return;const open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('toolFolderToggle')?.setAttribute('aria-expanded',String(open))}
-document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false')}if(!e.target.closest('.media-picker'))toggleMediaMenu(false);if($('toolFolderMenu')&&!e.target.closest('.tool-folder'))toggleToolFolder(false)});
+document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')&&!e.target.closest('#agentMenu')){$('agentMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false')}if(!e.target.closest('.media-picker'))toggleMediaMenu(false);if($('toolFolderMenu')&&!e.target.closest('.tool-folder'))toggleToolFolder(false)});
+window.addEventListener('resize',()=>{const menu=$('agentMenu');if(menu&&!menu.classList.contains('hidden'))positionAgentMenu()});
 
 async function toggleTheme(){
  if(themeSaving)return;
