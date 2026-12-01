@@ -541,10 +541,10 @@ async function handleImageSelection(event){
   for(const file of files){
    if(file.type.startsWith('video/')){
     const frames=await extractVideoFrames(file);
-    if(selectedImages.length+frames.length>3)throw Error('За один запрос можно добавить не больше 3 фото или кадров видео.');
+    if(selectedImages.length+frames.length>6)throw Error('За один запрос можно добавить не больше 6 фото или кадров видео.');
     selectedImages.push(...frames);
    }else if(file.type.startsWith('image/')){
-    if(selectedImages.length>=3)throw Error('За один запрос можно добавить не больше 3 фото или кадров видео.');
+    if(selectedImages.length>=6)throw Error('За один запрос можно добавить не больше 6 фото или кадров видео.');
     selectedImages.push({data:await compressImage(file)});
    }else throw Error('Выбери изображение или видео.');
   }
@@ -554,13 +554,13 @@ async function handleImageSelection(event){
 }
 
 async function extractVideoFrames(file){
- if(file.size>30*1024*1024)throw Error('Видео должно быть не больше 30 МБ.');
+ if(file.size>50*1024*1024)throw Error('Видео должно быть не больше 50 МБ.');
  const url=URL.createObjectURL(file),video=document.createElement('video');video.preload='metadata';video.muted=true;video.playsInline=true;video.src=url;
  try{
   await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Не удалось открыть видео.'));});
-  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>60)throw Error('Пока можно анализировать видео длительностью до 60 секунд.');
+  if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>180)throw Error('Пока можно анализировать видео длительностью до 3 минут.');
   const frames=[];
-  for(const time of [...new Set([Math.min(.1,video.duration/4),video.duration/2,Math.max(0,video.duration-.15)])]){
+  for(const ratio of [0.03,0.2,0.37,0.54,0.71,0.94]){\n   const time=Math.max(0,Math.min(video.duration-.05,video.duration*ratio));
    await new Promise((resolve,reject)=>{
     const timer=setTimeout(()=>finish(Error('Видео слишком долго обрабатывается. Попробуй короткий MP4 или WebM.')),12000);
     const finish=error=>{clearTimeout(timer);video.removeEventListener('seeked',onSeeked);video.removeEventListener('error',onError);error?reject(error):resolve()};
@@ -572,7 +572,7 @@ async function extractVideoFrames(file){
    const scale=Math.min(1,1280/Math.max(video.videoWidth,video.videoHeight)),canvas=document.createElement('canvas');
    canvas.width=Math.max(1,Math.round(video.videoWidth*scale));canvas.height=Math.max(1,Math.round(video.videoHeight*scale));
    const ctx=canvas.getContext('2d');if(!ctx)throw Error('Не удалось обработать кадр видео.');
-   ctx.drawImage(video,0,0,canvas.width,canvas.height);frames.push({data:canvas.toDataURL('image/jpeg',.82),fromVideo:true});
+   ctx.drawImage(video,0,0,canvas.width,canvas.height);frames.push({data:canvas.toDataURL('image/jpeg',.82),fromVideo:true,at:time});
   }
   return frames;
  }finally{URL.revokeObjectURL(url);video.removeAttribute('src');video.load();}
@@ -582,7 +582,7 @@ async function handleVideoSelection(event){
  if((userSettings.agent||'anna')!=='anna'){notify('Анализ видео доступен только Анне.');return}
  if(!file.type.startsWith('video/')){notify('Выбери видеофайл.');return}
  const button=$('photoAttachBtn');if(button)button.disabled=true;
- try{const frames=await extractVideoFrames(file);if(selectedImages.length+frames.length>3)throw Error('За один запрос можно добавить не больше 3 фото или кадров видео.');selectedImages.push(...frames);renderSelectedImages()}
+ try{const frames=await extractVideoFrames(file);if(selectedImages.length+frames.length>6)throw Error('За один запрос можно добавить не больше 6 фото или кадров видео.');selectedImages.push(...frames);renderSelectedImages()}
  catch(error){notify(error.message)}finally{button.disabled=false}
 }
 
@@ -593,12 +593,12 @@ async function handleFileSelection(event){
  if(file.type.startsWith('video/')){await handleVideoSelection({target:{files:[file],value:''}});return}
  const isText=/^text\//i.test(file.type)||/\.(txt|md|csv|json)$/i.test(file.name);
  if(!isText){notify('Поддерживаются изображения, видео и текстовые файлы TXT, MD, CSV, JSON.');return}
- if(file.size>256*1024){notify('Текстовый файл должен быть не больше 256 КБ.');return}
+ if(file.size>1024*1024){notify('Текстовый файл должен быть не больше 1 МБ.');return}
  try{
-  const content=(await file.text()).slice(0,6200);
+  const content=(await file.text()).slice(0,12000);
   const block='\n\nСодержимое файла «'+file.name+'»:\n'+content;
   const prompt=$('prompt'),next=prompt.value.trim()+block;
-  if(next.length>7900){notify('Сообщение с файлом превышает допустимую длину. Сократи текст или начни новый запрос.');return}
+  if(next.length>15000){notify('Текст файла слишком большой для одного сообщения. Раздели документ на части и отправь нужный фрагмент.');return}
   prompt.value=next;resizeComposer();prompt.focus();notify('Текст файла добавлен в сообщение.');
  }catch(error){notify('Не удалось прочитать файл: '+error.message)}
 }
@@ -670,7 +670,7 @@ async function send(e){
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length)return;
  if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
- const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
+ const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const frameTimes=selectedImages.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
