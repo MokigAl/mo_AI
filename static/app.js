@@ -29,6 +29,7 @@ function notify(message){
 }
 
 const api=window.moAIApi;
+const apiStream=window.moAIApiStream;
 const {renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}=window.moAIMarkdown;
 
 function tabs(){
@@ -420,7 +421,7 @@ async function send(e){
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
  if(requestAgent!=='anna'&&selectedImages.length){notify('Фото и видео доступны только Анне.');return}
  if(!message&&!selectedImages.length)return;
- const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
+ const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
@@ -433,16 +434,26 @@ async function send(e){
  const waitWrap=document.createElement('div');waitWrap.className='message-wrap msg-enter';
  const wait=document.createElement('div');wait.className='msg assistant';
  const agentName={anna:'Анна',mark:'Марк'}[requestAgent]||'Анна';
- wait.setAttribute('aria-label',agentName+' печатает');
+ wait.setAttribute('aria-label',agentName+' отвечает');
+ wait.setAttribute('aria-live','polite');
  wait.innerHTML='<span class="typing-dots"><i></i><i></i><i></i></span>';
  waitWrap.append(wait);$('messages').append(waitWrap);$('messages').scrollTop=$('messages').scrollHeight;
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
+ let streamedText='';
  try{
-  const data=await api('/api/chat',{method:'POST',timeoutMs:100000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})});
+  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})},token=>{
+   streamedText+=token;
+   if(stillShowingRequest()){
+    wait.textContent=streamedText;
+    wait.classList.add('stream-cursor');
+    const messages=$('messages');
+    if(messages.scrollHeight-messages.scrollTop-messages.clientHeight<140)messages.scrollTop=messages.scrollHeight;
+   }
+  });
   if(stillShowingRequest()){
    waitWrap.remove();currentChat=data.chat_id;
    if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
-   const assistantWrap=addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);await streamAssistantMessage(assistantWrap,data.answer);
+   addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
    clearSelectedImages();
   }else waitWrap.remove();
   await loadAgentUsage();updateAgentDescription();
@@ -450,12 +461,18 @@ async function send(e){
   if(query.length>=2)searchChats();else loadChats().catch(error=>console.warn('Chat list refresh failed',error));
  }catch(error){
   if(stillShowingRequest()){
-   wait.className='msg system-error';
-   wait.textContent=error.message;
-   const label=document.createElement('div');label.className='system-error-label';label.textContent='СИСТЕМА moAI';waitWrap.insertBefore(label,wait);
-   const retry=document.createElement('button');retry.type='button';retry.className='secondary system-retry';retry.textContent='Повторить отправку';
-   retry.onclick=()=>{waitWrap.remove();if(userWrap)userWrap.remove();$('prompt').value=message;resizeComposer();$('chatForm').requestSubmit()};
-   waitWrap.append(retry);
+   wait.classList.remove('stream-cursor');
+   wait.className=streamedText?'msg assistant stream-interrupted':'msg system-error';
+   if(!streamedText)wait.textContent=error.message;
+   const label=document.createElement('div');label.className='system-error-label';label.textContent=streamedText?'ПОТОК ПРЕРВАН · ЧАСТЬ ОТВЕТА СОХРАНЕНА НА ЭКРАНЕ':'СИСТЕМА moAI';waitWrap.insertBefore(label,wait);
+   const detail=document.createElement('p');detail.className='system-error-detail';detail.textContent=error.message;waitWrap.append(detail);
+   if(!streamedText){
+    const retry=document.createElement('button');retry.type='button';retry.className='secondary system-retry';retry.textContent='Повторить отправку';
+    retry.onclick=()=>{waitWrap.remove();if(userWrap)userWrap.remove();$('prompt').value=message;resizeComposer();$('chatForm').requestSubmit()};
+    waitWrap.append(retry);
+   }else{
+    const note=document.createElement('p');note.className='system-error-detail';note.textContent='Перед повторной отправкой проверь архив: сервер мог успеть сохранить ответ.';waitWrap.append(note);
+   }
   }else waitWrap.remove();
   $('prompt').value=message;resizeComposer();
  }finally{busy=false;$('sendBtn').disabled=false}
