@@ -4,7 +4,7 @@ const app = fs.readFileSync('static/app.js', 'utf8');
 const html = fs.readFileSync('static/index.html', 'utf8');
 const css = fs.readFileSync('static/moai-premium.css', 'utf8');
 for (const token of [
-  'function setMessageEdit(id,content)','function cancelMessageEdit()','function sendChatSuggestion(text)',
+  'function setMessageEdit(id,content)','function cancelMessageEdit()','function sendChatSuggestion(text,answerContent)',
   'function syncResponseModeButtons()','async function saveMessageToMemory(content,button)',
   'async function copyMessage(content,button)',
   "['Подробнее','Раскрой предыдущий ответ подробнее, добавь важные нюансы.']",
