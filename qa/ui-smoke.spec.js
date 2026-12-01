@@ -81,7 +81,7 @@ test('mobile keyboard hides the dock and keeps every composer control in the vis
 test('document library opens on mobile and exposes upload and search controls', async ({ page }) => {
   await page.locator('#openHistoryBtn').click();
   await expect(page.locator('#sidebar')).toBeVisible();
-  await page.getByRole('button', { name: /Библиотека документов/ }).click();
+  await page.getByRole('button', { name: /Библиотека документов|Document library/ }).click();
   await expect(page.locator('#documentLibraryOverlay')).toBeVisible();
   await expect(page.locator('#libraryDocumentInput')).toHaveAttribute('accept', /pdf/);
   await expect(page.locator('#librarySearchQuery')).toBeVisible();
@@ -203,7 +203,7 @@ test('Profile contains account data only; Configure contains no account controls
 test('registration no longer displays Terms or Privacy links', async ({ page }) => {
   await page.evaluate(() => { document.querySelector('#app').classList.add('hidden'); document.querySelector('#auth').classList.remove('hidden'); });
   await page.locator('#regTab').click();
-  await expect(page.locator('#authBtn')).toContainText('Создать аккаунт');
+  await expect(page.locator('#authBtn')).toContainText(/Создать аккаунт|Create account/);
   await expect(page.locator('#auth a[href="/terms"], #auth a[href="/privacy"]')).toHaveCount(0);
   await expect(page.locator('#registerFields')).toHaveCount(0);
 });
@@ -358,10 +358,11 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await expect(page.locator('.composer-input-row #voiceBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #sendBtn')).toBeVisible();
   await page.locator('#photoAttachBtn').click();
-  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(3);
+  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(4);
   await expect(page.locator('#mediaMenu')).toContainText('Камера');
   await expect(page.locator('#mediaMenu')).toContainText('Фотографии');
   await expect(page.locator('#mediaMenu')).toContainText('Файлы');
+  await expect(page.locator('#mediaMenu')).toContainText('Аудио');
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
   await expect(page.locator('#prompt')).toHaveValue(/Ключевой контекст из файла/);
 });
