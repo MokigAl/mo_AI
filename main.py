@@ -1111,14 +1111,29 @@ async def poll_emergency_source(source, region):
                         except (TypeError, ValueError):
                             pass
                     with db() as con:
-                        row = con.execute(
-                            """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
-                               fetched_at, severity, status, latitude, longitude, geometry_json, summary)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                               ON CONFLICT(source_url) DO NOTHING RETURNING id""",
-                            (region, item["title"][:300], source["name"], item["url"], published_at, now,
-                             severity, "ended" if severity == "ended" else "reported", lat, lon, geometry_json, ""),
-                        ).fetchone()
+                        existing = con.execute("SELECT id FROM emergency_events WHERE source_url = ?", (item["url"],)).fetchone()
+                        if existing:
+                            # Official pages can be edited in place when an alert is cancelled or corrected.
+                            # Refresh the bulletin, but do not send a second notification for the same source URL.
+                            con.execute(
+                                """UPDATE emergency_events SET region = ?, title = ?, source_name = ?,
+                                   published_at = ?, fetched_at = ?, severity = ?, status = ?,
+                                   latitude = ?, longitude = ?, geometry_json = ?
+                                   WHERE id = ?""",
+                                (region, item["title"][:300], source["name"], published_at, now,
+                                 severity, "ended" if severity == "ended" else "reported",
+                                 lat, lon, geometry_json, existing["id"]),
+                            )
+                            row = None
+                        else:
+                            row = con.execute(
+                                """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
+                                   fetched_at, severity, status, latitude, longitude, geometry_json, summary)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   ON CONFLICT(source_url) DO NOTHING RETURNING id""",
+                                (region, item["title"][:300], source["name"], item["url"], published_at, now,
+                                 severity, "ended" if severity == "ended" else "reported", lat, lon, geometry_json, ""),
+                            ).fetchone()
                     if row:
                         inserted += 1
                         if severity in {"urgent", "warning"} and now - published_at <= 6 * 3600:
@@ -3343,7 +3358,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     )
     if data.audio_data:
         transcript = await transcribe_audio_data(data.audio_data, data.audio_mime or "audio/webm", data.audio_name or "voice-message")
-        message = (message + "\\n\\nРасшифровка голосового сообщения (автоматическое распознавание речи):\\n" + transcript).strip()
+        message = (message + "\n\nРасшифровка голосового сообщения (автоматическое распознавание речи):\n" + transcript).strip()
     if not message:
         message = "Проанализируй приложенные материалы и опиши, что в них важно."
 
