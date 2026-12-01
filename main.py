@@ -94,6 +94,13 @@ def extract_image_generation_prompt(message: str, has_reference_image: bool = Fa
         flags=re.IGNORECASE,
     )
     prompt = re.sub(
+        r"^\s*(?:изображение|картинк\w*|иллюстрац\w*|фото|арт)\s*(?:с|про|of)?\s*",
+        "",
+        prompt,
+        count=1,
+        flags=re.IGNORECASE,
+    )
+    prompt = re.sub(
         r"^\s*(?:an?\s+)?(?:image|picture|illustration|art)\s*(?:of)?\s*",
         "",
         prompt,
@@ -105,6 +112,18 @@ def extract_image_generation_prompt(message: str, has_reference_image: bool = Fa
     if re.search(r"\b(?:меня|мой портрет|моё лицо|мое лицо|me|my portrait)\b", prompt, re.IGNORECASE) and not has_reference_image:
         return "", "Если нужен твой портрет, прикрепи фотографию или опиши внешность и желаемый образ."
     return prompt[:3000], ""
+
+
+def extract_image_aspect_ratio(prompt: str) -> str:
+    value = str(prompt or "").lower()
+    explicit = re.search(r"\b(1:1|16:9|9:16|4:3|3:4|3:2|2:3|4:5|5:4|21:9)\b", value)
+    if explicit:
+        return explicit.group(1)
+    if re.search(r"вертикал|портретн(?:ый|ая|ое)|сторис|обои на телефон", value):
+        return "9:16"
+    if re.search(r"горизонтал|широкоформат|обложк|баннер", value):
+        return "16:9"
+    return "1:1"
 
 
 class ImageGenerationError(Exception):
@@ -166,7 +185,7 @@ async def generate_image_with_gemini(prompt: str, reference_images=None):
         "contents": [{"role": "user", "parts": parts}],
         "generationConfig": {
             "responseModalities": ["TEXT", "IMAGE"],
-            "imageConfig": {"aspectRatio": "1:1", "imageSize": "1K"},
+            "imageConfig": {"aspectRatio": extract_image_aspect_ratio(prompt), "imageSize": "1K"},
         },
     }
     try:
