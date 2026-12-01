@@ -1019,6 +1019,7 @@ class ChatInput(BaseModel):
     chat_id: Optional[int] = None
     agent: Optional[str] = Field(default=None, max_length=16)
     images: list[str] = Field(default_factory=list, max_length=3)
+    edit_message_id: Optional[int] = Field(default=None, gt=0)
 
 class ChatTitle(BaseModel):
     title: str = Field(min_length=1, max_length=80)
@@ -2007,11 +2008,24 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             requested_agent = agent
             if owned_chat["agent"] != requested_agent:
                 raise HTTPException(status_code=409, detail="Этот чат принадлежит другому ИИ-агенту. Открой отдельный чат.")
-            history = con.execute(
-                """SELECT role, content FROM messages
-                   WHERE chat_id = ? AND user_id = ? ORDER BY id DESC LIMIT 16""",
-                (data.chat_id, user["id"]),
-            ).fetchall()
+            if data.edit_message_id is not None:
+                edit_target = con.execute(
+                    "SELECT role FROM messages WHERE id = ? AND chat_id = ? AND user_id = ?",
+                    (data.edit_message_id, data.chat_id, user["id"]),
+                ).fetchone()
+                if edit_target is None or edit_target["role"] != "user":
+                    raise HTTPException(status_code=404, detail="Исходное сообщение не найдено.")
+                history = con.execute(
+                    """SELECT role, content FROM messages
+                       WHERE chat_id = ? AND user_id = ? AND id < ? ORDER BY id DESC LIMIT 16""",
+                    (data.chat_id, user["id"], data.edit_message_id),
+                ).fetchall()
+            else:
+                history = con.execute(
+                    """SELECT role, content FROM messages
+                       WHERE chat_id = ? AND user_id = ? ORDER BY id DESC LIMIT 16""",
+                    (data.chat_id, user["id"]),
+                ).fetchall()
         history = list(reversed(history))
 
     preferences["agent"] = agent
@@ -2264,6 +2278,8 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
                         chat_id = cursor.fetchone()["id"]
                     else:
                         chat_id = data.chat_id
+                        if data.edit_message_id is not None:
+                            con.execute("DELETE FROM messages WHERE chat_id = ? AND user_id = ? AND id >= ?", (chat_id, user["id"], data.edit_message_id))
                         con.execute("UPDATE chats SET updated_at = ? WHERE id = ? AND user_id = ?", (saved_at, chat_id, user["id"]))
                     con.execute("INSERT INTO messages(chat_id, user_id, role, content, created_at, agent) VALUES (?, ?, ?, ?, ?, ?)", (chat_id, user["id"], "user", message + (f" [Изображений: {len(validated_images)}; файлы не сохраняются]" if validated_images else ""), saved_at, agent))
                     assistant_row = con.execute("INSERT INTO messages(chat_id, user_id, role, content, created_at, agent) VALUES (?, ?, ?, ?, ?, ?) RETURNING id", (chat_id, user["id"], "assistant", answer, saved_at, agent)).fetchone()
@@ -2360,6 +2376,11 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             chat_id = cursor.fetchone()["id"]
         else:
             chat_id = data.chat_id
+            if data.edit_message_id is not None:
+                con.execute(
+                    "DELETE FROM messages WHERE chat_id = ? AND user_id = ? AND id >= ?",
+                    (chat_id, user["id"], data.edit_message_id),
+                )
             con.execute(
                 "UPDATE chats SET updated_at = ? WHERE id = ? AND user_id = ?",
                 (saved_at, chat_id, user["id"]),
