@@ -400,8 +400,8 @@ function cancelMessageEdit(){
 function fillChatSuggestion(text){
  if(busy)return;$('prompt').value=text;resizeComposer();$('prompt').focus();
 }
-function sendChatSuggestion(text){
- if(busy)return;fillChatSuggestion(text);$('chatForm').requestSubmit();
+function sendChatSuggestion(text,answerContent){
+ if(busy)return;const context=String(answerContent||'').trim().slice(0,4000);fillChatSuggestion(text+(context?'\n\nОтвет, к которому относится запрос:\n'+context:''));$('chatForm').requestSubmit();
 }
 function syncResponseModeButtons(){
  document.querySelectorAll('.response-mode-action').forEach(button=>button.classList.toggle('selected',button.dataset.responseLength===userSettings.response_length));
@@ -479,7 +479,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     syncResponseModeButtons();
     const suggestions=document.createElement('div');suggestions.className='quick-suggestions';suggestions.setAttribute('aria-label','Быстрые действия');
     for(const [label,prompt] of [['Подробнее','Раскрой предыдущий ответ подробнее, добавь важные нюансы.'],['Пример','Приведи понятный пример к предыдущему ответу.'],['По шагам','Разбей предыдущий ответ на последовательные шаги.'],['Проще','Объясни предыдущий ответ проще, без сложных терминов.']]){
-      const action=document.createElement('button');action.type='button';action.className='secondary quick-suggestion';action.textContent=label;action.title=prompt;action.onclick=()=>sendChatSuggestion(prompt);suggestions.append(action);
+      const action=document.createElement('button');action.type='button';action.className='secondary quick-suggestion';action.textContent=label;action.title=prompt;action.onclick=()=>sendChatSuggestion(prompt,content);suggestions.append(action);
     }
     tools.append(suggestions);
     wrap.append(tools);
