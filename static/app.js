@@ -261,6 +261,7 @@ function updateAgentDescription(){
  if(usage){quota=usage.unlimited?' Без дневного лимита.':` Сегодня использовано ${usage.used} из ${usage.limit}; осталось ${usage.remaining}. Сброс по UTC.`}
  else if(agent==='anna')quota=' Не удалось загрузить дневной лимит.';
  $('agentDescription').textContent=descriptions[agent]+quota;
+ document.querySelectorAll('[data-agent-capability]').forEach(card=>{const selected=card.dataset.agentCapability===agent;card.classList.toggle('is-default',selected);card.setAttribute('aria-current',selected?'true':'false')});
  const annaOption=$('agentMenu')?.querySelector('button[data-agent="anna"] small');
  if(annaOption){const annaUsage=agentUsage?.agents?.anna;annaOption.textContent='Главный агент · сложные задачи, фото и видео'+(annaUsage?' · осталось '+annaUsage.remaining+' из '+annaUsage.limit:'')}
  const badge=$('agentBadge');if(badge){const base='Выбрать агента. Сейчас: '+(agent==='anna'?'Анна':'Марк');badge.setAttribute('aria-label',base+(usage&&!usage.unlimited?'; осталось запросов сегодня: '+usage.remaining:''));badge.title=base+(usage&&!usage.unlimited?' · осталось '+usage.remaining+' запросов сегодня':'')}
