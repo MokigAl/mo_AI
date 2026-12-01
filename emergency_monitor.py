@@ -5,7 +5,8 @@ Missing publication timestamps or coordinates remain missing; never synthesize t
 """
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
+from defusedxml.common import DefusedXmlException
 from zoneinfo import ZoneInfo
 from html.parser import HTMLParser
 import re
@@ -212,7 +213,7 @@ def parse_rss_feed(xml_text, source_url, region=""):
     """Parse RSS/Atom entries from a configured official MChS feed."""
     try:
         root = ET.fromstring(str(xml_text or "")[:2_000_000])
-    except ET.ParseError:
+    except (ET.ParseError, DefusedXmlException):
         return None
 
     def child_text(node, names):
