@@ -2107,9 +2107,22 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         async def event_stream():
             answer_parts = []
             try:
-                async for token in stream_model_completion(messages, selected_model, agent):
-                    answer_parts.append(token)
-                    yield sse_event("token", {"text": token})
+                try:
+                    async for token in stream_model_completion(messages, selected_model, agent):
+                        answer_parts.append(token)
+                        yield sse_event("token", {"text": token})
+                except httpx.HTTPStatusError:
+                    if answer_parts:
+                        raise
+                    # Some compatible gateways do not implement SSE. Preserve availability
+                    # through the established completion path, including provider failover.
+                    async with httpx.AsyncClient(timeout=httpx.Timeout(150.0, connect=10.0)) as fallback_client:
+                        fallback_payload, selected_model = await request_model_completion(fallback_client, messages, selected_model, agent)
+                    fallback_answer = fallback_payload["choices"][0]["message"]["content"]
+                    if not isinstance(fallback_answer, str) or not fallback_answer.strip():
+                        raise ValueError("Провайдер вернул пустой ответ.")
+                    answer_parts.append(fallback_answer.strip())
+                    yield sse_event("token", {"text": fallback_answer.strip()})
                 answer = "".join(answer_parts).strip()
                 if not answer:
                     raise ValueError("Провайдер вернул пустой ответ.")
