@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],chatMediaContext=new Map(),allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],chatMediaContext=new Map(),chatDocumentContext=new Map(),allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
 function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
@@ -62,7 +62,7 @@ async function start(){
   if(userSettings.onboarding_completed===false)showOnboarding();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
-function resetAccountView(){chatMediaContext.clear();window.moAIActiveUsername='';window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>'}
+function resetAccountView(){chatMediaContext.clear();chatDocumentContext.clear();window.moAIActiveUsername='';window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>'}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){
  const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');if(!app||!sidebar)return;
@@ -699,14 +699,17 @@ async function send(e){
  if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  const previousMedia=requestChatId?(chatMediaContext.get(requestChatId)||[]):[];
+ const previousDocuments=requestChatId?(chatDocumentContext.get(requestChatId)||[]):[];
  const mediaForRequest=(selectedImages.length?[...previousMedia,...selectedImages]:previousMedia).slice(-6);
+ const documentsForRequest=(selectedDocuments.length?[...previousDocuments,...selectedDocuments]:previousDocuments).slice(-2);
  const reusingMedia=!selectedImages.length&&previousMedia.length>0;
+ const reusingDocuments=!selectedDocuments.length&&previousDocuments.length>0;
  const hasVideoFrames=mediaForRequest.some(item=>item.fromVideo);
  const frameTimes=mediaForRequest.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');
  const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))
-  +(reusingMedia?'\n\nУчитывай также фото или кадры видео, которые пользователь отправлял ранее в этом чате.':'')
+  +(reusingMedia?'\n\nУчитывай также фото или кадры видео, которые пользователь отправлял ранее в этом чате.':'')+(reusingDocuments?'\n\nПродолжи анализ документов, приложенных ранее в этом чате.':'')
   +(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
- const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=selectedDocuments.map(item=>({...item}));
+ const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=documentsForRequest.map(item=>({...item}));
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
  const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):''));
  if(requestImages.length&&userWrap){
@@ -734,7 +737,7 @@ async function send(e){
    }
   });
   if(stillShowingRequest()){
-   waitWrap.remove();currentChat=data.chat_id;if(mediaForRequest.length){chatMediaContext.set(data.chat_id,mediaForRequest);if(chatMediaContext.size>10)chatMediaContext.delete(chatMediaContext.keys().next().value)}
+   waitWrap.remove();currentChat=data.chat_id;if(mediaForRequest.length){chatMediaContext.set(data.chat_id,mediaForRequest);if(chatMediaContext.size>10)chatMediaContext.delete(chatMediaContext.keys().next().value)}if(documentsForRequest.length){chatDocumentContext.set(data.chat_id,documentsForRequest);if(chatDocumentContext.size>10)chatDocumentContext.delete(chatDocumentContext.keys().next().value)}
    if(editingId){editingMessageId=null;$('prompt').placeholder='Спроси что-нибудь…';const editNotice=$('editNotice');if(editNotice)editNotice.hidden=true;await openChat(data.chat_id)}
    else{
     if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
