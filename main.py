@@ -132,6 +132,10 @@ class ImageGenerationError(Exception):
 
 def parse_gemini_image_response(payload):
     """Extract one real generated image from Gemini's native multimodal response."""
+    prompt_feedback = payload.get("promptFeedback") if isinstance(payload, dict) else None
+    block_reason = prompt_feedback.get("blockReason") if isinstance(prompt_feedback, dict) else None
+    if block_reason:
+        raise ImageGenerationError("Запрос не прошёл проверку безопасности генератора. Измени описание и попробуй снова.")
     candidates = payload.get("candidates") if isinstance(payload, dict) else None
     if not isinstance(candidates, list):
         raise ImageGenerationError("Модель не вернула результат генерации. Попробуй изменить описание.")
@@ -154,10 +158,6 @@ def parse_gemini_image_response(payload):
                 continue
             if image_bytes and len(image_bytes) <= 12 * 1024 * 1024:
                 return image_bytes, mime
-    prompt_feedback = payload.get("promptFeedback") if isinstance(payload, dict) else None
-    block_reason = prompt_feedback.get("blockReason") if isinstance(prompt_feedback, dict) else None
-    if block_reason:
-        raise ImageGenerationError("Запрос не прошёл проверку безопасности генератора. Измени описание и попробуй снова.")
     raise ImageGenerationError("Генератор не вернул изображение. Попробуй уточнить описание и повторить запрос.")
 
 
@@ -2460,7 +2460,7 @@ def build_response_depth_prompt(response_length: str, agent: str) -> str:
     )
 
 
-def build_task_guidance_prompt(message: str, agent: str) -> str:
+def build_task_guidance_prompt(message: str, agent: str = "anna") -> str:
     """Activate concrete response workflows for coding, research, comparisons and beginner explanations."""
     value = str(message or "")
     lower = value.lower()
