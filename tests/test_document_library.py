@@ -74,7 +74,7 @@ def test_docx_extraction_preserves_sections_and_chunks_have_locations():
 
 def test_document_upload_indexes_and_searches_private_content(client, monkeypatch):
     register(client, "doc_owner")
-    monkeypatch.setattr(main, "expand_document_search_query", lambda query: _no_expansion())
+    monkeypatch.setattr(main, "expand_document_search_query", lambda query: _no_expansion(query))
     uploaded = upload_doc(client)
     assert uploaded.status_code == 200
     doc_id = uploaded.json()["id"]
@@ -126,7 +126,7 @@ def test_document_upload_rejects_mismatched_and_unsupported_files(client):
 
 def test_document_delete_removes_index_and_original_file(client, monkeypatch):
     register(client, "doc_delete")
-    monkeypatch.setattr(main, "expand_document_search_query", lambda query: _no_expansion())
+    monkeypatch.setattr(main, "expand_document_search_query", lambda query: _no_expansion(query))
     doc_id = upload_doc(client).json()["id"]
     assert client.get(f"/api/documents/{doc_id}/download").status_code == 200
     assert client.delete(f"/api/documents/{doc_id}", headers=same_origin()).status_code == 200
@@ -141,7 +141,7 @@ def test_anna_can_ask_followups_about_selected_library_documents(client, monkeyp
     register(client, "doc_qa")
     doc_id = upload_doc(client).json()["id"]
     monkeypatch.setattr(main, "anna_provider_config", lambda: ("https://provider.test/v1", "key", "test-model"))
-    monkeypatch.setattr(main, "expand_document_search_query", lambda query: _no_expansion())
+    monkeypatch.setattr(main, "expand_document_search_query", lambda query: _no_expansion(query))
     observed = []
 
     async def fake_stream(messages, model, agent):
