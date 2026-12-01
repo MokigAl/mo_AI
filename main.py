@@ -996,6 +996,7 @@ async def notify_emergency_event(event_id):
         "region": event["region"],
         "source": event["source_name"],
         "published_at": int(event["published_at"]),
+        "published_at": int(event["published_at"]),
     }
     for account in accounts:
         try:
