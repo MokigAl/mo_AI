@@ -37,7 +37,7 @@
   'Не удалось связаться с сервером. Проверь интернет и доступность moAI.':{en:'Could not reach the server. Check your internet connection and moAI availability.', 'zh-CN':'无法连接服务器。请检查网络和 moAI 服务状态。',be:'Не ўдалося звязацца з серверам. Правер інтэрнэт і даступнасць moAI.'},
   'Сервис moAI временно недоступен (503). Попробуй ещё раз чуть позже.':{en:'moAI is temporarily unavailable (503). Please try again later.', 'zh-CN':'moAI 服务暂时不可用（503），请稍后重试。',be:'Сэрвіс moAI часова недаступны (503). Паспрабуй пазней.'},
   'Сервер moAI временно недоступен (502). Подожди немного и попробуй снова.':{en:'moAI server is temporarily unavailable (502). Please wait and try again.', 'zh-CN':'moAI 服务器暂时不可用（502），请稍后重试。',be:'Сервер moAI часова недаступны (502). Пачакай і паспрабуй зноў.'},
-  'Сообщение не может быть пустым.':'Message cannot be empty.',
+  'Сообщение не может быть пустым.':{en:'Message cannot be empty.', 'zh-CN':'消息不能为空。',be:'Паведамленне не можа быць пустым.'},
   'Добавь текст, изображение, аудио или документ.':{en:'Add text, an image, audio, or a document.', 'zh-CN':'请添加文本、图片、音频或文档。',be:'Дадай тэкст, выяву, аўдыя або дакумент.'},
   'Распознавание аудио пока не настроено. Администратору нужно подключить TRANSCRIPTION_BASE_URL и TRANSCRIPTION_MODEL.':{en:'Audio transcription is not configured yet. The administrator must set TRANSCRIPTION_BASE_URL and TRANSCRIPTION_MODEL.', 'zh-CN':'尚未配置音频转写。管理员需要设置 TRANSCRIPTION_BASE_URL 和 TRANSCRIPTION_MODEL。',be:'Распазнаванне аўдыя яшчэ не наладжана. Адміністратар павінен задаць TRANSCRIPTION_BASE_URL і TRANSCRIPTION_MODEL.'}
  };
