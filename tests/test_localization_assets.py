@@ -148,3 +148,20 @@ def test_date_only_formatting_uses_selected_interface_locale():
     assert "function formatDateOnly(value,options)" in source
     assert "formatDateOnly" in source.split("window.moAIi18n={", 1)[1]
     assert "window.moAIi18n?.formatDateOnly(availableAt*1000)" in app
+
+
+def test_agent_picker_and_composer_labels_are_localized_for_all_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    keys_match = re.search(r"const agentUiKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const agentUiPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert {"agentSelect", "composerAnna", "composerMark"}.issubset(keys)
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert "uiText('agentSelect'" in app
+    assert "uiText(a==='anna'?'composerAnna':'composerMark'" in app
