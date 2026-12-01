@@ -695,7 +695,87 @@ def extract_context_urls(message, history):
 
 
 
-async def search_public_web(query):
+def is_emergency_request(message):
+    patterns = [
+        r"(сирен|сигнал гражданской оборон|внимание всем|воздушн.{0,12}тревог|ракетн.{0,12}опасност)",
+        r"(есть ли|объявлен[ао]?|сейчас|прямо сейчас|действует ли).{0,45}(тревог|опасност|эвакуац|чс)",
+        r"(мчс|оповещен|эвакуац|чрезвыча[йи]н.{0,10}ситуац|угроз[аы]).{0,60}(сейчас|сегодня|регион|город|район)?",
+        r"что происходит в (мо[её]м|нашем) регионе",
+        r"(что происходит|какая обстановка).{0,40}(регионе|городе|районе)",
+    ]
+    return any(re.search(pattern, message or "", re.IGNORECASE) for pattern in patterns)
+
+
+def is_official_emergency_source(url):
+    try:
+        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+    except ValueError:
+        return False
+    return (
+        host == "mchs.gov.ru"
+        or host.endswith(".mchs.gov.ru")
+        or host == "gov.ru"
+        or host.endswith(".gov.ru")
+        or host == "mos.ru"
+        or host.endswith(".mos.ru")
+        or host in {"government.ru", "kremlin.ru"}
+    )
+
+
+def extract_explicit_emergency_location(message):
+    match = re.search(r"\\b(?:в|во|для)\\s+([А-ЯЁ][А-Яа-яЁё -]{1,35})", message or "")
+    if not match:
+        return ""
+    value = re.split(r"\\s+(?:и|а|что|почему|сейчас|сегодня|прямо)\\b", match.group(1), maxsplit=1, flags=re.IGNORECASE)[0]
+    return value.strip(" ,.?!")
+
+
+async def get_emergency_location_context(preferences):
+    """Resolve opted-in coarse coordinates to a city/region; never expose street-level data."""
+    if not preferences.get("location_enabled") or preferences.get("location_lat") is None or preferences.get("location_lon") is None:
+        return ""
+    lat = round(float(preferences["location_lat"]), 3)
+    lon = round(float(preferences["location_lon"]), 3)
+    timeout = httpx.Timeout(5.0, connect=3.0)
+    try:
+        async with httpx.AsyncClient(
+            timeout=timeout,
+            headers={"User-Agent": "moAI/1.0 emergency-info (public-source lookup)", "Accept-Language": "ru"},
+            follow_redirects=False,
+        ) as client:
+            response = await client.get(
+                "https://nominatim.openstreetmap.org/reverse",
+                params={"format": "jsonv2", "lat": lat, "lon": lon, "zoom": 10, "addressdetails": 1},
+            )
+            response.raise_for_status()
+            address = response.json().get("address") or {}
+            region = address.get("state") or address.get("region") or address.get("county") or ""
+            locality = address.get("city") or address.get("town") or address.get("village") or address.get("municipality") or ""
+            return ", ".join(part for part in (locality, region) if part)
+    except (httpx.HTTPError, ValueError, TypeError):
+        return ""
+
+
+def build_emergency_search_query(message, location="", now_utc=None):
+    date_label = now_utc or time.strftime("%d.%m.%Y %H:%M UTC", time.gmtime())
+    place = location or "Россия"
+    terms = "сирена OR оповещение OR тревога OR эвакуация OR чрезвычайная ситуация"
+    official_domains = "site:mchs.gov.ru OR site:gov.ru OR site:mos.ru OR site:government.ru"
+    return (
+        f'"{place}" {terms} {official_domains} '
+        f'официальная информация МЧС России региональные новости на {date_label}. '
+        "Проверяй время публикации и актуальность сообщения."
+    )
+
+
+EMERGENCY_RESPONSE_DISCLAIMER = (
+    "Важно: moAI не является системой экстренного оповещения и не заменяет официальное приложение "
+    "«МЧС России» или сообщения местных властей. В случае непосредственной опасности следуй указаниям "
+    "экстренных служб и звони 112. Проверяй официальные каналы регионального управления МЧС."
+)
+
+
+async def search_public_web(query, official_only=False):
     if not WEB_SEARCH_ENABLED:
         return []
     timeout = httpx.Timeout(12.0, connect=6.0)
@@ -712,6 +792,8 @@ async def search_public_web(query):
         for result in parser.results:
             url = resolve_search_url(result["url"])
             if url in seen or not await asyncio.to_thread(is_public_web_url, url):
+                continue
+            if official_only and not is_official_emergency_source(url):
                 continue
             seen.add(url)
             results.append({"title": result["title"][:250], "url": url, "snippet": result["snippet"][:1000]})
@@ -1134,6 +1216,7 @@ class PersonalizationUpdate(BaseModel):
     proactive: Optional[bool] = None
     web_search_enabled: Optional[bool] = None
     important_alerts_enabled: Optional[bool] = None
+    emergency_assistance_enabled: Optional[bool] = None
     theme: Optional[str] = None
     personality_friendliness: Optional[int] = Field(default=None, ge=0, le=100)
     personality_enthusiasm: Optional[int] = Field(default=None, ge=0, le=100)
@@ -1595,6 +1678,7 @@ DEFAULT_PERSONALIZATION = {
     "proactive": True,
     "web_search_enabled": True,
     "important_alerts_enabled": True,
+    "emergency_assistance_enabled": True,
     "theme": "dark",
     "personality_friendliness": 70,
     "personality_enthusiasm": 60,
@@ -2246,7 +2330,60 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             "не выдумывай её содержимое и не делай выводов только по URL.\n\n"
             + "\n\n".join(link_context)
         )
-    if is_weather_request(message) and preferences["web_search_enabled"]:
+    if is_emergency_request(message):
+        messages[0]["content"] += (
+            "\\n\\nЭКСТРЕННАЯ ИНФОРМАЦИЯ — ОСОБЫЙ РЕЖИМ БЕЗОПАСНОСТИ. "
+            "Это не канал экстренного оповещения. Не утверждай, что тревога есть или отсутствует, "
+            "если это не подтверждено свежими официальными источниками. Не делай вывод «опасности нет» "
+            "из отсутствия найденных сообщений. Указывай время публикации/обновления и географию каждого сообщения. "
+            "Если источники не подтверждают обстановку, прямо скажи, что проверить её не удалось, и попроси уточнить регион. "
+            "При непосредственной угрозе советуй не ждать ответа moAI, следовать указаниям служб и звонить 112. "
+            + EMERGENCY_RESPONSE_DISCLAIMER
+        )
+        if preferences.get("emergency_assistance_enabled", True) and preferences["web_search_enabled"]:
+            explicit_location = extract_explicit_emergency_location(message)
+            detected_location = explicit_location or await get_emergency_location_context(preferences)
+            search_query = build_emergency_search_query(message, detected_location)
+            web_sources = await search_public_web(search_query, official_only=True)
+            if web_sources:
+                source_context = []
+                for index, source in enumerate(web_sources, 1):
+                    excerpt = source.get("page_text") or source.get("snippet") or ""
+                    source_context.append(
+                        f"[ОФИЦИАЛЬНЫЙ ИСТОЧНИК {index}] {source['title']}\\n"
+                        f"URL: {source['url']}\\nКраткое описание: {source.get('snippet', '')}\\n"
+                        f"Содержимое: {excerpt[:WEB_PAGE_MAX_CHARS]}"
+                    )
+                messages[0]["content"] += (
+                    "\\n\\nРЕЗУЛЬТАТЫ ПОИСКА ПО ОФИЦИАЛЬНЫМ ИСТОЧНИКАМ. "
+                    "Используй только их как подтверждение текущей обстановки. Проверь, относится ли сообщение к указанному региону "
+                    "и опубликовано ли оно сегодня/сейчас. Старые публикации не доказывают действующую тревогу. "
+                    "Не делай вывод об отсутствии тревоги, если свежего официального подтверждения нет. "
+                    "В ответе обязательно укажи, что именно удалось подтвердить, время публикации, регион и ссылки на источники. "
+                    "Если информация не найдена или устарела — так и скажи.\\n\\n"
+                    + "\\n\\n".join(source_context)
+                )
+            else:
+                messages[0]["content"] += (
+                    "\\n\\nПоиск не вернул подтверждённых официальных публикаций МЧС или региональных органов власти. "
+                    "Это НЕ означает, что тревоги нет. Скажи, что онлайн-проверка не дала подтверждения, "
+                    "предложи проверить приложение «МЧС России», официальные каналы региона и уточнить город/регион."
+                )
+            if not detected_location:
+                messages[0]["content"] += (
+                    "\\nПользователь не указал регион, а разрешённое местоположение недоступно. "
+                    "Попроси назвать город или регион; не делай вывод о локальной обстановке по общероссийским результатам."
+                )
+        elif not preferences.get("emergency_assistance_enabled", True):
+            messages[0]["content"] += (
+                "\\nПомощь с поиском оповещений отключена пользователем в настройках. "
+                "Не выполняй поиск; сообщи, что её можно включить в «Настроить»."
+            )
+        else:
+            messages[0]["content"] += (
+                "\\nВеб-поиск отключён. Не утверждай ничего о текущей обстановке; предложи проверить официальные источники вручную."
+            )
+    elif is_weather_request(message) and preferences["web_search_enabled"]:
         weather_result = await get_current_weather(message)
         messages[0]["content"] += (
             "\n\nДАННЫЕ ПОГОДЫ (актуальный внешний источник):\n"
@@ -2256,9 +2393,6 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         )
     elif should_search_web(message) and preferences["web_search_enabled"]:
         search_query = message
-        if re.search(r"(сирен|тревог|мчс|оповещен|воздушн|эвакуац)", message, re.IGNORECASE):
-            location = "координаты " + str(preferences.get("location_lat")) + ", " + str(preferences.get("location_lon")) if preferences.get("location_enabled") and preferences.get("location_lat") is not None else "регион пользователя не указан"
-            search_query += " официальные источники МЧС России региональные управления МЧС региональные оповещения " + location
         web_sources = await search_public_web(search_query)
         if web_sources:
             source_context = []
