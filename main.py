@@ -727,7 +727,10 @@ def extract_explicit_emergency_location(message):
     if not match:
         return ""
     value = re.split(r"\s+(?:и|а|что|почему|сейчас|сегодня|прямо)\b", match.group(1), maxsplit=1, flags=re.IGNORECASE)[0]
-    return value.strip(" ,.?!")
+    value = value.strip(" ,.?!")
+    if value.lower() in {"моём регионе", "моем регионе", "нашем регионе", "регионе", "городе", "районе"}:
+        return ""
+    return value
 
 
 
