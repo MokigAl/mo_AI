@@ -2,11 +2,24 @@ let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseC
 const $=id=>document.getElementById(id);
 async function api(url,opts={}){
  const {timeoutMs=30000,...fetchOptions}=opts;
+ const method=(fetchOptions.method||'GET').toUpperCase(),safeToRetry=method==='GET'||method==='HEAD';
  const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),timeoutMs);
  try{
-  let response;
-  try{response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}})}
-  catch(error){if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.')}
+  let response,attempt=0;
+  while(true){
+   try{response=await fetch(url,{...fetchOptions,signal:controller.signal,credentials:'same-origin',headers:{...(fetchOptions.body?{'Content-Type':'application/json'}:{}),...(fetchOptions.headers||{})}})}
+   catch(error){
+    if(error.name==='AbortError')throw Error('Сервер слишком долго не отвечает. Попробуй ещё раз.');
+    if(!safeToRetry||attempt>=2)throw Error('Не удалось связаться с сервером. Проверь интернет и доступность moAI.');
+    await new Promise(resolve=>setTimeout(resolve,350*Math.pow(2,attempt++)));continue;
+   }
+   if(safeToRetry&&[408,429,500,502,503,504].includes(response.status)&&attempt<2){
+    const header=Number(response.headers.get('Retry-After'));
+    const delay=Number.isFinite(header)&&header>0?Math.min(header*1000,8000):350*Math.pow(2,attempt);
+    await new Promise(resolve=>setTimeout(resolve,delay));attempt++;continue;
+   }
+   break;
+  }
   const raw=await response.text();let data=null;
   try{data=raw?JSON.parse(raw):{}}catch{}
   const detail=data&&typeof data.detail==='string'?data.detail:'';
@@ -26,9 +39,14 @@ async function api(url,opts={}){
  finally{clearTimeout(timeout)}
 }
 function tabs(){
- $('loginTab').style.opacity=mode==='login'?1:.55;$('regTab').style.opacity=mode==='register'?1:.55;
- $('authBtn').textContent=mode==='register'?'Создать аккаунт':'Войти';$('password').autocomplete=mode==='register'?'new-password':'current-password';
- $('registerFields').classList.toggle('hidden',mode!=='register');$('authError').textContent='';
+ const login=mode==='login';
+ $('loginTab').style.opacity=login?1:.55;$('regTab').style.opacity=login?.55:1;
+ $('loginTab').setAttribute('aria-selected',String(login));$('regTab').setAttribute('aria-selected',String(!login));
+ $('authBtn').textContent=login?'Войти':'Создать аккаунт';
+ $('password').autocomplete=login?'current-password':'new-password';
+ $('password').minLength=login?8:12;
+ $('password').placeholder=login?'Твой пароль':'Не менее 12 символов';
+ $('registerFields').classList.toggle('hidden',login);$('authError').textContent='';
 }
 function getKnownAccounts(){try{const value=JSON.parse(localStorage.getItem('moai_accounts')||'[]');return Array.isArray(value)?value.filter(x=>typeof x==='string').slice(0,3):[]}catch{return []}}
 function rememberAccount(username){const items=[username,...getKnownAccounts().filter(x=>x.toLowerCase()!==username.toLowerCase())].slice(0,3);try{localStorage.setItem('moai_accounts',JSON.stringify(items))}catch{}}
@@ -630,4 +648,6 @@ window.moAIMessenger={
  async refresh(){await loadChats();return baseChats}
 };
 
-tabs();start();
+tabs();
+if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('/static/sw.js').catch(error=>console.warn('PWA worker unavailable',error)));
+start();
