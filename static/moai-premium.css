@@ -2039,7 +2039,6 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
   #app.archive-view .moai-gallery-screen{width:100%;padding:14px 0 18px}
   #app.archive-view .moai-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
   #app.archive-view .moai-gallery-preview{aspect-ratio:1/1}
-  #mediaMenu.media-menu{left:12px!important;right:auto!important;max-height:55dvh;overflow:auto}
   #agentMenu.agent-menu{left:12px!important;right:12px!important;width:auto!important;max-height:min(55dvh,390px)!important}
   .settings-panel{gap:12px!important}
   .settings-actions{position:sticky;bottom:0;padding:12px 0 max(5px,env(safe-area-inset-bottom,0px))!important;background:var(--panel-solid)}
@@ -2276,3 +2275,11 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .settings-hub .settings-actions-fixed button{min-width:118px;min-height:44px}
  .settings-hub .settings-status{max-width:55%;font-size:10px}
 }
+
+/* Attachment menu is portaled to body so composer clipping/stacking contexts cannot hide it. */
+#mediaMenu.media-menu{position:fixed;z-index:9999;isolation:isolate;min-width:190px;max-height:min(55dvh,420px);overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;border:1px solid var(--line);background:var(--panel-solid,var(--panel));box-shadow:0 16px 48px rgba(0,0,0,.24);-webkit-backdrop-filter:blur(24px) saturate(145%);backdrop-filter:blur(24px) saturate(145%)}
+#mediaMenu.media-menu.hidden{display:none!important}
+#mediaMenu.media-menu button{width:100%;min-height:46px;cursor:pointer;touch-action:manipulation}
+#mediaMenu.media-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+#photoAttachBtn[aria-expanded=true]{background:var(--tint)!important;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))!important}
+@media(max-width:760px){#mediaMenu.media-menu{max-height:55dvh;border-radius:17px;padding:7px}}
