@@ -31,7 +31,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from document_library import chunk_document_segments, extract_document_segments, safe_document_name, MAX_FILE_BYTES
-from emergency_monitor import REGION_CATALOG, get_region_sources, is_alert_text, classify_alert, OfficialPageParser, get_publication_timestamp, is_allowed_official_url
+from emergency_monitor import REGION_CATALOG, get_region_sources, is_alert_text, classify_alert, OfficialPageParser, get_publication_timestamp, is_allowed_official_url, parse_rss_feed
 try:
     from pywebpush import webpush, WebPushException
 except ImportError:
@@ -1042,6 +1042,36 @@ async def poll_emergency_source(source, region):
     timeout = httpx.Timeout(12.0, connect=5.0)
     try:
         async with httpx.AsyncClient(timeout=timeout, headers=headers, follow_redirects=True) as client:
+            rss_url = source.get("rss_url")
+            if rss_url:
+                try:
+                    rss_response = await client.get(rss_url)
+                    if rss_response.status_code < 400 and is_allowed_official_url(str(rss_response.url)):
+                        rss_items = parse_rss_feed(rss_response.text, str(rss_response.url), region)
+                        if rss_items is not None:
+                            inserted = 0
+                            for item in rss_items:
+                                published_at = item["published_at"]
+                                if published_at > now + 300 or published_at < now - 48 * 3600:
+                                    continue
+                                severity = classify_alert(item["title"] + " " + item.get("summary", ""))
+                                with db() as con:
+                                    row = con.execute(
+                                        """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
+                                           fetched_at, severity, status, latitude, longitude, geometry_json, summary)
+                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                                           ON CONFLICT(source_url) DO NOTHING RETURNING id""",
+                                        (region, item["title"][:300], source["name"], item["url"], published_at, now,
+                                         severity, "ended" if severity == "ended" else "reported",
+                                         item.get("latitude"), item.get("longitude"), item.get("summary", "")[:1000]),
+                                    ).fetchone()
+                                if row:
+                                    inserted += 1
+                                    if severity in {"urgent", "warning"} and now - published_at <= 6 * 3600:
+                                        await notify_emergency_event(row["id"])
+                            return inserted
+                except httpx.HTTPError:
+                    pass
             response = await client.get(source["url"])
             response.raise_for_status()
             if not is_allowed_official_url(str(response.url)):
