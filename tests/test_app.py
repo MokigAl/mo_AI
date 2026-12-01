@@ -1655,3 +1655,114 @@ def test_chat_input_accepts_optional_edit_message_id():
     assert request.edit_message_id == 42
     with pytest.raises(Exception):
         main.ChatInput(message="Пустой ID", chat_id=7, edit_message_id=0)
+
+
+def test_image_generation_request_and_prompt_parsing():
+    assert main.is_image_generation_request("Нарисуй футуристический город")
+    assert main.is_image_generation_request("Сгенерируй изображение кота")
+    assert main.is_image_generation_request("Сделай картинку с фиолетовым драконом")
+    assert not main.is_image_generation_request("Расскажи, как генерируют изображения")
+    prompt, clarification = main.extract_image_generation_prompt("Сгенерируй изображение: уютная библиотека, вечер")
+    assert prompt == "уютная библиотека, вечер"
+    assert clarification == ""
+    prompt, clarification = main.extract_image_generation_prompt("Нарисуй что-нибудь")
+    assert prompt == ""
+    assert "Что именно" in clarification
+    assert main.extract_image_aspect_ratio("Сделай вертикальные обои на телефон") == "9:16"
+    assert main.extract_image_aspect_ratio("Обложка для YouTube 16:9") == "16:9"
+
+
+def test_parse_gemini_image_response_returns_actual_image_bytes():
+    import base64
+
+    image_bytes = b"\\x89PNG\\r\\n\\x1a\\nexample"
+    payload = {
+        "candidates": [{
+            "content": {
+                "parts": [
+                    {"text": "Image created."},
+                    {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(image_bytes).decode()}},
+                ]
+            }
+        }]
+    }
+    assert main.parse_gemini_image_response(payload) == (image_bytes, "image/png")
+    with pytest.raises(main.ImageGenerationError, match="безопасности"):
+        main.parse_gemini_image_response({"promptFeedback": {"blockReason": "SAFETY"}, "candidates": []})
+    with pytest.raises(main.ImageGenerationError, match="не вернул изображение"):
+        main.parse_gemini_image_response({"candidates": [{"content": {"parts": [{"text": "Only text"}]}}]})
+
+
+def test_image_generation_is_anna_only_and_persists_real_image(client, monkeypatch):
+    import asyncio
+
+    register_account(client, "image_creator")
+    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "test-image-key")
+    image_bytes = b"\\x89PNG\\r\\n\\x1a\\nactual-image-bytes"
+    calls = []
+
+    async def fake_generate(prompt, reference_images=None):
+        calls.append((prompt, reference_images))
+        return image_bytes, "image/png"
+
+    monkeypatch.setattr(main, "generate_image_with_gemini", fake_generate)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Нарисуй уютную фиолетовую комнату", "agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert "event: token" in response.text
+    assert "Готово! Изображение создано." in response.text
+    assert "MOAI_GENERATED_IMAGE:" in response.text
+    assert calls and calls[0][0] == "уютную фиолетовую комнату"
+
+    with main.db() as con:
+        image_row = con.execute("SELECT id FROM generated_images").fetchone()
+        message_rows = con.execute("SELECT role, content FROM messages ORDER BY id").fetchall()
+    assert image_row is not None
+    assert [row["role"] for row in message_rows] == ["user", "assistant"]
+    assert f"MOAI_GENERATED_IMAGE:{image_row['id']}" in message_rows[-1]["content"]
+
+    image_response = client.get(f"/api/generated-images/{image_row['id']}")
+    assert image_response.status_code == 200
+    assert image_response.headers["content-type"] == "image/png"
+    assert image_response.content == image_bytes
+
+    denied = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Нарисуй фиолетового дракона", "agent": "mark"},
+    )
+    assert denied.status_code == 403
+    assert "только Анне" in denied.json()["detail"]
+    assert len(calls) == 1
+
+
+def test_image_generation_clarifies_before_requiring_api_key(client, monkeypatch):
+    register_account(client, "image_clarify")
+    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "")
+    response = client.post(
+        "/api/chat",
+        headers=same_origin(),
+        json={"message": "Нарисуй", "agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert "Что именно изобразить" in response.json()["answer"]
+    with main.db() as con:
+        assert con.execute("SELECT COUNT(*) AS n FROM generated_images").fetchone()["n"] == 0
+
+
+def test_task_guidance_activates_real_workflows():
+    beginner = main.build_task_guidance_prompt("Объясни мне это как для новичка")
+    coding = main.build_task_guidance_prompt("Помоги исправить ошибку в Python и сделать рефакторинг")
+    compare = main.build_task_guidance_prompt("Сравни эти варианты, покажи плюсы и минусы")
+    steps = main.build_task_guidance_prompt("Дай пошаговую инструкцию по установке")
+    research = main.build_task_guidance_prompt("Сделай глубокий анализ https://example.com/article")
+    long_text = main.build_task_guidance_prompt("А" * 3600)
+    assert "РЕЖИМ ОБЪЯСНЕНИЯ ДЛЯ НОВИЧКА" in beginner
+    assert "РАБОЧИЙ РЕЖИМ ПРОГРАММИРОВАНИЯ" in coding
+    assert "РЕЖИМ СРАВНЕНИЯ" in compare
+    assert "ПОШАГОВЫЙ РЕЖИМ" in steps
+    assert "ГЛУБОКИЙ АНАЛИЗ" in research
+    assert "ГЛУБОКИЙ АНАЛИЗ" in long_text
