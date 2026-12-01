@@ -2189,6 +2189,8 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
     if settings.get("agent") not in {"mark", "anna"}:
         settings["agent"] = "anna"
     updates = data.model_dump(exclude_unset=True)
+    if set(updates) & STYLE_SETTING_KEYS:
+        settings["active_style_id"] = ""
     for key, value in updates.items():
         if value is not None:
             settings[key] = value.strip() if isinstance(value, str) else value
