@@ -1313,3 +1313,46 @@ def test_anna_gemini_overload_falls_back_to_groq_without_zai(monkeypatch):
     assert fake.calls[-1][1]["model"] == "openai/gpt-oss-120b"
     assert used_model == "openai/gpt-oss-120b"
     assert payload["choices"][0]["message"]["content"] == "Анна ответила через резервную модель"
+
+
+def test_registration_requires_twelve_character_password(client):
+    response = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "short_pass", "password": "short123", "turnstile_token": "test-token"},
+    )
+    assert response.status_code == 422
+
+
+def test_agent_usage_endpoint_reports_live_quota(client):
+    register_account(client, "quota_user")
+    response = client.get("/api/usage")
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["agents"]["anna"]["limit"] == main.AGENT_DAILY_LIMITS["anna"]
+    assert payload["agents"]["anna"]["remaining"] == main.AGENT_DAILY_LIMITS["anna"]
+    assert payload["agents"]["mark"]["unlimited"] is True
+
+
+def test_agent_usage_endpoint_tracks_daily_requests(client):
+    register_account(client, "quota_used")
+    day_key = time.strftime("%Y-%m-%d", time.gmtime())
+    with main.db() as con:
+        con.execute(
+            "INSERT INTO agent_daily_usage(user_id, agent, day_key, requests) VALUES (?, ?, ?, ?)",
+            (1, "anna", day_key, 7),
+        )
+    payload = client.get("/api/usage").json()
+    assert payload["agents"]["anna"]["used"] == 7
+    assert payload["agents"]["anna"]["remaining"] == max(0, main.AGENT_DAILY_LIMITS["anna"] - 7)
+    assert payload["reset_at"] > int(time.time())
+
+
+def test_registration_rejects_repetitive_password(client):
+    response = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "repeat_pass", "password": "aaaaaaaaaaaa", "turnstile_token": "test-token"},
+    )
+    assert response.status_code == 400
+    assert "предсказуем" in response.json()["detail"]

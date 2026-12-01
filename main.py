@@ -931,7 +931,7 @@ class Credentials(BaseModel):
 
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=24)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
 
 
 
@@ -1182,6 +1182,14 @@ def register(data: Registration, request: Request, response: Response):
     username = data.username.strip()
     if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
         raise HTTPException(status_code=400, detail="Логин: 3–24 символа, только латинские буквы, цифры и _.")
+    weak_passwords = {
+        "password1234", "qwerty123456", "123456789012", "admin12345678", "letmein123456",
+        "welcome123456", "iloveyou12345", "changeme12345", "qwertyuiop123", "asdfghjkl1234",
+        "abc123abc123", "passwordpassword", "monkeymonkey12", "trustno1trust", "welcomehome12",
+    }
+    normalized_password = data.password.casefold()
+    if normalized_password in weak_passwords or len(set(normalized_password)) <= 2:
+        raise HTTPException(status_code=400, detail="Этот пароль слишком распространён или предсказуем. Придумай более уникальную фразу.")
     now = int(time.time())
     password_hash = password_hasher.hash(data.password)
     initial_preferences = dict(DEFAULT_PERSONALIZATION)
@@ -1333,6 +1341,30 @@ def me(user=Depends(current_user)):
         row = con.execute("SELECT username_changed_at FROM users WHERE id = ?", (user["id"],)).fetchone()
     available_at = (row["username_changed_at"] + 604800) if row["username_changed_at"] else None
     return {**user, "username_change_available_at": available_at}
+
+
+@app.get("/api/usage")
+def get_agent_usage(user=Depends(current_user)):
+    """Return the signed-in user's current UTC-day usage without incrementing it."""
+    now = int(time.time())
+    day_key = time.strftime("%Y-%m-%d", time.gmtime(now))
+    reset_at = (now // 86400 + 1) * 86400
+    with db() as con:
+        rows = con.execute(
+            "SELECT agent, requests FROM agent_daily_usage WHERE user_id = ? AND day_key = ?",
+            (user["id"], day_key),
+        ).fetchall()
+    used_by_agent = {row["agent"]: int(row["requests"]) for row in rows}
+    agents = {}
+    for agent, limit in AGENT_DAILY_LIMITS.items():
+        used = used_by_agent.get(agent, 0)
+        agents[agent] = {
+            "used": used,
+            "limit": limit,
+            "remaining": max(0, limit - used) if limit is not None else None,
+            "unlimited": limit is None,
+        }
+    return {"day_key": day_key, "reset_at": reset_at, "agents": agents}
 
 DEFAULT_PERSONALIZATION = {
     "nickname": "",
