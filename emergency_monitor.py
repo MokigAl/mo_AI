@@ -181,8 +181,11 @@ class OfficialPageParser(HTMLParser):
 
 def is_allowed_official_url(url):
     try:
-        host = (urlsplit(url).hostname or "").lower().rstrip(".")
+        parsed = urlsplit(url)
+        host = (parsed.hostname or "").lower().rstrip(".")
     except ValueError:
+        return False
+    if parsed.scheme != "https":
         return False
     return host == "mchs.gov.ru" or host.endswith(".mchs.gov.ru") or host == "gov.ru" or host.endswith(".gov.ru")
 
