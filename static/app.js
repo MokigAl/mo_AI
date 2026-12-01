@@ -622,7 +622,7 @@ async function handleAudioSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if(file.size>18*1024*1024){notify('Аудиофайл должен быть не больше 18 МБ.');return}
  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
- try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});if(!data.startsWith('data:audio/'))throw Error('Формат аудио не поддерживается.');selectedAudio={data,mime:data.slice(5,data.indexOf(';')),name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
+ try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
 async function toggleAudioRecording(){
  if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
@@ -743,7 +743,7 @@ async function send(e){
   +(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
  const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=documentsForRequest.map(item=>({...item})),requestLibraryDocumentIds=activeLibraryDocumentIds.slice(),requestAudio=selectedAudio?{...selectedAudio}:null;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):''));
+ const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):'')+(requestAudio?'  🎙️ '+requestAudio.name:''));
  if(requestImages.length&&userWrap){
   const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
   requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
@@ -928,13 +928,14 @@ async function renderEmergencyMap(items){
   let points=0;
   items.forEach(item=>{
    if(item.latitude!==null&&item.longitude!==null&&Number.isFinite(Number(item.latitude))&&Number.isFinite(Number(item.longitude))){
-    const marker=L.marker([Number(item.latitude),Number(item.longitude)]).bindPopup(String(item.title)+'<br><a href="'+String(item.source_url).replace(/"/g,'&quot;')+'" target="_blank" rel="noopener">Официальный источник</a>');
+    const marker=L.marker([Number(item.latitude),Number(item.longitude)]);
+    const popup=document.createElement('div'),heading=document.createElement('strong'),source=document.createElement('a');heading.textContent=String(item.title||'Официальное сообщение');source.href=item.source_url;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Официальный источник';popup.append(heading,document.createElement('br'),source);marker.bindPopup(popup);
     emergencyMapLayer.addLayer(marker);points++;
    }
    if(item.geometry&&typeof item.geometry==='object')L.geoJSON(item.geometry,{style:{weight:2,fillOpacity:.12}}).addTo(emergencyMapLayer);
   });
   if(points){emergencyMapInstance.fitBounds(emergencyMapLayer.getBounds().pad(.18),{maxZoom:10})}
-  else $('emergencyMapNote').textContent='Официальные публикации найдены, но в них нет подтверждённых географических координат или границ зон. Поэтому карта не показывает вымышленные точки и зоны.';
+  else if(!items.some(item=>item.geometry))$('emergencyMapNote').textContent='Официальные публикации найдены, но в них нет подтверждённых географических координат или границ зон. Поэтому карта не показывает вымышленные точки и зоны.';
   setTimeout(()=>emergencyMapInstance?.invalidateSize(),120);
  }catch(error){host.textContent='Карта временно недоступна. Список официальных сообщений и ссылки на источники остаются доступными.'}
 }
