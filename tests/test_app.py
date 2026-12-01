@@ -287,6 +287,7 @@ def test_personalization_settings_are_validated_and_persisted(client):
     assert saved["location_enabled"] is True
     assert saved["location_lat"] == 55.75
 
+    register_account(client, "settings_location_missing")
     invalid_location = client.patch(
         "/api/settings",
         headers=same_origin(),
