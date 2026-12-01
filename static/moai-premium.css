@@ -2213,7 +2213,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 .profile-account-controls>button:last-of-type{border-color:color-mix(in srgb,#e25b66 38%,var(--line));color:#e16a73}
 .profile-overlay .settings-head{padding-bottom:18px}
 .settings-gallery-mount{display:block}
-#moaiGalleryScreen.settings-card{margin:0;display:block;padding:22px!important}
+#moaiGalleryScreen.settings-card{width:100%;max-width:none;height:auto;min-height:0;overflow:visible;margin:0;display:block;padding:22px!important}
 #moaiGalleryScreen .moai-gallery-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}
 #moaiGalleryScreen .moai-gallery-head h1{font-size:19px;margin:0 0 6px}
 #moaiGalleryScreen .moai-gallery-head p{margin:0;color:var(--muted);font-size:13px}
