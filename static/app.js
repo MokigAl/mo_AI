@@ -908,8 +908,7 @@ function renderEmergencySources(sources){
   const title=document.createElement('strong');title.textContent=source.name;
   const links=document.createElement('div');
   const site=document.createElement('a');site.href=source.url;site.target='_blank';site.rel='noopener noreferrer';site.textContent='Официальный сайт';
-  const channel=document.createElement('a');channel.href=source.channel;channel.target='_blank';channel.rel='noopener noreferrer';channel.textContent=source.channel_name+' · MAX';
-  links.append(site,channel);row.append(title,links);host.append(row);
+  links.append(site);if(source.channel){const channel=document.createElement('a');channel.href=source.channel;channel.target='_blank';channel.rel='noopener noreferrer';channel.textContent=(source.channel_name||'Официальный канал')+' · MAX';links.append(channel)}row.append(title,links);host.append(row);
  });
 }
 let emergencyLeafletPromise=null;
