@@ -157,7 +157,7 @@ test('dock contains chat, gallery and configure; history remains accessible from
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
   await expect(page.locator('#chatList')).toBeHidden();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
-  await page.locator('#openHistoryBtn').click();
+  await page.locator('#archiveTabs [data-archive-tab="chats"]').click();
   await expect(page.locator('#chatList')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
   await page.locator('#sidebar .drawer-close').click();
@@ -269,24 +269,25 @@ test('photo picker accepts video and media controls stay Anna-only', async ({ pa
 });
 
 
-test('archive and settings expose the refreshed premium grouping', async ({ page }) => {
+test('gallery and Configure expose the new premium grouping', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('.archive-eyebrow')).toBeVisible();
+  await expect(page.locator('.archive-list-heading')).toContainText('Медиафайлы');
+  await page.locator('#archiveTabs [data-archive-tab="chats"]').click();
   await expect(page.locator('.archive-list-heading')).toContainText('Недавние чаты');
   await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
-  await expect(page.locator('.archive-list-heading')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('.settings-eyebrow')).toBeVisible();
-  await expect(page.locator('.settings-profile-card')).toBeVisible();
-  await page.locator('[data-settings-tab="personalization"]').click();
+  await expect(page.locator('.settings-personality-card')).toBeVisible();
   await expect(page.locator('.settings-behavior-card')).toBeVisible();
   await expect(page.locator('#settingInstructions')).toBeVisible();
+  await expect(page.locator('#experienceAppearance')).toBeVisible();
 });
 
 test('browser geolocation is opt-in and saved only after permission', async ({ page }) => {
   await page.context().grantPermissions(['geolocation']);
-  await page.setGeolocation({ latitude: 55.7522, longitude: 37.6156 });
+  await page.context().setGeolocation({ latitude: 55.7522, longitude: 37.6156 });
   let saved = null;
   page.on('request', request => {
     if (request.url().endsWith('/api/settings') && request.method() === 'PATCH') saved = request.postDataJSON();
