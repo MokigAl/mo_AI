@@ -215,6 +215,28 @@ async def request_model_completion(client, messages, model, agent="mark"):
             provider_host = (urlsplit(base_url).hostname or "").lower()
             response = await client.post(endpoint, headers=headers, json=body)
 
+    # If Anna's primary provider (Gemini or Z.AI) is unavailable, use the
+    # already-configured Groq credentials as a second independent fallback.
+    # This avoids making Anna depend on a separate Z.AI key being present.
+    if (
+        agent == "anna"
+        and provider_host != "api.groq.com"
+        and is_transient_provider_error(response)
+        and MODEL_API_KEY
+        and (urlsplit(MODEL_BASE_URL).hostname or "").lower() == "api.groq.com"
+    ):
+        fallback = groq_fallback_model(MODEL_NAME) or MODEL_NAME
+        print(f"Anna provider remains unavailable; switching to Groq fallback model={fallback}.")
+        base_url, api_key, model = MODEL_BASE_URL.rstrip("/"), MODEL_API_KEY, fallback
+        endpoint, headers, body = request_parts(base_url, api_key, model)
+        provider_host = "api.groq.com"
+        response = await client.post(endpoint, headers=headers, json=body)
+        for attempt in range(2):
+            if not is_transient_provider_error(response):
+                break
+            await asyncio.sleep(retry_delay(response, attempt))
+            response = await client.post(endpoint, headers=headers, json=body)
+
     # Groq overloads were previously returned directly as 502s. Retry the primary
     # model, then switch to the current production fallback model on persistent 429/5xx.
     if agent == "mark" and provider_host == "api.groq.com":
