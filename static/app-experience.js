@@ -43,7 +43,7 @@ const UI={
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
     [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
     const grid=document.createElement('div');grid.id='moaiGalleryGrid';grid.className='moai-gallery-grid';
-    screen.append(head,filters,grid);sidebar.insertBefore(screen,$('sideFooter'));this.renderGallery();
+    screen.append(head,filters,grid);const footer=sidebar.querySelector('.side-footer');sidebar.insertBefore(screen,footer||null);this.renderGallery();
   },
   renderGallery(){
     const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();
