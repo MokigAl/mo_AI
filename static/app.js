@@ -157,8 +157,11 @@ function applyAgentUI(){
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
   welcome.querySelector('.welcome-mark').textContent=a==='anna'?'✦':'М';
-  welcome.querySelector('h1').textContent='Привет! Я '+name+'.';
-  welcome.querySelector('p').textContent=a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?';
+  const eyebrow=welcome.querySelector('.welcome-eyebrow');if(eyebrow)eyebrow.textContent=uiText('welcomeEyebrow','ТВОЙ AI-ПОМОЩНИК');
+  welcome.querySelector('h1').textContent=uiText(a==='anna'?'welcomeTitle':'welcomeTitleMark',a==='anna'?'Привет! Я Анна.':'Привет! Я Марк.');
+  welcome.querySelector('p').textContent=uiText(a==='anna'?'welcomeAnna':'welcomeMark',a==='anna'?'Главный ИИ-агент moAI. Решаю сложные задачи и анализирую фото и видео.':'Твой повседневный ИИ-помощник от moAI. С чего начнём?');
+  const promptButtons=welcome.querySelectorAll('.welcome-prompts button');
+  [['promptIdea','Придумать идею'],['promptExplain','Объяснить тему'],['promptPlan','Составить план']].forEach(([key,fallback],index)=>{if(promptButtons[index]?.firstChild)promptButtons[index].firstChild.textContent=uiText(key,fallback)+' '});
  }
 }
 function positionAgentMenu(){
