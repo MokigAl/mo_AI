@@ -16,11 +16,11 @@
   </div>
   <div class="composer-input-row">
     <div class="media-picker">
-      <button id="photoAttachBtn" class="photo-action" type="button" title="Добавить вложение" aria-label="Добавить вложение" aria-haspopup="true" aria-expanded="false" onclick="toggleMediaMenu()"></button>
+      <button id="photoAttachBtn" class="photo-action" type="button" title="Добавить вложение" aria-label="Добавить вложение" aria-haspopup="true" aria-expanded="false" aria-controls="mediaMenu" onclick="toggleMediaMenu()"></button>
       <div id="mediaMenu" class="media-menu hidden" role="menu" aria-label="Добавить вложение">
-        <button type="button" role="menuitem" onclick="$('cameraInput').click();toggleMediaMenu(false)"><span class="media-menu-icon">⌾</span><span>Камера</span></button>
-        <button type="button" role="menuitem" onclick="$('galleryInput').click();toggleMediaMenu(false)"><span class="media-menu-icon">▧</span><span>Фотографии</span></button>
-        <button type="button" role="menuitem" onclick="$('fileInput').click();toggleMediaMenu(false)"><span class="media-menu-icon">↥</span><span>Файлы</span></button>
+        <button type="button" role="menuitem" onclick="openMediaPicker('cameraInput')"><span class="media-menu-icon">⌾</span><span>Камера</span></button>
+        <button type="button" role="menuitem" onclick="openMediaPicker('galleryInput')"><span class="media-menu-icon">▧</span><span>Фотографии</span></button>
+        <button type="button" role="menuitem" onclick="openMediaPicker('fileInput')"><span class="media-menu-icon">↥</span><span>Файлы</span></button>
       </div>
     </div>
     <textarea id="prompt" placeholder="Напиши сообщение..." rows="1" maxlength="8000"></textarea>
@@ -147,4 +147,4 @@
   <div class="onboarding-actions"><button class="secondary" type="button" onclick="skipOnboarding()">Пропустить</button><button id="onboardingNext" class="primary" type="button" onclick="nextOnboarding()">Далее</button></div>
  </section>
 </div>
-<script src="/static/core/api.js?v=1" defer></script><script src="/static/core/markdown.js?v=1" defer></script><script src="/static/app.js?v=58" defer></script><script src="/static/liquid-glass.js?v=11" defer></script><script src="/static/app-experience.js?v=22" defer></script></body></html>
+<script src="/static/core/api.js?v=1" defer></script><script src="/static/core/markdown.js?v=1" defer></script><script src="/static/app.js?v=59" defer></script><script src="/static/liquid-glass.js?v=11" defer></script><script src="/static/app-experience.js?v=22" defer></script></body></html>
