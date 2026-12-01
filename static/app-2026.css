@@ -89,7 +89,7 @@ button:disabled{opacity:.48;cursor:not-allowed}
 @media(max-width:760px){
  #app.archive-view #sidebar{width:100vw!important}
  #app.archive-view .chatitem{min-height:52px}
- #app.keyboard-open #liquidGlassDock{display:none!important}
+ #app.keyboard-open #liquidGlassDock,body.keyboard-open #liquidGlassDock{display:none!important}
  #app.keyboard-open .composer{margin-bottom:max(6px,env(safe-area-inset-bottom))!important}
  .settings-panel{padding-left:16px!important;padding-right:16px!important}
  .settings-tabs{top:64px;gap:6px}
