@@ -149,19 +149,22 @@ function applyAgentUI(){
 }
 function positionAgentMenu(){
  const menu=$('agentMenu'),badge=$('agentBadge');if(!menu||!badge)return;
- const rect=badge.getBoundingClientRect();
- menu.style.position='fixed';menu.style.zIndex='260';
- if(window.innerWidth<=760){
-  menu.style.left='12px';menu.style.right='12px';menu.style.top='auto';menu.style.bottom=Math.max(12,window.innerHeight-rect.top+10)+'px';menu.style.width='auto';
+ const rect=badge.getBoundingClientRect(),vv=window.visualViewport;
+ const width=vv?.width||window.innerWidth,height=vv?.height||window.innerHeight;
+ const offsetX=vv?.offsetLeft||0,offsetY=vv?.offsetTop||0;
+ menu.style.position='fixed';menu.style.zIndex='260';menu.style.maxHeight=Math.max(180,height-24)+'px';menu.style.overflowY='auto';
+ if(width<=760){
+  menu.style.left=(offsetX+12)+'px';menu.style.right='auto';menu.style.width=Math.max(200,width-24)+'px';
+  menu.style.top='auto';menu.style.bottom=Math.max(12,height-(rect.top-offsetY)+10)+'px';
  }else{
-  menu.style.right='auto';menu.style.width='300px';menu.style.left=Math.max(12,Math.min(rect.left,window.innerWidth-312))+'px';
-  const height=menu.offsetHeight;let top=rect.top-height-10;if(top<12)top=Math.min(window.innerHeight-height-12,rect.bottom+10);
-  menu.style.top=Math.max(12,top)+'px';menu.style.bottom='auto';
+  menu.style.right='auto';menu.style.width='300px';menu.style.left=(offsetX+Math.max(12,Math.min(rect.left-offsetX,width-312)))+'px';
+  const menuHeight=menu.offsetHeight;let top=rect.top-offsetY-menuHeight-10;if(top<12)top=Math.min(height-menuHeight-12,rect.bottom-offsetY+10);
+  menu.style.top=(offsetY+Math.max(12,top))+'px';menu.style.bottom='auto';
  }
 }
-function toggleAgentMenu(){
+function toggleAgentMenu(force){
  const menu=$('agentMenu'),badge=$('agentBadge');if(!menu||!badge)return;
- const open=menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);badge.setAttribute('aria-expanded',String(open));
+ const open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);badge.setAttribute('aria-expanded',String(open));
  if(open){positionAgentMenu();menu.querySelector('button.active')?.focus()}
 }
 const agentMenuElement=$('agentMenu');if(agentMenuElement&&agentMenuElement.parentElement!==document.body)document.body.append(agentMenuElement);
@@ -206,10 +209,10 @@ async function selectAgent(agent){
 }
 function positionMediaMenu(){
  const menu=$('mediaMenu'),button=$('photoAttachBtn');if(!menu||!button||menu.classList.contains('hidden'))return;
- const rect=button.getBoundingClientRect();menu.style.position='fixed';menu.style.zIndex='260';
- menu.style.left=Math.max(12,Math.min(rect.left,window.innerWidth-240))+'px';menu.style.right='auto';
- menu.style.top='auto';menu.style.bottom=Math.max(12,window.innerHeight-rect.top+10)+'px';
- menu.style.width='220px';menu.style.maxWidth='calc(100vw - 24px)';
+ const rect=button.getBoundingClientRect(),vv=window.visualViewport;
+ const width=vv?.width||window.innerWidth,height=vv?.height||window.innerHeight,offsetX=vv?.offsetLeft||0,offsetY=vv?.offsetTop||0;
+ menu.style.position='fixed';menu.style.zIndex='260';menu.style.left=(offsetX+Math.max(12,Math.min(rect.left-offsetX,width-240)))+'px';menu.style.right='auto';
+ menu.style.top='auto';menu.style.bottom=Math.max(12,height-(rect.top-offsetY)+10)+'px';menu.style.width='220px';menu.style.maxWidth='calc(100vw - 24px)';menu.style.maxHeight=Math.max(150,height-24)+'px';menu.style.overflowY='auto';
 }
 function toggleMediaMenu(force){
  const menu=$('mediaMenu'),button=$('photoAttachBtn');if(!menu||!button)return;
@@ -222,6 +225,7 @@ function toggleToolFolder(force){const menu=$('toolFolderMenu');if(!menu)return;
 document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')&&!e.target.closest('#agentMenu')){$('agentMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false')}if(!e.target.closest('.media-picker'))toggleMediaMenu(false);if($('toolFolderMenu')&&!e.target.closest('.tool-folder'))toggleToolFolder(false)});
 window.addEventListener('resize',()=>{const menu=$('agentMenu');if(menu&&!menu.classList.contains('hidden'))positionAgentMenu();positionMediaMenu()});
 window.visualViewport?.addEventListener('resize',()=>{positionAgentMenu();positionMediaMenu()},{passive:true});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'){toggleAgentMenu(false);toggleMediaMenu(false)}});
 
 async function toggleTheme(){
  if(themeSaving)return;
