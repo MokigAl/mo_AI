@@ -211,7 +211,6 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
-  await expect(page.locator('#galleryAddBtn')).toBeEnabled();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
   await expect(page.locator('#galleryAddBtn')).toBeDisabled();
   await page.locator('#galleryMediaInput').evaluate(input => {
@@ -231,6 +230,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect(page.locator('#composerAgentCaption')).toContainText('фото и видео');
   await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
+  await expect(page.locator('#galleryAddBtn')).toBeEnabled();
 });
 
 test('legacy archive open always resets the destination to chat history', async ({ page }) => {
