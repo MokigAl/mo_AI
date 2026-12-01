@@ -1065,7 +1065,8 @@ def test_agent_tier_daily_limits_and_visual_permissions():
     assert '"mark": None, "anna": 50' in source
     assert "agent_daily_usage" in source
     assert '"max_tokens": {"mark": 500, "anna": 3600}' in source
-    assert 'agent == "mark" and data.images' in source
+    assert 'MARK_VISION_MODEL = os.getenv("MARK_VISION_MODEL"' in source
+    assert '(MARK_VISION_MODEL if validated_images else MODEL_NAME)' in source
     assert 'agent not in {"mark", "anna"}' in source
     frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
     assert "Без дневного лимита" in frontend
@@ -1081,7 +1082,9 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert "Анализ видео доступен только Анне." in js
     assert "кадры из одного видео" in js
     assert "Анализ видео доступен только Анне." in js
-    assert ":root[data-agent=mark] .composer .media-picker{display:none!important}" in css
+    assert ":root[data-agent=mark] .composer .media-picker{display:block!important}" in css
+    assert "Марк может работать только с фотографиями." in js
+    assert "MARK_VISION_MODEL" in (root / "main.py").read_text(encoding="utf-8")
     assert 'id="fileInput"' in html
     assert 'id="videoBtn"' not in html
     assert 'id="videoInput"' not in html
