@@ -602,8 +602,10 @@ function checkMoaiTimers(){
 function ensureMoaiTimerTicker(){if(!moaiTimerInterval)moaiTimerInterval=setInterval(checkMoaiTimers,1000);checkMoaiTimers()}
 function parseTimerCommand(text){
  const raw=(text||'').trim();
- if(/^(активные таймеры|покажи таймеры|какие таймеры активны)$/i.test(raw))return {list:true};
- if(/^(отмени все таймеры|отменить все таймеры)$/i.test(raw))return {cancelAll:true};
+ if(/^(?:покажи\s+)?(?:список\s+)?(?:мои\s+)?(?:активные\s+)?таймеры$/i.test(raw)||/^(покажи|какие)\s+(?:мои\s+)?таймеры$/i.test(raw))return {list:true};
+ if(/^(отмени|отменить)\s+все\s+таймеры$/i.test(raw))return {cancelAll:true};
+ const cancel=raw.match(/^(?:отмени|отменить)\s+(?:таймер\s+)?(.+)$/i);
+ if(cancel&&!/^(все|всё|таймеры)$/i.test(cancel[1]))return {cancelLabel:cancel[1].trim()};
  const match=raw.match(/(?:таймер(?:\s+на)?|напомни\s+через)\s+(\d+)\s*(секунд(?:у|ы)?|сек|минут(?:у|ы)?|мин|час(?:а|ов)?|ч)(?:\s*[-—:,]?\s*(.*))?/i);
  if(!match)return null;
  const amount=Math.max(1,Math.min(10080,Number(match[1]))),unit=match[2].toLowerCase();
@@ -616,6 +618,12 @@ async function handleTimerCommand(text){
  addMsg('user',text);
  if(parsed.list){const timers=readMoaiTimers();addMsg('assistant',timers.length?'Активные таймеры:\\n'+timers.map(t=>'• '+t.label+' — '+formatTimer(t.dueAt-Date.now())).join('\\n'):'Активных таймеров нет.');renderMoaiTimers();return true}
  if(parsed.cancelAll){saveMoaiTimers([]);renderMoaiTimers();addMsg('assistant','Все таймеры отменены.');return true}
+ if(parsed.cancelLabel){
+  const timers=readMoaiTimers(),needle=parsed.cancelLabel.toLocaleLowerCase('ru');
+  const match=timers.find(t=>t.label.toLocaleLowerCase('ru').includes(needle));
+  if(!match){addMsg('assistant','Не нашёл активный таймер с названием «'+parsed.cancelLabel+'». Напиши «покажи таймеры», чтобы увидеть список.');return true}
+  saveMoaiTimers(timers.filter(t=>t.id!==match.id));renderMoaiTimers();addMsg('assistant','Таймер «'+match.label+'» отменён.');return true;
+ }
  const timer={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),dueAt:Date.now()+parsed.duration,label:parsed.label};
  const timers=readMoaiTimers();timers.push(timer);saveMoaiTimers(timers);ensureMoaiTimerTicker();
  if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
