@@ -37,7 +37,7 @@ test('gallery is embedded in Configure rather than a top-level destination', asy
 test('settings opens as a full-screen page and can return to chat', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
-  const box = await page.locator('.settings-panel').boundingBox();
+  const box = await page.locator('#settingsOverlay .settings-panel').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(380);
   expect(box.height).toBeGreaterThanOrEqual(780);
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
@@ -74,7 +74,7 @@ test('desktop Configure and Profile use the same premium full-page system', asyn
   await page.locator('#liquidGlassDock [data-view="profile"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
   await expect(page.locator('#profileOverlay')).toBeVisible();
-  box = await page.locator('.profile-panel').boundingBox();
+  box = await page.locator('#profileOverlay .profile-panel').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(650);
   expect(box.width).toBeLessThanOrEqual(820);
 });
@@ -327,7 +327,7 @@ test('photo picker accepts video and media controls stay Anna-only', async ({ pa
 
 test('Configure groups AI preferences, memory and the media gallery', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
-  await expect(page.locator('.settings-eyebrow')).toBeVisible();
+  await expect(page.locator('#settingsOverlay .settings-eyebrow')).toBeVisible();
   await expect(page.locator('.settings-personality-card')).toBeVisible();
   await expect(page.locator('.settings-behavior-card')).toBeVisible();
   await expect(page.locator('#settingInstructions')).toBeVisible();
