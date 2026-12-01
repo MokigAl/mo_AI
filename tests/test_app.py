@@ -687,7 +687,7 @@ def test_agent_replies_can_render_safe_video_and_audio_media():
     assert "const {renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}=window.moAIMarkdown" in app_js
     assert "shared-video" in markdown_js
     assert "shared-audio" in markdown_js
-    assert "safeUrl(u)" in markdown_js
+    assert "safeUrl(url)" in markdown_js
     assert "mp4|webm|mov|m4v|ogv" in markdown_js
     assert "mp3|m4a|aac|wav|ogg|flac" in markdown_js
     assert "/static/core/markdown.js?v=" in index_html
