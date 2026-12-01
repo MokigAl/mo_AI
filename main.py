@@ -1135,6 +1135,13 @@ def init_db():
             """)
             try:
                 con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(user_id UNINDEXED, document_id UNINDEXED, chunk_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')")
+                con.execute("""CREATE TRIGGER IF NOT EXISTS document_chunks_ai AFTER INSERT ON document_chunks BEGIN
+                    INSERT INTO document_chunks_fts(user_id, document_id, chunk_id, content)
+                    VALUES (CAST(new.user_id AS TEXT), CAST(new.document_id AS TEXT), CAST(new.id AS TEXT), new.content);
+                END""")
+                con.execute("""CREATE TRIGGER IF NOT EXISTS document_chunks_ad AFTER DELETE ON document_chunks BEGIN
+                    DELETE FROM document_chunks_fts WHERE user_id = CAST(old.user_id AS TEXT) AND chunk_id = CAST(old.id AS TEXT);
+                END""")
             except sqlite3.OperationalError:
                 pass
         legacy_image_messages = con.execute(
@@ -2072,14 +2079,6 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
                    VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
                 (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now),
             ).fetchone()
-            if not DATABASE_URL:
-                try:
-                    con.execute(
-                        "INSERT INTO document_chunks_fts(user_id, document_id, chunk_id, content) VALUES (?, ?, ?, ?)",
-                        (str(user["id"]), str(document_id), str(row["id"]), chunk["content"]),
-                    )
-                except sqlite3.OperationalError:
-                    pass
     return {"ok": True, "id": document_id, "filename": filename, "page_count": len(segments) if suffix == ".pdf" else None, "chunk_count": len(chunks), "extracted_chars": sum(len(str(item["content"])) for item in chunks)}
 
 
@@ -2115,7 +2114,8 @@ def delete_document(document_id: int, request: Request, user=Depends(current_use
 
 
 @app.post("/api/documents/search")
-async def search_documents(data: DocumentSearch, user=Depends(current_user)):
+async def search_documents(data: DocumentSearch, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
     selected_ids = list(dict.fromkeys(data.document_ids))
     if selected_ids:
         with db() as con:
@@ -2133,7 +2133,7 @@ async def search_documents(data: DocumentSearch, user=Depends(current_user)):
         words = set(re.findall(r"[a-zа-яё0-9]{2,}", item["content"].lower()))
         item["overlap"] = len(query_terms & words)
         item["snippet"] = item["content"][:520]
-    results.sort(key=lambda item: (item["overlap"], -float(item.get("rank") or 0)), reverse=True)
+    results.sort(key=lambda item: item["overlap"], reverse=True)
     return {"items": results[:30], "semantic_used": semantic_used, "expanded_terms": expansions,
             "search_mode": "hybrid" if semantic_used else "full_text"}
 
@@ -2287,9 +2287,12 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
                 (chat_id, user["id"], before, limit),
             ).fetchall()
     messages = [dict(message) for message in reversed(rows)]
+    with db() as con:
+        linked_documents = con.execute("SELECT document_id FROM chat_documents WHERE user_id = ? AND chat_id = ? ORDER BY created_at", (user["id"], chat_id)).fetchall()
     has_more = len(messages) == limit
     return {
         "chat": dict(chat_row),
+        "document_ids": [row["document_id"] for row in linked_documents],
         "messages": messages,
         "has_more": has_more,
         "next_before": messages[0]["id"] if has_more and messages else None,
