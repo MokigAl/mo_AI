@@ -1884,7 +1884,12 @@ def home():
 
 @app.get("/api/public-config")
 def public_config():
-    return {"turnstile_site_key": TURNSTILE_SITE_KEY, "turnstile_ready": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)}
+    return {
+        "turnstile_site_key": TURNSTILE_SITE_KEY,
+        "turnstile_ready": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY),
+        "vapid_public_key": VAPID_PUBLIC_KEY if emergency_vapid_ready() else "",
+        "supported_languages": sorted(SUPPORTED_LANGUAGE_CODES),
+    }
 
 
 @app.get("/privacy")
@@ -2149,6 +2154,123 @@ def me(user=Depends(current_user)):
         row = con.execute("SELECT username_changed_at FROM users WHERE id = ?", (user["id"],)).fetchone()
     available_at = (row["username_changed_at"] + 604800) if row["username_changed_at"] else None
     return {**user, "username_change_available_at": available_at}
+
+
+@app.get("/api/emergency/regions")
+def get_emergency_regions(user=Depends(current_user)):
+    return {
+        "regions": [{"name": name, "channel": config["channel"], "channel_name": config["channel_name"]}
+                    for name, config in REGION_CATALOG.items()],
+        "national_channel": "https://max.ru/mchs_official",
+    }
+
+
+@app.get("/api/emergency/overview")
+async def get_emergency_overview(user=Depends(current_user)):
+    preferences = dict(DEFAULT_PERSONALIZATION)
+    preferences.update(user.get("preferences") or {})
+    region = str(preferences.get("emergency_region") or "")
+    await poll_emergency_region(region)
+    now = int(time.time())
+    with db() as con:
+        rows = con.execute(
+            """SELECT id, region, title, source_name, source_url, published_at, fetched_at,
+                      severity, status, latitude, longitude, geometry_json
+               FROM emergency_events
+               WHERE region IN (?, 'Россия') AND published_at >= ? AND published_at <= ?
+               ORDER BY published_at DESC LIMIT 60""",
+            (region, now - 48 * 3600, now + 300),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        geometry = item.pop("geometry_json", None)
+        if geometry:
+            try:
+                item["geometry"] = json.loads(geometry)
+            except (TypeError, ValueError):
+                item["geometry"] = None
+        else:
+            item["geometry"] = None
+        items.append(item)
+    return {
+        "region": region,
+        "notifications_enabled": bool(preferences.get("emergency_notifications_enabled")),
+        "push_ready": emergency_vapid_ready(),
+        "push_subscribed": bool(with_db_has_push(user["id"])),
+        "last_checked_at": int(_emergency_last_poll.get(region or "Россия", 0)),
+        "items": items,
+        "sources": get_region_sources(region),
+        "map_note": "На карте показываются только координаты и геометрия, явно опубликованные официальным источником. Если координат нет, опасные зоны не рисуются.",
+    }
+
+
+def with_db_has_push(user_id):
+    with db() as con:
+        return con.execute("SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1", (user_id,)).fetchone() is not None
+
+
+@app.patch("/api/emergency/settings")
+def update_emergency_settings(data: EmergencySettingsUpdate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    region = data.region.strip()
+    if region and region not in REGION_CATALOG:
+        raise HTTPException(status_code=422, detail="Выбери регион из списка подключённых официальных источников.")
+    if data.notifications_enabled and not region:
+        raise HTTPException(status_code=422, detail="Для региональных уведомлений сначала выбери регион.")
+    settings = dict(DEFAULT_PERSONALIZATION)
+    settings.update(user.get("preferences") or {})
+    settings["emergency_region"] = region
+    settings["emergency_notifications_enabled"] = bool(data.notifications_enabled)
+    with db() as con:
+        con.execute("UPDATE users SET preferences_json = ? WHERE id = ?",
+                    (json.dumps(settings, ensure_ascii=False), user["id"]))
+    return {"ok": True, "region": region, "notifications_enabled": data.notifications_enabled}
+
+
+@app.post("/api/emergency/push-subscription")
+def save_emergency_push_subscription(data: EmergencyPushSubscription, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    parsed = urlsplit(data.endpoint)
+    if parsed.scheme != "https" or not parsed.hostname or not is_public_web_url(data.endpoint):
+        raise HTTPException(status_code=422, detail="Недопустимый адрес push-сервиса.")
+    if not data.keys.get("p256dh") or not data.keys.get("auth"):
+        raise HTTPException(status_code=422, detail="Push-подписка не содержит ключей шифрования.")
+    if not emergency_vapid_ready():
+        raise HTTPException(status_code=503, detail="Push-уведомления не настроены на сервере.")
+    endpoint_hash = hashlib.sha256(data.endpoint.encode("utf-8")).hexdigest()
+    now = int(time.time())
+    subscription = {"endpoint": data.endpoint, "keys": {"p256dh": data.keys["p256dh"], "auth": data.keys["auth"]}}
+    with db() as con:
+        con.execute("DELETE FROM push_subscriptions WHERE endpoint_hash = ? AND user_id <> ?", (endpoint_hash, user["id"]))
+        con.execute(
+            """INSERT INTO push_subscriptions(user_id, endpoint_hash, subscription_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(endpoint_hash) DO UPDATE SET user_id = excluded.user_id,
+               subscription_json = excluded.subscription_json, updated_at = excluded.updated_at""",
+            (user["id"], endpoint_hash, json.dumps(subscription), now, now),
+        )
+    return {"ok": True}
+
+
+@app.delete("/api/emergency/push-subscription")
+def delete_emergency_push_subscription(data: EmergencyPushDelete, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    endpoint_hash = hashlib.sha256(data.endpoint.encode("utf-8")).hexdigest()
+    with db() as con:
+        con.execute("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint_hash = ?", (user["id"], endpoint_hash))
+    return {"ok": True}
+
+
+@app.post("/api/emergency/refresh")
+async def refresh_emergency_feed(request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    preferences = dict(DEFAULT_PERSONALIZATION)
+    preferences.update(user.get("preferences") or {})
+    region = str(preferences.get("emergency_region") or "")
+    _emergency_last_poll.pop(region or "Россия", None)
+    await poll_emergency_region(region)
+    return await get_emergency_overview(user)
 
 
 @app.get("/api/usage")
