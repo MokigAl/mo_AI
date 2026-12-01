@@ -2153,3 +2153,47 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 
 .settings-memory-card>.secondary{margin-top:14px;min-height:40px}
 .settings-memory-card .location-setting-row{padding-bottom:4px}
+
+
+/* Composer refinement: clear hierarchy, tactile controls and stable mobile sizing */
+.composer{
+  border:1px solid var(--line)!important;
+  background:color-mix(in srgb,var(--panel-solid) 94%,transparent)!important;
+  box-shadow:0 12px 42px rgba(0,0,0,.13),inset 0 1px 0 rgba(255,255,255,.035)!important;
+  backdrop-filter:blur(24px) saturate(1.35)!important;
+  -webkit-backdrop-filter:blur(24px) saturate(1.35)!important;
+  transition:border-color .18s ease,box-shadow .18s ease,background .18s ease!important;
+}
+.composer:focus-within{
+  border-color:color-mix(in srgb,var(--accent) 42%,var(--line))!important;
+  box-shadow:0 14px 44px rgba(0,0,0,.16),0 0 0 3px color-mix(in srgb,var(--accent) 8%,transparent),inset 0 1px 0 rgba(255,255,255,.045)!important;
+}
+.composer-agent-caption{font-size:11px;letter-spacing:.015em}
+.composer .agent-picker-button{transition:background .16s ease,border-color .16s ease,transform .16s ease!important}
+.composer .agent-picker-button:hover{background:var(--tint)!important;transform:translateY(-1px)}
+.composer-input-row #prompt{overflow-y:auto!important;scrollbar-width:thin}
+.composer-input-row #prompt::placeholder{color:var(--muted);opacity:.78}
+.composer-input-row button,.composer #photoAttachBtn{transition:transform .16s ease,border-color .16s ease,background .16s ease,box-shadow .16s ease!important}
+.composer-input-row button:not(:disabled):hover,.composer #photoAttachBtn:not(:disabled):hover{transform:translateY(-1px)}
+.composer #voiceBtn.listening{border-color:color-mix(in srgb,#e25b66 55%,var(--line))!important;background:color-mix(in srgb,#e25b66 12%,var(--surface))!important;color:#e25b66!important}
+.composer #sendBtn:not(:disabled):hover{box-shadow:0 7px 20px color-mix(in srgb,var(--accent) 34%,transparent)!important;transform:translateY(-1px)}
+.composer button:focus-visible{outline:2px solid var(--accent)!important;outline-offset:3px}
+:root[data-agent=mark] .composer .media-picker,
+:root[data-agent=mark] .composer .media-picker[hidden]{display:none!important}
+:root[data-agent=anna] .composer .media-picker[hidden]{display:none!important}
+
+/* Gallery is persistent per account; Mark can browse but cannot change its contents. */
+:root[data-agent=mark] #moaiGalleryScreen .moai-gallery-actions button,
+:root[data-agent=mark] #moaiGalleryScreen .moai-gallery-empty button,
+:root[data-agent=mark] #moaiGalleryScreen .moai-gallery-remove{display:none!important}
+.moai-gallery-remove:focus-visible,.moai-gallery-preview:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.moai-gallery-card video{background:#090b10}
+.moai-gallery-preview{overflow:hidden}
+.moai-gallery-preview img,.moai-gallery-preview video{width:100%;height:100%;object-fit:cover}
+.moai-gallery-actions button:disabled,.moai-gallery-remove:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:760px){
+  .composer{border-radius:21px!important;backdrop-filter:blur(20px) saturate(1.3)!important;-webkit-backdrop-filter:blur(20px) saturate(1.3)!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .composer,.composer button,.composer .agent-picker-button{transition:none!important}
+}
