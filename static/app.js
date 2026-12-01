@@ -118,7 +118,7 @@ function renderAccountControls(me){
 }
 async function loadChats(){baseChats=await api('/api/chats');allChats=baseChats;renderChats()}
 async function searchChats(){clearTimeout(searchTimer);const q=$('chatSearch').value.trim();const requestId=++searchRequestId;if(q.length<2){allChats=baseChats;renderChats();return}searchTimer=setTimeout(async()=>{try{const results=await api('/api/search?q='+encodeURIComponent(q));if(requestId!==searchRequestId)return;allChats=results.map(c=>({...c,search_match:true}));renderChats()}catch(e){if(requestId===searchRequestId)console.warn('Search failed',e)}},320)}
-function iconSvg(name){const paths={plus:'<path d="M12 5v14M5 12h14"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>',agents:'<rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/>',settings:'<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',memory:'<path d="M9 3H5a2 2 0 0 0-2 2v4h3v6H3v4a2 2 0 0 0 2 2h4v-3h6v3h4a2 2 0 0 0 2-2v-4h-3V9h3V5a2 2 0 0 0-2-2h-4v3H9V3Z"/><path d="M9 9h6v6H9z"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
+function iconSvg(name){const paths={plus:'<path d="M12 5v14M5 12h14"/>',sun:'<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/>',moon:'<path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.7 8.7 0 1 0 20.5 14.2Z"/>',copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>',mic:'<rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2m-7 9v3m-4 0h8"/>',camera:'<path d="M14 5h-4l-1.5 2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3L14 5Z"/><circle cx="12" cy="13" r="3"/>',image:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/>',send:'<path d="M12 19V5m-7 7 7-7 7 7"/>',thumbup:'<path d="M7 10v11H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3Zm0 0 5-8a3 3 0 0 1 2 3l-1 5h5a2 2 0 0 1 2 2l-2 7a2 2 0 0 1-2 2H7"/>',thumbdown:'<path d="M7 14V3H4a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h3Zm0 0 5 8a3 3 0 0 0 2-3l-1-5h5a2 2 0 0 0 2-2l-2-7a2 2 0 0 0-2-2H7"/>',check:'<path d="m5 12 4 4L19 6"/>',agents:'<rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/>',settings:'<path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.7a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.7-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1 1.4-2.4 1.7.7a8 8 0 0 1 1.7-1l.3-1.8h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.7 1.4 2.4-1.4 1.1a7 7 0 0 1 0 2Z"/>',pencil:'<path d="m16 4 4 4M4 20l4.5-1 10-10a2.1 2.1 0 0 0-3-3l-10 10L4 20Z"/>',bookmark:'<path d="M6 4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18l-6-4-6 4V4Z"/>',memory:'<path d="M9 3H5a2 2 0 0 0-2 2v4h3v6H3v4a2 2 0 0 0 2 2h4v-3h6v3h4a2 2 0 0 0 2-2v-4h-3V9h3V5a2 2 0 0 0-2-2h-4v3H9V3Z"/><path d="M9 9h6v6H9z"/>'};return '<svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true">'+(paths[name]||'')+'</svg>'}
 function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(document.documentElement.dataset.theme===selected)return;document.documentElement.dataset.theme=selected;const button=$('themeToggle');if(button){button.innerHTML=iconSvg(selected==='dark'?'sun':'moon');button.title=selected==='dark'?'Включить светлую тему':'Включить тёмную тему';button.setAttribute('aria-label',button.title)}}
 function applyAgentUI(){
  const a=userSettings.agent==='mark'?'mark':'anna',name=a==='mark'?'Марк':'Анна';
@@ -377,7 +377,47 @@ function renderChats(){
 async function renameChat(id,title){const next=await uiPrompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){notify(e.message)}}
 async function removeChat(id){if(!await uiConfirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){notify(e.message)}}
 function newChat(skipRefresh=false){clearSelectedImages();currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);if(!skipRefresh)loadChats()}
-async function copyMessage(content,button){try{navigator.clipboard.writeText(content).then(()=>{button.innerHTML=iconSvg('check');button.title='Скопировано';setTimeout(()=>{button.innerHTML=iconSvg('copy');button.title='Скопировать ответ'},1400)})}catch(e){notify('Не удалось скопировать. Проверь разрешение буфера обмена.')}}function startVoiceInput(){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){notify('Голосовой ввод пока не поддерживается этим браузером. Попробуй Chrome или используй диктовку клавиатуры.');return}if(voiceRecognition){voiceRecognition.stop();return}const recognition=new SpeechRecognition();voiceRecognition=recognition;recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;$('voiceBtn').classList.add('listening');$('voiceBtn').innerHTML='●';recognition.onresult=e=>{const transcript=e.results[0][0].transcript;$('prompt').value=($('prompt').value.trim()+' '+transcript).trim()};recognition.onerror=()=>{};recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')};try{recognition.start()}catch(e){voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')}}
+async async function copyMessage(content,button){
+ try{
+  if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(String(content));
+  else{
+   const field=document.createElement('textarea');field.value=String(content);field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();
+   const copied=document.execCommand('copy');field.remove();if(!copied)throw Error('copy failed');
+  }
+  const original=button.innerHTML;button.innerHTML=iconSvg('check');button.title='Скопировано';button.setAttribute('aria-label','Скопировано');
+  setTimeout(()=>{button.innerHTML=original||iconSvg('copy');button.title='Скопировать ответ';button.setAttribute('aria-label','Скопировать ответ')},1400);
+ }catch(e){notify('Не удалось скопировать. Разреши доступ к буферу обмена или попробуй другой браузер.')}
+}
+function setMessageEdit(id,content){
+ if(busy)return;editingMessageId=id;$('prompt').value=content;$('prompt').placeholder='Измени запрос и отправь для перегенерации';
+ const notice=$('editNotice');if(notice)notice.hidden=false;
+ resizeComposer();$('prompt').focus();notify('Измени запрос и отправь — ответы после него будут пересозданы.');
+}
+function cancelMessageEdit(){
+ editingMessageId=null;$('prompt').value='';$('prompt').placeholder='Напиши сообщение...';
+ const notice=$('editNotice');if(notice)notice.hidden=true;resizeComposer();$('prompt').focus();
+}
+function fillChatSuggestion(text){
+ if(busy)return;$('prompt').value=text;resizeComposer();$('prompt').focus();
+}
+function sendChatSuggestion(text){
+ if(busy)return;fillChatSuggestion(text);$('chatForm').requestSubmit();
+}
+function syncResponseModeButtons(){
+ document.querySelectorAll('.response-mode-action').forEach(button=>button.classList.toggle('selected',button.dataset.responseLength===userSettings.response_length));
+}
+async function saveMessageToMemory(content,button){
+ const normalized=String(content||'').replace(/\s+/g,' ').trim().slice(0,500);
+ if(normalized.length<2){notify('В сообщении недостаточно текста для памяти.');return}
+ button.disabled=true;
+ try{
+  await api('/api/memory',{method:'POST',body:JSON.stringify({content:normalized,category:'context'})});
+  button.innerHTML=iconSvg('check');button.title='Сохранено в память';notify('Добавлено в память');
+ }catch(error){
+  if(/уже есть/i.test(error.message)){button.innerHTML=iconSvg('check');button.title='Уже в памяти';notify('Эта запись уже есть в памяти')}
+  else{button.disabled=false;notify(error.message)}
+ }
+}function startVoiceInput(){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){notify('Голосовой ввод пока не поддерживается этим браузером. Попробуй Chrome или используй диктовку клавиатуры.');return}if(voiceRecognition){voiceRecognition.stop();return}const recognition=new SpeechRecognition();voiceRecognition=recognition;recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;$('voiceBtn').classList.add('listening');$('voiceBtn').innerHTML='●';recognition.onresult=e=>{const transcript=e.results[0][0].transcript;$('prompt').value=($('prompt').value.trim()+' '+transcript).trim()};recognition.onerror=()=>{};recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')};try{recognition.start()}catch(e){voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')}}
 function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages'),messageAgent=null){
   const welcome=$('messages').querySelector('.welcome');
   if(welcome)welcome.remove();
@@ -397,8 +437,9 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
   wrap.append(d);
   if(role==='user'&&messageId){
     const edit=document.createElement('button');edit.type='button';edit.className='secondary icon-btn user-edit-action';edit.title='Изменить запрос и перегенерировать ответ';edit.setAttribute('aria-label',edit.title);edit.innerHTML=iconSvg('pencil');
-    edit.onclick=()=>{if(busy)return;editingMessageId=messageId;$('prompt').value=content;$('prompt').focus();resizeComposer();$('prompt').placeholder='Измени запрос и отправь для перегенерации';notify('Измени запрос — последующие сообщения в этой ветке будут заменены новым ответом.')};
+    edit.onclick=()=>setMessageEdit(messageId,content);
     wrap.append(edit);
+    const rememberUser=document.createElement('button');rememberUser.type='button';rememberUser.className='secondary icon-btn user-memory-action';rememberUser.title='Добавить запрос в память';rememberUser.setAttribute('aria-label',rememberUser.title);rememberUser.innerHTML=iconSvg('bookmark');rememberUser.onclick=()=>saveMessageToMemory(content,rememberUser);wrap.append(rememberUser);
   }
   if(role==='assistant'){
     const tools=document.createElement('div');
@@ -429,14 +470,18 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
       choices.push(b);
       tools.append(b);
     }
-    const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn';remember.title='Сохранить ответ в память';remember.setAttribute('aria-label','Сохранить ответ в память');remember.innerHTML=iconSvg('bookmark');remember.onclick=async()=>{remember.disabled=true;try{await api('/api/memory',{method:'POST',body:JSON.stringify({content:String(content).replace(/\\s+/g,' ').trim().slice(0,500),category:'context'})});remember.innerHTML=iconSvg('check');remember.title='Сохранено в память';notify('Ответ сохранён в память')}catch(error){remember.disabled=false;notify(error.message)}};tools.append(remember);
+    const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn';remember.title='Добавить ответ в память';remember.setAttribute('aria-label',remember.title);remember.innerHTML=iconSvg('bookmark');remember.onclick=()=>saveMessageToMemory(content,remember);tools.append(remember);
     for(const [label,value] of [['Кратко','concise'],['Подробно','detailed']]){
-      const modeButton=document.createElement('button');modeButton.type='button';modeButton.className='secondary response-mode-action';modeButton.textContent=label;modeButton.title='Изменить длину будущих ответов';
-      if(userSettings.response_length===value)modeButton.classList.add('selected');
-      modeButton.onclick=async()=>{try{await api('/api/settings',{method:'PATCH',body:JSON.stringify({response_length:value})});userSettings.response_length=value;tools.querySelectorAll('.response-mode-action').forEach(b=>b.classList.toggle('selected',b===modeButton));notify('Режим ответов: '+label.toLowerCase())}catch(error){notify(error.message)}};
+      const modeButton=document.createElement('button');modeButton.type='button';modeButton.className='secondary response-mode-action';modeButton.textContent=label;modeButton.dataset.responseLength=value;modeButton.title='Изменить длину будущих ответов';
+      modeButton.onclick=async()=>{try{await api('/api/settings',{method:'PATCH',body:JSON.stringify({response_length:value})});userSettings.response_length=value;syncResponseModeButtons();notify('Режим ответов: '+label.toLowerCase())}catch(error){notify(error.message)}};
       tools.append(modeButton);
     }
-    const suggestions=document.createElement('button');suggestions.type='button';suggestions.className='secondary quick-suggestion';suggestions.textContent='Уточнить';suggestions.title='Попросить дополнить ответ';suggestions.onclick=()=>{$('prompt').value='Уточни и дополни свой предыдущий ответ.';$('prompt').focus();resizeComposer()};tools.append(suggestions);
+    syncResponseModeButtons();
+    const suggestions=document.createElement('div');suggestions.className='quick-suggestions';suggestions.setAttribute('aria-label','Быстрые действия');
+    for(const [label,prompt] of [['Подробнее','Раскрой предыдущий ответ подробнее, добавь важные нюансы.'],['Пример','Приведи понятный пример к предыдущему ответу.'],['По шагам','Разбей предыдущий ответ на последовательные шаги.'],['Проще','Объясни предыдущий ответ проще, без сложных терминов.']]){
+      const action=document.createElement('button');action.type='button';action.className='secondary quick-suggestion';action.textContent=label;action.title=prompt;action.onclick=()=>sendChatSuggestion(prompt);suggestions.append(action);
+    }
+    tools.append(suggestions);
     wrap.append(tools);
   }
   target.append(wrap);
