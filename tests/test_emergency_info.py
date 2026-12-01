@@ -37,3 +37,50 @@ def test_emergency_assistance_setting_is_enabled_by_default():
     assert "emergency_assistance_enabled" in main.PersonalizationUpdate.model_fields
     assert "112" in main.EMERGENCY_RESPONSE_DISCLAIMER
     assert "МЧС России" in main.EMERGENCY_RESPONSE_DISCLAIMER
+
+
+def test_official_region_registry_has_mordovia_and_national_channel():
+    from emergency_monitor import REGION_CATALOG, get_region_sources
+    region = REGION_CATALOG["Республика Мордовия"]
+    assert region["host"] == "13.mchs.gov.ru"
+    assert region["channel"] == "https://max.ru/id1326192116_gos"
+    sources = get_region_sources("Республика Мордовия")
+    assert sources[0]["region"] == "Россия"
+    assert sources[1]["url"].startswith("https://13.mchs.gov.ru/")
+
+
+def test_alert_classification_distinguishes_warning_urgent_and_all_clear():
+    from emergency_monitor import classify_alert, is_alert_text
+    assert is_alert_text("Экстренное предупреждение о сильном ветре")
+    assert classify_alert("Объявлена ракетная опасность") == "urgent"
+    assert classify_alert("Отбой ракетной опасности") == "ended"
+
+
+def test_publication_time_requires_an_explicit_timezone():
+    from emergency_monitor import parse_publication_time
+    assert parse_publication_time("2026-12-01T16:06:00+03:00") is not None
+    assert parse_publication_time("2026-12-01T16:06:00") is None
+    assert parse_publication_time("not a date") is None
+
+
+def test_official_page_parser_extracts_timestamp_and_coordinates():
+    from emergency_monitor import OfficialPageParser, get_publication_timestamp
+    parser = OfficialPageParser("https://13.mchs.gov.ru/news")
+    parser.feed('<meta property="article:published_time" content="2026-12-01T16:06:00+03:00"><meta name="geo.position" content="54.18;45.18"><a href="/news/1">Экстренное предупреждение</a>')
+    assert parser.links[0]["title"] == "Экстренное предупреждение"
+    assert get_publication_timestamp(parser) is not None
+    assert parser.latitude == 54.18 and parser.longitude == 45.18
+
+
+def test_language_detection_handles_required_languages():
+    assert main.detect_message_language("Привет, как дела?") == "ru"
+    assert main.detect_message_language("Што ты робіш сёння?") == "be"
+    assert main.detect_message_language("你好，最近怎么样？") == "zh-CN"
+    assert main.detect_message_language("Hello, how are you doing today?") == "en"
+
+
+def test_audio_chat_payload_and_registration_locale_are_available():
+    assert "audio_data" in main.ChatInput.model_fields
+    assert "audio_mime" in main.ChatInput.model_fields
+    assert "interface_language" in main.Registration.model_fields
+    assert "response_language" in main.PersonalizationUpdate.model_fields
