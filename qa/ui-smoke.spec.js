@@ -121,7 +121,7 @@ test('personalization controls are interactive and submitted to the account API'
   await page.locator('#settingLength').selectOption('concise');
   await page.locator('#settingExplanation').selectOption('simple');
   await page.locator('#settingInstructions').fill('Отвечай кратко и сначала предлагай лучший вариант.');
-  await page.locator('#settingPersonalityEmojis').fill('0');
+  await page.locator('#settingPersonalityEmojis').evaluate(el => { el.value = '0'; el.dispatchEvent(new Event('input', { bubbles: true })); });
   await page.locator('#settingsOverlay button[type="submit"]').click();
   await expect.poll(() => saved).not.toBeNull();
   expect(saved.response_tone).toBe('direct');
