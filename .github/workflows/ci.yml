@@ -22,6 +22,10 @@ jobs:
         run: |
           test -s static/app.js
           node --check static/app.js
+          test -s static/app-experience.js
+          node --check static/app-experience.js
+          test -s static/liquid-glass.js
+          node --check static/liquid-glass.js
           test -s static/core/api.js
           node --check static/core/api.js
           test -s static/core/markdown.js
@@ -37,7 +41,7 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v7' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v8' not in service_worker:
               raise SystemExit('Streaming API client is not included in the current static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/app.css?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
@@ -45,6 +49,10 @@ jobs:
               raise SystemExit('Core modules must load before the app bundle')
           if '<style>' in html or '<script>' in html:
               raise SystemExit('Inline frontend assets should stay split out')
+          if html.count('rel="stylesheet"') != 3:
+              raise SystemExit('The app should load only the three canonical stylesheets')
+          if any(name in html for name in ('app-refresh.css', 'liquid-glass.css', 'chatgpt-refresh.css', 'app-unified-glass.css', 'brand.css', 'auth-dark.css', 'app-2026.css')):
+              raise SystemExit('A retired stylesheet is still linked from the app shell')
           if 'prefers-reduced-motion:reduce' not in css:
               raise SystemExit('Reduced-motion support is missing')
           PY
