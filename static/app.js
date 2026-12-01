@@ -1,5 +1,6 @@
 let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
+const uiText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback;
 
 function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
  return new Promise(resolve=>{
@@ -8,10 +9,10 @@ function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',au
   const text=document.createElement('p');text.className='moai-dialog-message';text.textContent=String(message);
   form.append(text);
   let input=null;
-  if(prompt){input=document.createElement('input');input.className='moai-dialog-input';input.type=inputType;input.autocomplete=autocomplete;input.value=defaultValue;input.maxLength=120;input.setAttribute('aria-label',inputType==='password'?'Пароль':'Значение');form.append(input)}
+  if(prompt){input=document.createElement('input');input.className='moai-dialog-input';input.type=inputType;input.autocomplete=autocomplete;input.value=defaultValue;input.maxLength=120;input.setAttribute('aria-label',inputType==='password'?uiText('passwordLabel','Пароль'):uiText('valueLabel','Значение'));form.append(input)}
   const actions=document.createElement('div');actions.className='moai-dialog-actions';
-  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Отмена';cancel.addEventListener('click',()=>dialog.close('cancel'));
-  const accept=document.createElement('button');accept.type='submit';accept.className='primary';accept.value='ok';accept.textContent='Подтвердить';
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent=uiText('dialogCancel','Отмена');cancel.addEventListener('click',()=>dialog.close('cancel'));
+  const accept=document.createElement('button');accept.type='submit';accept.className='primary';accept.value='ok';accept.textContent=uiText('dialogConfirm','Подтвердить');
   actions.append(cancel,accept);form.append(actions);dialog.append(form);document.body.append(dialog);
   dialog.addEventListener('close',()=>{const ok=dialog.returnValue==='ok';resolve(prompt?(ok?input.value:null):ok);dialog.remove()},{once:true});
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close('cancel')});
@@ -96,31 +97,31 @@ function renderAccountControls(me){
  const root=$('accountControls');if(!root)return;root.innerHTML='';
  const accounts=[...new Set([...getKnownAccounts(),me.username])].slice(0,3);
  if(accounts.length>1){
-  const select=document.createElement('select');select.setAttribute('aria-label','Переключить аккаунт');
+  const select=document.createElement('select');select.setAttribute('aria-label',uiText('switchAccount','Переключить аккаунт'));
   for(const username of accounts){const option=document.createElement('option');option.value=username;option.textContent=username+(username===me.username?' · текущий':'');option.selected=username===me.username;select.append(option)}
   select.addEventListener('change',async()=>{if(select.value===me.username)return;const password=await uiPrompt('Введи пароль аккаунта '+select.value,'',{inputType:'password',autocomplete:'current-password'});if(password===null){select.value=me.username;return}try{await api('/api/accounts/switch',{method:'POST',body:JSON.stringify({username:select.value,password})});rememberAccount(select.value);resetAccountView();await start()}catch(e){notify(e.message);select.value=me.username}});
   root.append(select);
  }
  if(accounts.length<3){
-  const add=document.createElement('button');add.type='button';add.className='secondary';add.textContent='＋ Добавить аккаунт';
+  const add=document.createElement('button');add.type='button';add.className='secondary';add.textContent=uiText('addAccount','＋ Добавить аккаунт');
   add.onclick=async()=>{await logout();mode='register';$('username').value='';$('password').value='';$('app').classList.add('hidden');$('auth').classList.remove('hidden');tabs()};
   root.append(add);
  }
  const idBox=document.createElement('div');idBox.className='account-id-controls';
- const idInput=document.createElement('input');idInput.type='text';idInput.minLength=3;idInput.maxLength=24;idInput.autocomplete='username';idInput.placeholder='Новый ID';idInput.setAttribute('aria-label','Новый ID пользователя');idInput.value=me.username;
- const idPassword=document.createElement('input');idPassword.type='password';idPassword.autocomplete='current-password';idPassword.placeholder='Текущий пароль';idPassword.setAttribute('aria-label','Пароль для смены ID');
+ const idInput=document.createElement('input');idInput.type='text';idInput.minLength=3;idInput.maxLength=24;idInput.autocomplete='username';idInput.placeholder=uiText('changeId','Изменить ID');idInput.setAttribute('aria-label',uiText('changeId','Изменить ID'));idInput.value=me.username;
+ const idPassword=document.createElement('input');idPassword.type='password';idPassword.autocomplete='current-password';idPassword.placeholder=uiText('currentPassword','Текущий пароль');idPassword.setAttribute('aria-label',uiText('currentPassword','Текущий пароль'));
  const idButton=document.createElement('button');idButton.type='button';idButton.className='secondary';
  const availableAt=me.username_change_available_at;const cooldown=availableAt?Math.max(0,availableAt*1000-Date.now()):0;
  if(cooldown>0){idInput.disabled=true;idPassword.disabled=true;idButton.disabled=true;idButton.textContent='ID доступен '+new Date(availableAt*1000).toLocaleDateString()}
- else{idButton.textContent='Изменить ID';idButton.onclick=async()=>{try{await api('/api/account/username',{method:'PATCH',body:JSON.stringify({username:idInput.value.trim(),password:idPassword.value})});resetAccountView();await start()}catch(e){notify(e.message)}}}
+ else{idButton.textContent=uiText('changeId','Изменить ID');idButton.onclick=async()=>{try{await api('/api/account/username',{method:'PATCH',body:JSON.stringify({username:idInput.value.trim(),password:idPassword.value})});resetAccountView();await start()}catch(e){notify(e.message)}}}
  idBox.append(idInput,idPassword,idButton);root.append(idBox);
- const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent='Удалить аккаунт';
+ const del=document.createElement('button');del.type='button';del.className='secondary';del.textContent=uiText('deleteAccount','Удалить аккаунт');
  del.onclick=async()=>{if(!await uiConfirm('Удалить аккаунт '+me.username+' вместе с его чатами, памятью и настройками? Это действие нельзя отменить.'))return;const password=await uiPrompt('Для удаления введи пароль этого аккаунта:','',{inputType:'password',autocomplete:'current-password'});if(password===null)return;try{await api('/api/account',{method:'DELETE',body:JSON.stringify({password})});try{localStorage.setItem('moai_accounts',JSON.stringify(getKnownAccounts().filter(x=>x.toLowerCase()!==me.username.toLowerCase())))}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value='';$('username').value=''}catch(e){notify(e.message)}};
  root.append(del);
  const passwordBox=document.createElement('div');passwordBox.className='profile-password-controls';
- const currentPassword=document.createElement('input');currentPassword.type='password';currentPassword.autocomplete='current-password';currentPassword.placeholder='Текущий пароль';currentPassword.setAttribute('aria-label','Текущий пароль');
- const newPassword=document.createElement('input');newPassword.type='password';newPassword.autocomplete='new-password';newPassword.minLength=12;newPassword.maxLength=128;newPassword.placeholder='Новый пароль · от 12 символов';newPassword.setAttribute('aria-label','Новый пароль');
- const changePassword=document.createElement('button');changePassword.type='button';changePassword.className='secondary';changePassword.textContent='Изменить пароль';
+ const currentPassword=document.createElement('input');currentPassword.type='password';currentPassword.autocomplete='current-password';currentPassword.placeholder=uiText('currentPassword','Текущий пароль');currentPassword.setAttribute('aria-label',uiText('currentPassword','Текущий пароль'));
+ const newPassword=document.createElement('input');newPassword.type='password';newPassword.autocomplete='new-password';newPassword.minLength=12;newPassword.maxLength=128;newPassword.placeholder=uiText('newPassword','Новый пароль')+' · 12+';newPassword.setAttribute('aria-label',uiText('newPassword','Новый пароль'));
+ const changePassword=document.createElement('button');changePassword.type='button';changePassword.className='secondary';changePassword.textContent=uiText('changePassword','Изменить пароль');
  changePassword.addEventListener('click',async()=>{if(!currentPassword.value||!newPassword.value){notify('Заполни текущий и новый пароль.');return}changePassword.disabled=true;try{await api('/api/account/password',{method:'PATCH',body:JSON.stringify({current_password:currentPassword.value,new_password:newPassword.value})});currentPassword.value='';newPassword.value='';notify('Пароль успешно изменён. Другие сеансы завершены.')}catch(error){notify(error.message)}finally{changePassword.disabled=false}});
  passwordBox.append(currentPassword,newPassword,changePassword);root.append(passwordBox);
 }
@@ -151,7 +152,7 @@ function applyAgentUI(){
   button.classList.toggle('active',selected);
   button.setAttribute('aria-checked',String(selected));
   const status=button.querySelector('.agent-option-status');
-  if(status)status.textContent=selected?'Выбран':'Выбрать';
+  if(status)status.textContent=selected?uiText('selected','Выбран'):uiText('choose','Выбрать');
  });
  const welcome=$('messages').querySelector('.welcome');
  if(welcome){
