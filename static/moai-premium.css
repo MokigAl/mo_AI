@@ -2427,3 +2427,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 
 /* Chat productivity actions */
 .quick-suggestions{display:flex;flex-wrap:wrap;gap:6px;margin-top:3px;width:100%}.quick-suggestions .quick-suggestion{border-radius:999px;min-height:30px;padding:5px 11px;font-size:11px}.msg-tools{flex-wrap:wrap}.user-memory-action{align-self:flex-start;margin:4px 0 0 5px;opacity:.72}.user-memory-action:hover{opacity:1}.edit-notice{width:min(calc(100% - 32px),830px);margin:0 auto 7px;padding:8px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;border:1px solid var(--line);border-radius:13px;background:var(--tint);color:var(--muted);font-size:11px}.edit-notice[hidden]{display:none}.edit-notice button{min-height:30px;padding:4px 10px;font-size:11px}.msg-tools .response-mode-action.selected{border-color:var(--accent);color:var(--accent);background:var(--tint)}
+
+/* Fix mobile keyboard overlap: keep composer fully above the persistent navigation dock. */
+@media(max-width:760px){.composer{margin-bottom:calc(88px + env(safe-area-inset-bottom,0px))!important}.lg-dock{bottom:max(10px,env(safe-area-inset-bottom,0px))!important}.messages{scroll-padding-bottom:24px!important}}
+@media(max-width:390px){.composer{margin-bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}}
