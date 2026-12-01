@@ -62,9 +62,9 @@ jobs:
           if 'data-archive-tab="media"' not in html or "sidebar.insertBefore(screen,footer||null)" not in experience:
               raise SystemExit('The mixed media gallery must live inside the archive')
           liquid_glass = Path('static/liquid-glass.js').read_text(encoding='utf-8')
-          if "Router.go('gallery')" not in liquid_glass or 'data-view="gallery"' not in liquid_glass:
+          if "Router.go('gallery')" not in liquid_glass or "['gallery','Галерея'" not in liquid_glass:
               raise SystemExit('The gallery dock destination is missing')
-          if 'data-view="archive"' in liquid_glass or 'data-view="settings"' not in liquid_glass:
+          if "['archive'" in liquid_glass or "['settings','Настроить'" not in liquid_glass:
               raise SystemExit('The dock must not expose the old archive destination')
           if 'id="fileInput"' not in html or 'id="composerAgentCaption"' not in html:
               raise SystemExit('The unified composer is missing its attachment or agent controls')
