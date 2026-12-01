@@ -58,11 +58,12 @@ const Store={
     }
     while(this.attachments.length>24){const old=this.attachments.pop();try{URL.revokeObjectURL(old.url)}catch{}if(old.key)this.deleteRecord(old.key).catch(()=>{})}
     UI.renderGallery();
-    if(this.owner&&added.length){
+    const owner=this.owner,epoch=this.ownerEpoch;
+    if(owner&&added.length){
       try{
-        const db=await this.openDatabase();if(!db)return;
+        const db=await this.openDatabase();if(!db||epoch!==this.ownerEpoch||owner!==this.owner)return;
         const tx=db.transaction('attachments','readwrite'),store=tx.objectStore('attachments');
-        added.forEach(item=>store.put({key:item.key,owner:this.owner,id:item.id,file:item.file,name:item.name,size:item.size,lastModified:item.lastModified,type:item.type,createdAt:Date.now()}));
+        added.forEach(item=>store.put({key:item.key,owner,id:item.id,file:item.file,name:item.name,size:item.size,lastModified:item.lastModified,type:item.type,createdAt:Date.now()}));
         await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Сохранение отменено'))});
       }catch(error){console.warn('Gallery persistence failed',error);UI.toast('Файлы добавлены до закрытия вкладки, но не удалось сохранить их локально')}
     }
@@ -106,7 +107,7 @@ const UI={
     const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
     const add=document.createElement('button');add.id='galleryAddBtn';add.type='button';add.disabled=document.documentElement.dataset.agent==='mark';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
-    const clear=document.createElement('button');clear.id='galleryClearBtn';clear.type='button';clear.disabled=document.documentElement.dataset.agent==='mark';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить'},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';Store.clear();this.toast('Галерея очищена')});
+    const clear=document.createElement('button');clear.id='galleryClearBtn';clear.type='button';clear.disabled=document.documentElement.dataset.agent==='mark';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(clear.disabled||!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';clear.setAttribute('aria-label','Подтвердить очистку галереи');setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить';clear.setAttribute('aria-label','Очистить галерею')},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';clear.setAttribute('aria-label','Очистить галерею');Store.clear();this.toast('Галерея очищена')});clear.setAttribute('aria-label','Очистить галерею');
     actions.append(add,clear);head.append(copy,actions);
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
     [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
