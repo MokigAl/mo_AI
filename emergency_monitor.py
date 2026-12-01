@@ -252,6 +252,8 @@ def parse_publication_time(value, timezone_name=None):
         pass
     if not timezone_name:
         return None
+    # Accept both IANA time-zone IDs and human-readable region labels.
+    timezone_name = REGION_TIMEZONES.get(str(timezone_name).strip(), timezone_name)
     match = re.search(r"(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+(\d{4})(?:\s*г\.?)?[, ]+?(\d{1,2}):(\d{2})", raw, re.I)
     if not match:
         match = re.search(r"(\d{1,2})[.]([0-9]{1,2})[.](\d{4})\s+(\d{1,2}):(\d{2})", raw)
