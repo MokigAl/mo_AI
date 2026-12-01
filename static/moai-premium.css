@@ -2440,3 +2440,45 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 
 /* Keep focus controls clear of the iOS keyboard on short mobile viewports. */
 @media(max-width:760px){body.keyboard-open #app{height:var(--app-height)!important;top:var(--viewport-top,0px)!important}body.keyboard-open #app .main{height:100%!important;min-height:0!important}body.keyboard-open #app .composer{flex-shrink:0!important}}
+
+
+/* Refined, consistent response typography for both moAI agents. */
+.msg.assistant{font-size:15.5px;line-height:1.72;letter-spacing:.002em;color:var(--text)}
+.msg.assistant>*:first-child{margin-top:0}
+.msg.assistant>*:last-child{margin-bottom:0}
+.msg.assistant h1,.msg.assistant h2,.msg.assistant h3,.msg.assistant h4{font-weight:750;color:var(--text);line-height:1.28;letter-spacing:-.035em;scroll-margin-top:16px}
+.msg.assistant h1{font-size:clamp(21px,3vw,25px);margin:24px 0 11px}
+.msg.assistant h2{font-size:clamp(18px,2.5vw,21px);margin:22px 0 10px;padding-bottom:7px;border-bottom:1px solid var(--line)}
+.msg.assistant h3{font-size:17px;margin:18px 0 8px}
+.msg.assistant h4{font-size:15.5px;margin:15px 0 7px}
+.msg.assistant p{margin:0 0 13px}
+.msg.assistant strong{font-weight:750;color:var(--text)}
+.msg.assistant ul,.msg.assistant ol{padding-left:25px;margin:8px 0 16px}
+.msg.assistant li{padding-left:3px;margin:6px 0}
+.msg.assistant li::marker{color:var(--accent)}
+.msg.assistant blockquote{margin:14px 0;padding:11px 15px;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 7%,var(--panel));border-radius:0 13px 13px 0;color:var(--text)}
+.msg.assistant hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+.msg.assistant a{color:var(--accent);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--accent) 38%,transparent);text-underline-offset:3px;overflow-wrap:anywhere}
+.msg.assistant .md-table-wrap{max-width:100%;overflow-x:auto;margin:14px 0 18px;border:1px solid var(--line);border-radius:13px;overscroll-behavior-x:contain}
+.msg.assistant table{width:100%;min-width:420px;border-collapse:separate;border-spacing:0;margin:0;font-size:13.5px;display:table;overflow:visible}
+.msg.assistant th,.msg.assistant td{padding:10px 12px;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);vertical-align:top;text-align:left}
+.msg.assistant th{font-weight:700;background:color-mix(in srgb,var(--accent) 9%,var(--panel));white-space:nowrap}
+.msg.assistant tr:last-child td{border-bottom:0}
+.msg.assistant th:last-child,.msg.assistant td:last-child{border-right:0}
+.msg.assistant pre{position:relative;max-width:100%;overflow:auto;margin:13px 0 17px;padding:17px 14px 14px;border:1px solid var(--line);border-radius:15px;background:var(--input);font-size:13px;line-height:1.65;tab-size:2;overscroll-behavior-x:contain}
+.msg.assistant pre code{display:block;min-width:max-content;padding-right:78px;background:transparent;font-size:inherit;white-space:pre}
+.msg.assistant pre .code-copy{position:sticky;float:right;top:7px;right:7px;z-index:1;margin:0 0 -30px 0;padding:5px 9px;min-height:27px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--text);font-size:11px}
+.msg.assistant :not(pre)>code{padding:2px 6px;border:1px solid var(--line);border-radius:6px;background:color-mix(in srgb,var(--accent) 8%,var(--panel));font-size:.88em;overflow-wrap:anywhere}
+.msg.assistant img{display:block;max-width:min(100%,560px);max-height:440px;height:auto;object-fit:contain;margin:12px 0;border-radius:15px;border:1px solid var(--line)}
+.msg.assistant .shared-video{display:block;width:min(100%,640px);max-height:440px;margin:12px 0;border-radius:15px;background:#000}
+.msg.assistant .shared-audio{display:block;width:min(100%,480px);max-width:100%;margin:12px 0}
+.assistant-meta{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:12px;font-weight:700;letter-spacing:.015em;color:var(--muted)}
+.assistant-avatar{display:grid;place-items:center;width:24px;height:24px;border-radius:9px;background:var(--tint);color:var(--accent);font-size:13px}
+@media(max-width:600px){
+ .msg.assistant{font-size:15px;line-height:1.68}
+ .msg.assistant h1{font-size:21px}
+ .msg.assistant h2{font-size:18px}
+ .msg.assistant pre{font-size:12px;padding:14px 11px}
+ .msg.assistant table{font-size:12.5px}
+ .msg.assistant th,.msg.assistant td{padding:8px 9px}
+}
