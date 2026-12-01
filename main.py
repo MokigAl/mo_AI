@@ -2077,6 +2077,22 @@ def get_chat(chat_id: int, before: Optional[int] = None, limit: int = 80, user=D
     }
 
 
+@app.get("/api/generated-images/{image_id}")
+def get_generated_image(image_id: int, user=Depends(current_user)):
+    with db() as con:
+        row = con.execute(
+            "SELECT mime_type, image_data FROM generated_images WHERE id = ? AND user_id = ?",
+            (image_id, user["id"]),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Изображение не найдено.")
+    return Response(
+        content=bytes(row["image_data"]),
+        media_type=row["mime_type"],
+        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+    )
+
+
 @app.patch("/api/chats/{chat_id}")
 def rename_chat(chat_id: int, data: ChatTitle, request: Request, user=Depends(current_user)):
     check_same_origin(request)
@@ -2440,6 +2456,9 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     agent = data.agent or stored_agent
     if agent not in {"mark", "anna"}:
         raise HTTPException(status_code=422, detail="Этот ИИ-агент больше не доступен. Выбери Анну или Марка.")
+    image_generation_requested = is_image_generation_request(message)
+    if image_generation_requested and agent != "anna":
+        raise HTTPException(status_code=403, detail="Генерация изображений доступна только Анне. Переключись на Анну и повтори запрос.")
     if agent != "anna" and data.documents:
         raise HTTPException(status_code=403, detail="Анализ документов доступен только Анне.")
     if len(data.documents) > 2:
@@ -2829,6 +2848,18 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
 
     model_started = time.monotonic()
     selected_model = anna_provider_config()[2] if agent == "anna" else (MARK_VISION_MODEL if validated_images else MODEL_NAME)
+    if image_generation_requested:
+        generated_result = await handle_image_generation(data, user, message, agent, validated_images)
+        if streaming:
+            async def generated_event_stream():
+                yield sse_event("token", {"text": generated_result["answer"]})
+                yield sse_event("done", generated_result)
+            return StreamingResponse(
+                generated_event_stream(),
+                media_type="text/event-stream",
+                headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+            )
+        return generated_result
     if streaming:
         async def event_stream():
             answer_parts = []
