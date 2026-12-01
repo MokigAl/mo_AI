@@ -567,12 +567,15 @@ def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
 def test_agent_replies_can_render_safe_video_and_audio_media():
     root = Path(__file__).resolve().parents[1]
     app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    markdown_js = (root / "static" / "core" / "markdown.js").read_text(encoding="utf-8")
     index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
-    assert "shared-video" in app_js
-    assert "shared-audio" in app_js
-    assert "safeUrl(u)" in app_js
-    assert "mp4|webm|mov|m4v|ogv" in app_js
-    assert "mp3|m4a|aac|wav|ogg|flac" in app_js
+    assert "const {renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}=window.moAIMarkdown" in app_js
+    assert "shared-video" in markdown_js
+    assert "shared-audio" in markdown_js
+    assert "safeUrl(u)" in markdown_js
+    assert "mp4|webm|mov|m4v|ogv" in markdown_js
+    assert "mp3|m4a|aac|wav|ogg|flac" in markdown_js
+    assert "/static/core/markdown.js?v=" in index_html
     assert "/static/app.js?v=" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend
