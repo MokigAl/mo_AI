@@ -125,12 +125,12 @@ const Router={
     window.dispatchEvent(new CustomEvent('moai:archive-tab',{detail:{tab:selected}}));
   },
   go(view){
-    const allowed=['chat','history','memory','settings'];if(!allowed.includes(view))view='chat';
+    const allowed=['chat','history','gallery','memory','settings'];if(!allowed.includes(view))view='chat';
     $('settingsOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
-    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('archive');return}
-    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('archive');return}
+    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
+    if(view==='history'||view==='gallery'){this.current=view;if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab(view==='gallery'?'media':'chats');this.setActive(view==='gallery'?'gallery':'chat');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     this.setArchiveTab('chats');$('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
@@ -152,11 +152,11 @@ const App={
       const agent=event.detail?.agent||document.documentElement.dataset.agent||'anna';
       const mediaTab=$('archiveTabs')?.querySelector('[data-archive-tab="media"]');
       if(mediaTab)mediaTab.hidden=agent==='mark';
-      if(agent==='mark'&&Router.archiveTab==='media')Router.setArchiveTab('chats');
+      if(agent==='mark'&&Router.archiveTab==='media'){Router.setArchiveTab('chats');if(Router.current==='gallery')Router.current='history'}
       UI.renderGallery();
     });
     window.addEventListener('moai:history-toggle',event=>{
-      if(event.detail?.open){Router.current='history';Router.setArchiveTab('chats')}
+      if(event.detail?.open){if(Router.current!=='gallery')Router.current='history';Router.setArchiveTab(Router.current==='gallery'?'media':'chats')}
       else if(Router.current==='history'){Router.current='chat';Router.setArchiveTab('chats')}
     });
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
