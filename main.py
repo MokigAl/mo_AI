@@ -1461,9 +1461,13 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
     settings.update(user.get("preferences") or {})
     if settings.get("agent") not in {"mark", "anna"}:
         settings["agent"] = "anna"
-    for key, value in data.model_dump(exclude_unset=True).items():
+    updates = data.model_dump(exclude_unset=True)
+    for key, value in updates.items():
         if value is not None:
             settings[key] = value.strip() if isinstance(value, str) else value
+    if updates.get("location_enabled") is False:
+        settings["location_lat"] = None
+        settings["location_lon"] = None
     if settings["response_style"] not in {"friendly", "professional", "creative"}:
         raise HTTPException(status_code=422, detail="Неизвестный стиль ответа.")
     if settings["response_length"] not in {"concise", "balanced", "detailed"}:
