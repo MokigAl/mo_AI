@@ -78,5 +78,6 @@
   const locale=current==='zh-CN'?'zh-CN':current;
   return new Intl.DateTimeFormat(locale,{dateStyle:'medium',timeStyle:'short',...options}).format(new Date(value));
  }
- window.moAIi18n={languages,apply,fill,translate,translateError,formatDate,get locale(){return current},detect,resolve};
+ function formatDateOnly(value,options){return new Intl.DateTimeFormat(current,{dateStyle:'medium',...options}).format(new Date(value))}
+ window.moAIi18n={languages,apply,fill,translate,translateError,formatDate,formatDateOnly,get locale(){return current},detect,resolve};
 })();
