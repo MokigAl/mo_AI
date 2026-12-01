@@ -609,7 +609,8 @@ async function handleTimerCommand(text){
  if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
  addMsg('assistant','⏱️ Таймер установлен: **'+parsed.label+'**. Сработает через '+formatTimer(parsed.duration)+'. Он будет работать, пока moAI открыт в этом браузере.');renderMoaiTimers();return true;
 }
-\nasync function send(e){
+
+async function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
