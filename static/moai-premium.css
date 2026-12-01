@@ -1948,7 +1948,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 }
 .composer .media-picker{display:none!important;position:relative!important;flex:0 0 42px!important;width:42px!important;min-width:42px!important}
 :root[data-agent=anna] .composer .media-picker{display:block!important}
-:root[data-agent=mark] .composer .media-picker{display:none!important}
+:root[data-agent=mark] .composer .media-picker{display:block!important}
 .composer #photoAttachBtn{
   display:grid!important;place-items:center!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;
   padding:0!important;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--surface)!important;color:var(--fg)!important;
@@ -2283,3 +2283,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 #mediaMenu.media-menu button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 #photoAttachBtn[aria-expanded=true]{background:var(--tint)!important;border-color:color-mix(in srgb,var(--accent) 45%,var(--line))!important}
 @media(max-width:760px){#mediaMenu.media-menu{max-height:55dvh;border-radius:17px;padding:7px}}
+
+/* Attachment access: both agents can attach photos; only Anna can attach video and documents. */
+:root[data-agent=anna] .composer .media-picker,:root[data-agent=mark] .composer .media-picker{display:block!important}
+#mediaMenu [data-media-action="files"][hidden]{display:none!important}
