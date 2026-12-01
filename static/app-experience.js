@@ -39,12 +39,12 @@ const UI={
     const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты прикреплял в этой сессии. Файлы хранятся локально в памяти вкладки.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
     const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
-    const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(window.confirm('Очистить список файлов этой сессии?'))Store.clear()});
+    const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить'},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';Store.clear();this.toast('Галерея очищена')});
     actions.append(add,clear);head.append(copy,actions);
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
     [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
     const grid=document.createElement('div');grid.id='moaiGalleryGrid';grid.className='moai-gallery-grid';
-    screen.append(head,filters,grid);sidebar.insertBefore(screen,$('sideFooter'));this.renderGallery();
+    screen.append(head,filters,grid);const footer=sidebar.querySelector('.side-footer');sidebar.insertBefore(screen,footer||null);this.renderGallery();
   },
   renderGallery(){
     const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();
@@ -117,7 +117,7 @@ const Router={
   current:'chat',archiveTab:'chats',
   setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
   setArchiveTab(tab){
-    const selected=tab==='media'?'media':'chats',media=selected==='media';this.archiveTab=selected;
+    const requested=tab==='media'?'media':'chats',selected=requested==='media'&&document.documentElement.dataset.agent!=='mark'?'media':'chats',media=selected==='media';this.archiveTab=selected;
     $('archiveTabs')?.querySelectorAll('[data-archive-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.archiveTab===selected?'page':'false'));
     $('chatList')?.classList.toggle('experience-hidden',media);$('chatSearch')?.classList.toggle('experience-hidden',media);$('archiveNewChat')?.classList.toggle('experience-hidden',media);
     $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);
@@ -148,6 +148,7 @@ const App={
     Store.loadPreferences();UI.injectAppearanceControls();
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
     UI.createGallery();
+    window.addEventListener('moai:agent-change',()=>{if(document.documentElement.dataset.agent==='mark')Router.setArchiveTab('chats');UI.renderGallery()});
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
