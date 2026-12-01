@@ -1336,6 +1336,30 @@ def me(user=Depends(current_user)):
     available_at = (row["username_changed_at"] + 604800) if row["username_changed_at"] else None
     return {**user, "username_change_available_at": available_at}
 
+
+@app.get("/api/usage")
+def get_agent_usage(user=Depends(current_user)):
+    """Return the signed-in user's current UTC-day usage without incrementing it."""
+    now = int(time.time())
+    day_key = time.strftime("%Y-%m-%d", time.gmtime(now))
+    reset_at = (now // 86400 + 1) * 86400
+    with db() as con:
+        rows = con.execute(
+            "SELECT agent, requests FROM agent_daily_usage WHERE user_id = ? AND day_key = ?",
+            (user["id"], day_key),
+        ).fetchall()
+    used_by_agent = {row["agent"]: int(row["requests"]) for row in rows}
+    agents = {}
+    for agent, limit in AGENT_DAILY_LIMITS.items():
+        used = used_by_agent.get(agent, 0)
+        agents[agent] = {
+            "used": used,
+            "limit": limit,
+            "remaining": max(0, limit - used) if limit is not None else None,
+            "unlimited": limit is None,
+        }
+    return {"day_key": day_key, "reset_at": reset_at, "agents": agents}
+
 DEFAULT_PERSONALIZATION = {
     "nickname": "",
     "about": "",
