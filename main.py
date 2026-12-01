@@ -931,7 +931,7 @@ class Credentials(BaseModel):
 
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=24)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=12, max_length=128)
 
 
 
@@ -1182,6 +1182,8 @@ def register(data: Registration, request: Request, response: Response):
     username = data.username.strip()
     if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
         raise HTTPException(status_code=400, detail="Логин: 3–24 символа, только латинские буквы, цифры и _.")
+    if data.password.lower() in {"password1234", "qwerty123456", "123456789012", "admin12345678", "letmein123456"}:
+        raise HTTPException(status_code=400, detail="Этот пароль слишком распространён. Придумай более уникальную фразу.")
     now = int(time.time())
     password_hash = password_hasher.hash(data.password)
     initial_preferences = dict(DEFAULT_PERSONALIZATION)
