@@ -17,13 +17,9 @@
   items.forEach(([id,label,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.innerHTML=icons[id]+'<span>'+label+'</span>';b.addEventListener('click',action);dock.append(b)});
   document.body.append(dock);dockActive('chat');
   main.querySelector('.top')?.classList.remove('lg-compact');
-  const observer=new MutationObserver(()=>{if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))dockActive('settings');else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))dockActive('archive')});
-  ['settingsOverlay','memoryOverlay'].forEach(id=>{const el=$(id);if(el)observer.observe(el,{attributes:true,attributeFilter:['class']})});
-  const chatList=$('chatList');if(chatList)chatList.addEventListener('click',()=>dockActive('chat'));
-  const closeButtons=app.querySelectorAll('.drawer-close');closeButtons.forEach(b=>b.addEventListener('click',()=>dockActive('chat')));
-  const scrim=$('scrim');if(scrim)scrim.addEventListener('click',()=>dockActive('chat'));
+
  }
  function dockActive(id){const dock=$('liquidGlassDock');if(!dock)return;dock.querySelectorAll('button').forEach(b=>{if(b.dataset.view===id)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')})}
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
- window.addEventListener('moai:glass-view',e=>dockActive(e.detail?.view||'chat'));
+ 
 })();
