@@ -9,7 +9,7 @@ import re
 from urllib.parse import urljoin, urlsplit
 
 REGION_CATALOG = {
-    "Республика Мордовия": {"code": "13", "host": "13.mchs.gov.ru", "news_path": "/deyatelnost/press-sluzhba/vse-novosti", "channel": "https://max.ru/id1326192116_gos", "channel_name": "МЧС Мордовии"},
+    "Республика Мордовия": {"code": "13", "host": "13.mchs.gov.ru", "news_path": "/deyatelnost/stranicy-s-glavnoy/operativnaya-informaciya/shtormovye-i-ekstrennye-preduprezhdeniya", "extra_paths": ["/deyatelnost/stranicy-s-glavnoy/operativnaya-informaciya/operativnye-sobytiya"], "channel": "https://max.ru/id1326192116_gos", "channel_name": "МЧС Мордовии"},
     "Республика Татарстан": {"code": "16", "host": "16.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "https://max.ru/mchs_tatarstan", "channel_name": "ГУ МЧС России по Республике Татарстан"},
     "Республика Башкортостан": {"code": "02", "host": "02.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
     "Удмуртская Республика": {"code": "18", "host": "18.mchs.gov.ru", "news_path": "/deyatelnost/press-centr/vse_novosti", "channel": "", "channel_name": ""},
@@ -36,7 +36,9 @@ ALERT_RE = re.compile(
     r"сигнал.{0,30}опасност|угроз.{0,30}(?:жизни|населени|атаки)|"
     r"эвакуац|чрезвыча[йи]н.{0,20}ситуац|опасн.{0,20}(?:погод|явлени)|"
     r"подтоплен|павод|ураган|смерч|сильн.{0,20}ветер|заморозк|"
-    r"закрыт.{0,30}(?:дорог|трасс)|режим.{0,20}чс|отбой|отмен[её]н|снят.{0,15}(?:режим|сигнал)",
+    r"закрыт.{0,30}(?:дорог|трасс)|режим.{0,20}чс|отбой|отмен[её]н|снят.{0,15}(?:режим|сигнал)|"
+    r"оперативн.{0,20}событи|на контроле.{0,30}мчс|сводк.{0,20}чс|"
+    r"происшестви|пожар|дтп|авари|обрушен|взрыв|пострадал|погиб",
     re.IGNORECASE,
 )
 ENDED_RE = re.compile(r"отбой|отмен[её]н|снят.{0,15}(?:режим|ограничени|сигнал)|угроз.{0,15}миновал", re.IGNORECASE)
@@ -143,13 +145,15 @@ def get_region_sources(region):
     sources = [{"name": NATIONAL_SOURCE["name"], "url": NATIONAL_SOURCE["url"], "channel": NATIONAL_SOURCE["channel"], "channel_name": NATIONAL_SOURCE["channel_name"], "region": "Россия"}]
     config = REGION_CATALOG.get(region)
     if config:
-        sources.append({
-            "name": config["channel_name"],
-            "url": f"https://{config['host']}{config.get('news_path', '/deyatelnost/press-centr/vse_novosti')}",
-            "channel": config["channel"],
-            "channel_name": config["channel_name"],
-            "region": region,
-        })
+        paths = [config.get("news_path", "/deyatelnost/press-centr/vse_novosti"), *config.get("extra_paths", [])]
+        for index, path in enumerate(paths):
+            sources.append({
+                "name": config["channel_name"] or ("МЧС · " + region),
+                "url": f"https://{config['host']}{path}",
+                "channel": config["channel"] if index == 0 else "",
+                "channel_name": config["channel_name"] if index == 0 else "",
+                "region": region,
+            })
     return sources
 
 
