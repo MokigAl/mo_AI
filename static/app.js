@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
 function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
@@ -293,7 +293,7 @@ async function toggleTheme(){
  finally{themeSaving=false;$('themeToggle').disabled=false}
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
-function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingFriendliness').value=v.personality_friendliness??70;$('settingEnthusiasm').value=v.personality_enthusiasm??60;$('settingStructure').value=v.personality_structure??55;$('settingPersonalityEmojis').value=v.personality_emojis??35;$('settingLocationEnabled').checked=!!v.location_enabled;$('settingLocationLat').value=v.location_lat??'';$('settingLocationLon').value=v.location_lon??'';$('locationStatus').textContent=v.location_enabled?'Местоположение включено':'Местоположение выключено';$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;$('settingUseEmojis').checked=v.use_emojis!==false;updatePersonalityOutputs();updateAgentDescription();applyAgentUI()}
+function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingAgent').onchange=updateAgentDescription;$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingFriendliness').value=v.personality_friendliness??70;$('settingEnthusiasm').value=v.personality_enthusiasm??60;$('settingStructure').value=v.personality_structure??55;$('settingPersonalityEmojis').value=v.personality_emojis??35;$('settingLocationEnabled').checked=!!v.location_enabled;$('settingLocationLat').value=v.location_lat??'';$('settingLocationLon').value=v.location_lon??'';$('locationStatus').textContent=v.location_enabled?'Местоположение включено':'Местоположение выключено';$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;$('settingImportantAlerts').checked=v.important_alerts_enabled!==false;$('settingUseEmojis').checked=v.use_emojis!==false;updatePersonalityOutputs();updateAgentDescription();applyAgentUI()}
 function openSettings(){closeMemory();closeProfile(false);toggleHistory(false);fillSettings();loadMemoryPreference();$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
 function openProfile(){closeMemory();$('settingsOverlay').classList.add('hidden');toggleHistory(false);$('profileOverlay').classList.remove('hidden')}
 function closeProfile(updateRoute=true){$('profileOverlay')?.classList.add('hidden');if(updateRoute&&window.moAIExperience?.Router?.current==='profile')window.moAIExperience.Router.go('chat')}
@@ -338,7 +338,7 @@ async function saveSettings(event){
  event.preventDefault();
  if($('settingLocationEnabled').checked&&(!$('settingLocationLat').value||!$('settingLocationLon').value)){$('settingsStatus').textContent='Сначала разреши браузеру определить местоположение.';return;}
  const previousAgent=userSettings.agent||'anna';
- const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,personality_friendliness:Number($('settingFriendliness').value),personality_enthusiasm:Number($('settingEnthusiasm').value),personality_structure:Number($('settingStructure').value),personality_emojis:Number($('settingPersonalityEmojis').value),use_emojis:$('settingUseEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked,location_enabled:$('settingLocationEnabled').checked,location_lat:$('settingLocationEnabled').checked?Number($('settingLocationLat').value):null,location_lon:$('settingLocationEnabled').checked?Number($('settingLocationLon').value):null};
+ const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,personality_friendliness:Number($('settingFriendliness').value),personality_enthusiasm:Number($('settingEnthusiasm').value),personality_structure:Number($('settingStructure').value),personality_emojis:Number($('settingPersonalityEmojis').value),use_emojis:$('settingUseEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked,important_alerts_enabled:$('settingImportantAlerts').checked,location_enabled:$('settingLocationEnabled').checked,location_lat:$('settingLocationEnabled').checked?Number($('settingLocationLat').value):null,location_lon:$('settingLocationEnabled').checked?Number($('settingLocationLon').value):null};
  const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
  try{
   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings||values;applyTheme(userSettings.theme);
@@ -395,6 +395,11 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     d.innerHTML=renderMarkdown(content);
   }else d.textContent=content;
   wrap.append(d);
+  if(role==='user'&&messageId){
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary icon-btn user-edit-action';edit.title='Изменить запрос и перегенерировать ответ';edit.setAttribute('aria-label',edit.title);edit.innerHTML=iconSvg('pencil');
+    edit.onclick=()=>{if(busy)return;editingMessageId=messageId;$('prompt').value=content;$('prompt').focus();resizeComposer();$('prompt').placeholder='Измени запрос и отправь для перегенерации';notify('Измени запрос — последующие сообщения в этой ветке будут заменены новым ответом.')};
+    wrap.append(edit);
+  }
   if(role==='assistant'){
     const tools=document.createElement('div');
     tools.className='msg-tools';
@@ -424,6 +429,14 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
       choices.push(b);
       tools.append(b);
     }
+    const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn';remember.title='Сохранить ответ в память';remember.setAttribute('aria-label','Сохранить ответ в память');remember.innerHTML=iconSvg('bookmark');remember.onclick=async()=>{remember.disabled=true;try{await api('/api/memory',{method:'POST',body:JSON.stringify({content:String(content).replace(/\\s+/g,' ').trim().slice(0,500),category:'context'})});remember.innerHTML=iconSvg('check');remember.title='Сохранено в память';notify('Ответ сохранён в память')}catch(error){remember.disabled=false;notify(error.message)}};tools.append(remember);
+    for(const [label,value] of [['Кратко','concise'],['Подробно','detailed']]){
+      const modeButton=document.createElement('button');modeButton.type='button';modeButton.className='secondary response-mode-action';modeButton.textContent=label;modeButton.title='Изменить длину будущих ответов';
+      if(userSettings.response_length===value)modeButton.classList.add('selected');
+      modeButton.onclick=async()=>{try{await api('/api/settings',{method:'PATCH',body:JSON.stringify({response_length:value})});userSettings.response_length=value;tools.querySelectorAll('.response-mode-action').forEach(b=>b.classList.toggle('selected',b===modeButton));notify('Режим ответов: '+label.toLowerCase())}catch(error){notify(error.message)}};
+      tools.append(modeButton);
+    }
+    const suggestions=document.createElement('button');suggestions.type='button';suggestions.className='secondary quick-suggestion';suggestions.textContent='Уточнить';suggestions.title='Попросить дополнить ответ';suggestions.onclick=()=>{$('prompt').value='Уточни и дополни свой предыдущий ответ.';$('prompt').focus();resizeComposer()};tools.append(suggestions);
     wrap.append(tools);
   }
   target.append(wrap);
@@ -557,16 +570,70 @@ async function handleFileSelection(event){
   prompt.value=next;resizeComposer();prompt.focus();notify('Текст файла добавлен в сообщение.');
  }catch(error){notify('Не удалось прочитать файл: '+error.message)}
 }
+
+const MOAI_TIMERS_KEY='moai_active_timers_v1';
+let moaiTimerInterval=null;
+function readMoaiTimers(){try{return JSON.parse(localStorage.getItem(MOAI_TIMERS_KEY)||'[]').filter(t=>t&&Number.isFinite(t.dueAt))}catch{return []}}
+function saveMoaiTimers(items){localStorage.setItem(MOAI_TIMERS_KEY,JSON.stringify(items));}
+function formatTimer(ms){const total=Math.max(0,Math.ceil(ms/1000)),h=Math.floor(total/3600),m=Math.floor((total%3600)/60),s=total%60;return [h? h+' ч':null,m?m+' мин':null,s+' сек'].filter(Boolean).join(' ')}
+function renderMoaiTimers(){
+ let host=document.getElementById('moaiTimersPanel');
+ if(!host){host=document.createElement('section');host.id='moaiTimersPanel';host.className='moai-timers-panel';const messages=$('messages');if(messages)messages.parentElement.insertBefore(host,messages);else return}
+ const timers=readMoaiTimers();
+ host.replaceChildren();
+ if(!timers.length){host.classList.add('hidden');return}
+ host.classList.remove('hidden');
+ const heading=document.createElement('div');heading.className='moai-timers-heading';heading.textContent='Активные таймеры';host.append(heading);
+ timers.forEach(timer=>{const row=document.createElement('div');row.className='moai-timer-row';const label=document.createElement('span');label.textContent=timer.label+' · '+formatTimer(timer.dueAt-Date.now());const cancel=document.createElement('button');cancel.type='button';cancel.className='secondary';cancel.textContent='Отменить';cancel.onclick=()=>{saveMoaiTimers(readMoaiTimers().filter(t=>t.id!==timer.id));renderMoaiTimers();notify('Таймер отменён')};row.append(label,cancel);host.append(row)});
+}
+function notifyTimerFinished(timer){
+ const text='⏰ Время! '+timer.label;
+ if(typeof addMsg==='function')addMsg('assistant',text,null,null,true,$('messages'),userSettings.agent||'anna');
+ notify(text);
+ if('Notification'in window&&Notification.permission==='granted'){try{new Notification('moAI · Таймер завершён',{body:timer.label,tag:'moai-timer-'+timer.id})}catch{}}
+}
+function checkMoaiTimers(){
+ const timers=readMoaiTimers(),now=Date.now(),active=[];
+ timers.forEach(t=>{if(t.dueAt<=now){notifyTimerFinished(t)}else active.push(t)});
+ if(active.length!==timers.length)saveMoaiTimers(active);
+ renderMoaiTimers();
+ if(!active.length&&moaiTimerInterval){clearInterval(moaiTimerInterval);moaiTimerInterval=null}
+}
+function ensureMoaiTimerTicker(){if(!moaiTimerInterval)moaiTimerInterval=setInterval(checkMoaiTimers,1000);checkMoaiTimers()}
+function parseTimerCommand(text){
+ const raw=(text||'').trim();
+ if(/^(активные таймеры|покажи таймеры|какие таймеры активны)$/i.test(raw))return {list:true};
+ if(/^(отмени все таймеры|отменить все таймеры)$/i.test(raw))return {cancelAll:true};
+ const match=raw.match(/(?:таймер(?:\s+на)?|напомни\s+через)\s+(\d+)\s*(секунд(?:у|ы)?|сек|минут(?:у|ы)?|мин|час(?:а|ов)?|ч)(?:\s*[-—:,]?\s*(.*))?/i);
+ if(!match)return null;
+ const amount=Math.max(1,Math.min(10080,Number(match[1]))),unit=match[2].toLowerCase();
+ const multiplier=/^(сек|секунд)/.test(unit)?1000:/^(мин|минут)/.test(unit)?60000:3600000;
+ const label=(match[3]||(/помодоро/i.test(raw)?'Помодоро':'Таймер')).trim().slice(0,120);
+ return {duration:amount*multiplier,label};
+}
+async function handleTimerCommand(text){
+ const parsed=parseTimerCommand(text);if(!parsed)return false;
+ addMsg('user',text);
+ if(parsed.list){const timers=readMoaiTimers();addMsg('assistant',timers.length?'Активные таймеры:\\n'+timers.map(t=>'• '+t.label+' — '+formatTimer(t.dueAt-Date.now())).join('\\n'):'Активных таймеров нет.');renderMoaiTimers();return true}
+ if(parsed.cancelAll){saveMoaiTimers([]);renderMoaiTimers();addMsg('assistant','Все таймеры отменены.');return true}
+ const timer={id:Date.now().toString(36)+Math.random().toString(36).slice(2,7),dueAt:Date.now()+parsed.duration,label:parsed.label};
+ const timers=readMoaiTimers();timers.push(timer);saveMoaiTimers(timers);ensureMoaiTimerTicker();
+ if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch{}}
+ addMsg('assistant','⏱️ Таймер установлен: **'+parsed.label+'**. Сработает через '+formatTimer(parsed.duration)+'. Он будет работать, пока moAI открыт в этом браузере.');renderMoaiTimers();return true;
+}
+
 async function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
+ const editingId=editingMessageId;
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length)return;
+ if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- const userWrap=addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
+ const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
  if(requestImages.length&&userWrap){
   const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
   requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
@@ -582,7 +649,7 @@ async function send(e){
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  let streamedText='';
  try{
-  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})},token=>{
+  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,...(editingId?{edit_message_id:editingId}:{})})},token=>{
    streamedText+=token;
    if(stillShowingRequest()){
     wait.textContent=streamedText;
@@ -593,8 +660,11 @@ async function send(e){
   });
   if(stillShowingRequest()){
    waitWrap.remove();currentChat=data.chat_id;
-   if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
-   addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
+   if(editingId){editingMessageId=null;$('prompt').placeholder='Спроси что-нибудь…';await openChat(data.chat_id)}
+   else{
+    if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
+    addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
+   }
    clearSelectedImages();
   }else waitWrap.remove();
   await loadAgentUsage();updateAgentDescription();
@@ -759,3 +829,5 @@ window.addEventListener('online',()=>notify('Соединение восстан
 if(!navigator.onLine)notify('Сейчас нет подключения к интернету.');
 if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>navigator.serviceWorker.register('/static/sw.js').catch(error=>console.warn('PWA worker unavailable',error)));
 start();
+
+ensureMoaiTimerTicker();

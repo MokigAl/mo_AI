@@ -1635,3 +1635,19 @@ def test_anna_falls_back_to_gemini_when_private_provider_rejects_multimodal_sche
     assert fake.calls[1][2]["messages"][3]["content"][1]["image_url"]["url"] == image
     assert used_model == "gemini-3.8-flash"
     assert payload["choices"][0]["message"]["content"] == "На фото изображён кот."
+
+
+def test_public_link_extraction_and_emergency_search_routing():
+    links = main.extract_message_urls(
+        "Разбери https://example.com/a и https://example.org/b)."
+    )
+    assert links == ["https://example.com/a", "https://example.org/b"]
+    assert main.should_search_web("Почему воет сирена в Москве?")
+    assert main.should_search_web("Есть ли сейчас тревога в регионе?")
+
+
+def test_chat_input_accepts_optional_edit_message_id():
+    request = main.ChatInput(message="Новая формулировка", chat_id=7, edit_message_id=42)
+    assert request.edit_message_id == 42
+    with pytest.raises(Exception):
+        main.ChatInput(message="Пустой ID", chat_id=7, edit_message_id=0)
