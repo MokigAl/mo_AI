@@ -55,7 +55,7 @@ async function authSubmit(e){
 }
 async function start(){
  try{
-  const me=await api('/api/me');window.moAIActiveUsername=me.username;await window.moAIExperience?.Store?.setOwner(me.username);$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
+  const me=await api('/api/me');const galleryOwner=me.id!==undefined?'id:'+me.id:'username:'+String(me.username||'').trim().toLowerCase();window.moAIActiveUsername=galleryOwner;await window.moAIExperience?.Store?.setOwner(galleryOwner);$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
   const results=await Promise.allSettled([loadSettings(),loadChats(),loadAgentUsage()]);
   updateAgentDescription();
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
