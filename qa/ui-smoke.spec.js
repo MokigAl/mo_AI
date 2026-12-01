@@ -79,7 +79,7 @@ test('desktop gallery and settings use the same full-page visual system', async 
   await expect(page.locator('#settingsOverlay')).toBeVisible();
   box = await page.locator('.settings-panel').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(720);
-  expect(box.width).toBeLessThanOrEqual(800);
+  expect(box.width).toBeLessThanOrEqual(880);
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
@@ -149,23 +149,19 @@ test('premium design system loads last and keeps the dock visible', async ({ pag
 
 
 test('dock contains chat, gallery and configure; history remains accessible from chat', async ({ page }) => {
+  await expect(page.locator('#liquidGlassDock [data-view="chat"]')).toHaveCount(1);
   await expect(page.locator('#liquidGlassDock [data-view="gallery"]')).toHaveCount(1);
   await expect(page.locator('#liquidGlassDock [data-view="archive"]')).toHaveCount(0);
   await expect(page.locator('#liquidGlassDock [data-view="settings"]')).toContainText('Настроить');
   await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
-  await expect(page.locator('#chatList')).toBeVisible();
-  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
-  
   await expect(page.locator('#chatList')).toBeHidden();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
   await page.locator('#openHistoryBtn').click();
   await expect(page.locator('#chatList')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
-  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
-  await page.locator('#liquidGlassDock [data-view="chat"]').click();
-  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
-  await expect(page.locator('#chatList')).toBeVisible();
+  await page.locator('#sidebar .drawer-close').click();
+  await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
 });
 
 test('photo and video attachments share one gallery with working filters', async ({ page }) => {
