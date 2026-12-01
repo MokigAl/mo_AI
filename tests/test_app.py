@@ -349,7 +349,9 @@ def test_frontend_api_handles_proxy_html_errors_without_exposing_markup():
     assert "Сервер moAI временно недоступен (502)." in frontend
     assert "const html=" in frontend
     app_bundle = (root / "static" / "app.js").read_text(encoding="utf-8")
+    markdown = (root / "static" / "core" / "markdown.js").read_text(encoding="utf-8")
     assert "const api=window.moAIApi" in app_bundle
+    assert "window.moAIMarkdown={renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}" in markdown
     assert "raw.slice(0,180)" not in frontend
     glass = (root / "static" / "liquid-glass.css").read_text(encoding="utf-8")
     assert ".side{position:fixed!important}" in glass
@@ -374,12 +376,15 @@ def test_frontend_is_split_into_cacheable_assets(client):
     stylesheet = client.get("/static/app.css")
     script = client.get("/static/app.js")
     api_client = client.get("/static/core/api.js")
+    markdown = client.get("/static/core/markdown.js")
     assert stylesheet.status_code == 200
     assert script.status_code == 200
     assert api_client.status_code == 200
+    assert markdown.status_code == 200
     assert "--accent:#0A84FF" in stylesheet.text or "--accent:#007AFF" in stylesheet.text
     assert "async function send" in script.text
     assert "timeoutMs=30000" in api_client.text
+    assert "renderMarkdown(source)" in markdown.text
     assert "timeoutMs:100000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
