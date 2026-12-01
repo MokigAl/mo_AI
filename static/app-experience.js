@@ -37,23 +37,23 @@ const UI={
     const head=document.createElement('header');head.className='moai-gallery-head';
     const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты прикреплял в этой сессии. Файлы хранятся локально в памяти вкладки.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
-    const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
+    const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{if(document.documentElement.dataset.agent==='mark'){this.toast('Добавление медиа доступно только Анне.');return}$('galleryMediaInput')?.click()});
     const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(window.confirm('Очистить список файлов этой сессии?'))Store.clear()});
-    actions.append(add,clear);head.append(copy,actions);
+    actions.append(add,clear);head.append(copy,actions);add.dataset.galleryAdd='true';
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
     [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
     const grid=document.createElement('div');grid.id='moaiGalleryGrid';grid.className='moai-gallery-grid';
     screen.append(head,filters,grid);const footer=sidebar.querySelector('.side-footer');sidebar.insertBefore(screen,footer||null);this.renderGallery();
   },
   renderGallery(){
-    const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();
+    const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();const canAdd=document.documentElement.dataset.agent!=='mark';document.querySelectorAll('[data-gallery-add]').forEach(button=>button.hidden=!canAdd);
     const items=Store.attachments.filter(item=>this.galleryFilter==='all'||(this.galleryFilter==='video'?item.type.startsWith('video/'):item.type.startsWith('image/')));
     if(!items.length){
       const empty=document.createElement('div');empty.className='moai-gallery-empty';
       const inner=document.createElement('div');const symbol=document.createElement('div');symbol.className='empty-symbol';symbol.textContent='▧';
       const title=document.createElement('strong');title.textContent='Пока здесь пусто';
       const text=document.createElement('p');text.textContent=Store.attachments.length?'В этой категории пока нет файлов.':'Добавь фото и видео — все вложения появятся в одной галерее.';
-      const add=document.createElement('button');add.type='button';add.textContent='Выбрать фото и видео';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
+      const add=document.createElement('button');add.type='button';add.textContent='Выбрать фото и видео';add.dataset.galleryAdd='true';add.addEventListener('click',()=>{if(document.documentElement.dataset.agent!=='anna'){this.toast('Добавление медиа доступно только Анне.');return}$('galleryMediaInput')?.click()});add.hidden=document.documentElement.dataset.agent!=='anna';
       inner.append(symbol,title,text,add);empty.append(inner);grid.append(empty);return;
     }
     items.forEach(item=>{
