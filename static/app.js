@@ -108,7 +108,7 @@ function renderAccountControls(me){
   root.append(add);
  }
  const idBox=document.createElement('div');idBox.className='account-id-controls';
- const idInput=document.createElement('input');idInput.type='text';idInput.minLength=3;idInput.maxLength=24;idInput.autocomplete='username';idInput.placeholder=uiText('changeId','Изменить ID');idInput.setAttribute('aria-label',uiText('changeId','Изменить ID'));idInput.value=me.username;
+ const idInput=document.createElement('input');idInput.type='text';idInput.minLength=3;idInput.maxLength=24;idInput.autocomplete='username';idInput.placeholder=uiText('newId','Новый ID');idInput.setAttribute('aria-label',uiText('newUserId','Новый ID пользователя'));idInput.value=me.username;
  const idPassword=document.createElement('input');idPassword.type='password';idPassword.autocomplete='current-password';idPassword.placeholder=uiText('currentPassword','Текущий пароль');idPassword.setAttribute('aria-label',uiText('currentPassword','Текущий пароль'));
  const idButton=document.createElement('button');idButton.type='button';idButton.className='secondary';
  const availableAt=me.username_change_available_at;const cooldown=availableAt?Math.max(0,availableAt*1000-Date.now()):0;
