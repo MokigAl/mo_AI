@@ -157,6 +157,10 @@ test('archive contains chats and a nested media tab; dock has no gallery destina
   await page.locator('#archiveTabs [data-archive-tab="chats"]').click();
   await expect(page.locator('#chatList')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#chatList')).toBeVisible();
 });
 
 test('photo and video attachments share one archive gallery with working filters', async ({ page }) => {
