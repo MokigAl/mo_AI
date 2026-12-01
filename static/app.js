@@ -176,6 +176,32 @@ const onboardingSteps=[
   ['Твой аккаунт','Управляй профилем и безопасностью в настройках.'],
   ['Персонализация','Настрой внешний вид и поведение moAI под себя.']
  ];
+function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
+function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
+async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings||userSettings;$('onboardingOverlay').classList.add('hidden')}catch(e){alert('Не удалось сохранить знакомство: '+e.message)}}
+function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
+function skipOnboarding(){finishOnboarding()}
+function closeSettings(){$('settingsOverlay').classList.add('hidden')}
+async function saveSettings(event){
+ event.preventDefault();
+ const previousAgent=userSettings.agent||'anna';
+ const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};
+ const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
+ try{
+  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings||values;applyTheme(userSettings.theme);
+  if(previousAgent!==userSettings.agent)await activateAgentChat(userSettings.agent);else applyAgentUI();
+  $('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)
+ }catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}
+ finally{button.disabled=false}
+}
+function renderChats(){
+ const q=($('chatSearch')?.value||'').trim().toLowerCase();
+ const visible=allChats.filter(c=>c.search_match||!q||(c.title||'').toLowerCase().includes(q));
+ const fragment=document.createDocumentFragment();
+ const groups=[
+  {id:'anna',name:'Анна',kind:'Главный агент'},
+  {id:'mark',name:'Марк',kind:'Обычный'}
+ ];
  groups.forEach(group=>{
   const chats=visible.filter(c=>(c.agent||'mark')===group.id);
   if(!chats.length)return;
