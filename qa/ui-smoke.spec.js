@@ -256,3 +256,18 @@ test('photo picker accepts video and media controls stay Anna-only', async ({ pa
   await page.locator('#agentMenu [data-agent="anna"]').click();
   await expect(page.locator('.composer .media-picker')).toBeVisible();
 });
+
+
+test('archive always returns to chats when reopened and media tab is unavailable to Mark', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="mark"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeHidden();
+  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="chats"]')).toHaveAttribute('aria-current','page');
+  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
+});
