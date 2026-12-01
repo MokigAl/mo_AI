@@ -12,6 +12,7 @@
       <button id="agentBadge" class="agent-picker-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Выбрать агента" onclick="toggleAgentMenu()"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/></svg><span class="agent-picker-name">Анна</span><span class="agent-picker-dot"></span><span class="agent-picker-chevron" aria-hidden="true">⌄</span></button>
       <div id="agentMenu" class="agent-menu hidden" role="radiogroup" aria-label="Выбери ИИ-агента"><button type="button" role="radio" aria-checked="true" data-agent="anna" onclick="selectAgent('anna')"><span class="agent-option-title">Анна</span><small>Главный агент · сложные задачи, фото и видео</small><span class="agent-option-status">Выбрана</span></button><button type="button" role="radio" aria-checked="false" data-agent="mark" onclick="selectAgent('mark')"><span class="agent-option-title">Марк</span><small>Повседневные задачи, быстрые ответы и анализ фото</small><span class="agent-option-status">Выбрать</span></button></div>
     </div>
+    <span id="composerAgentCaption" class="visually-hidden" aria-live="polite">Анна · фото, видео и файлы</span>
   </div>
   <div class="composer-input-row">
     <div class="media-picker">
