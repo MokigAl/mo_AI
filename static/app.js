@@ -120,6 +120,7 @@ function applyTheme(theme){const selected=theme==='light'?'light':'dark';if(docu
 function applyAgentUI(){
  const a=userSettings.agent==='mark'?'mark':'anna',name=a==='mark'?'Марк':'Анна';
  document.documentElement.dataset.agent=a;
+ window.dispatchEvent(new CustomEvent('moai:agent-change',{detail:{agent:a}}));
  const mediaPicker=$('photoAttachBtn')?.closest('.media-picker');if(mediaPicker)mediaPicker.hidden=a!=='anna';
  const legacyVideo=$('videoBtn');if(legacyVideo)legacyVideo.hidden=a!=='anna';
  const badge=$('agentBadge');
