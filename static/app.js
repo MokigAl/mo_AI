@@ -881,7 +881,7 @@ async function refreshEmergencyCenter(){
   emergencyOverviewData=data;
   const checked=data.last_checked_at?window.moAIi18n?.formatDate(data.last_checked_at*1000):'неизвестно';
   $('emergencyStatus').textContent=emergencyText('lastChecked','Последняя проверка')+': '+(checked||emergencyText('unknownTime','время пока недоступно'))+' · '+(data.region||emergencyText('generalMessages','Россия · общие сообщения'));
-  $('emergencyMapNote').textContent=data.map_note||'';
+  $('emergencyMapNote').textContent=emergencyText('mapDisclaimer',data.map_note||'');
   renderEmergencyEvents(data.items||[]);renderEmergencySources(data.sources||[]);renderEmergencyMap(data.items||[]);
   const pushEnabled=!!data.notifications_enabled&&!!data.push_subscribed;
   $('emergencyPushButton').textContent=pushEnabled?emergencyText('pushDisable','Отключить push-уведомления'):(data.push_ready?emergencyText('pushEnable','Включить push-уведомления'):emergencyText('pushNotReady','Push-уведомления не настроены'));
