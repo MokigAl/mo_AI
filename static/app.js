@@ -697,9 +697,16 @@ async function send(e){
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length&&!selectedDocuments.length)return;
  if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
- const requestChatId=currentChat,requestOpenToken=chatOpenToken;\n const previousMedia=requestChatId?(chatMediaContext.get(requestChatId)||[]):[];\n const mediaForRequest=(selectedImages.length?[...previousMedia,...selectedImages]:previousMedia).slice(-6);\n const reusingMedia=!selectedImages.length&&previousMedia.length>0;\n const hasVideoFrames=mediaForRequest.some(item=>item.fromVideo);const frameTimes=mediaForRequest.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(reusingMedia?'\\n\\nУчитывай также фото или кадры видео, которые пользователь отправлял ранее в этом чате.':'')+(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
- const requestImages=selectedImages.map(item=>item.data),requestDocuments=selectedDocuments.map(item=>({...item}));
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
+ const previousMedia=requestChatId?(chatMediaContext.get(requestChatId)||[]):[];
+ const mediaForRequest=(selectedImages.length?[...previousMedia,...selectedImages]:previousMedia).slice(-6);
+ const reusingMedia=!selectedImages.length&&previousMedia.length>0;
+ const hasVideoFrames=mediaForRequest.some(item=>item.fromVideo);
+ const frameTimes=mediaForRequest.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');
+ const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))
+  +(reusingMedia?'\n\nУчитывай также фото или кадры видео, которые пользователь отправлял ранее в этом чате.':'')
+  +(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
+ const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=selectedDocuments.map(item=>({...item}));
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
  const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):''));
  if(requestImages.length&&userWrap){
