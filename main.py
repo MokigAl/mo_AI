@@ -878,10 +878,17 @@ def detect_message_language(message, fallback="ru"):
     if re.search(r"[\u0900-\u097f]", value):
         return "hi"
     if re.search(r"[\u0400-\u04ff]", value):
-        if re.search(r"[ўЎіІ]", value) or re.search(r"\b(што|гэта|дзякуй|калі|яны)\b", value, re.I):
+        if re.search(r"[ўЎ]", value) or re.search(r"\b(што|гэта|дзякуй|калі|яны|сёння|добры|дзень|робіш|маю|хачу)\b", value, re.I):
             return "be"
-        if re.search(r"[ґҐєЄїЇ]", value):
+        if re.search(r"[ґҐєЄїЇіІ]", value):
             return "uk"
+        if detect_language and len(value) >= 14:
+            try:
+                script_language = detect_language(value)
+                if script_language in {"be", "uk"}:
+                    return script_language
+            except Exception:
+                pass
         return "ru"
     if detect_language and len(value) >= 4:
         try:
