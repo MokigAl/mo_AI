@@ -194,7 +194,7 @@ test('agent switcher persists selection and updates the active agent UI', async 
       }) });
     }
   });
-  await expect(page.locator('#agentMenu')).toHaveJSProperty('parentElement', await page.locator('body').elementHandle());
+  expect(await page.locator('#agentMenu').evaluate(el => el.parentElement === document.body)).toBe(true);
   await page.locator('#agentBadge').click();
   await expect(page.locator('#agentMenu')).toBeVisible();
   await page.locator('#agentMenu [data-agent="mark"]').click();
