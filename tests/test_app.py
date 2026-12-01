@@ -414,10 +414,11 @@ def test_frontend_api_handles_proxy_html_errors_without_exposing_markup():
     assert "const api=window.moAIApi" in app_bundle
     assert "window.moAIMarkdown={renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}" in markdown
     assert "raw.slice(0,180)" not in frontend
-    glass = (root / "static" / "liquid-glass.css").read_text(encoding="utf-8")
-    assert ".side{position:fixed!important}" in glass
-    assert ".top{position:sticky!important;top:0}" in glass
-    assert "padding-bottom:78px" not in glass
+    styles = "".join((root / "static" / path).read_text(encoding="utf-8") for path in ("app.css", "app-experience.css", "moai-premium.css"))
+    assert ".side{position:fixed!important}" in styles
+    assert ".top{position:sticky!important;top:0}" in styles
+    assert "padding-bottom:78px" not in styles
+    assert 'href="/static/moai-premium.css?v=' in (root / "static" / "index.html").read_text(encoding="utf-8")
 
 
 def test_health_endpoint_checks_database(client):
@@ -1090,7 +1091,7 @@ def test_agent_picker_has_one_media_button_and_clear_provider_learning_truth():
     root = Path(__file__).resolve().parents[1]
     html = (root / "static" / "index.html").read_text(encoding="utf-8")
     app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
-    css = (root / "static" / "app-refresh.css").read_text(encoding="utf-8")
+    css = (root / "static" / "moai-premium.css").read_text(encoding="utf-8")
     backend = (root / "main.py").read_text(encoding="utf-8")
 
     assert 'id="photoAttachBtn"' in html
@@ -1098,8 +1099,10 @@ def test_agent_picker_has_one_media_button_and_clear_provider_learning_truth():
     assert 'id="photoGalleryBtn"' not in html
     assert 'id="mediaMenu"' in html
     assert "function toggleMediaMenu" in app_js
-    assert ".composer .agent-picker-button{display:grid!important" in css
+    assert ".agent-picker-button{display:inline-flex!important" in css
     assert ".agent-option-status" in css
+    assert ".agent-picker-name" in css
+    assert 'id="galleryMediaInput"' in html
     assert "def provider_disclosure(agent: str)" in backend
     assert "не говори, что moAI совсем не учится" in backend
     assert "закрытой базы данных OpenAI" in backend
