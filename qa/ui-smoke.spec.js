@@ -259,9 +259,12 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await page.locator('#agentMenu [data-agent="mark"]').click();
   await expect.poll(() => savedAgent).toBe('mark');
   await expect(page.locator('#agentBadge')).toContainText('Марк');
-  await expect(page.locator('#composerAgentCaption')).toContainText('текстовый режим');
-  await expect(page.locator('.composer .media-picker')).toBeHidden();
-  await expect(page.locator('#photoAttachBtn')).toBeHidden();
+  await expect(page.locator('#composerAgentCaption')).toContainText('только фото');
+  await expect(page.locator('.composer .media-picker')).toBeVisible();
+  await expect(page.locator('#photoAttachBtn')).toBeVisible();
+  await expect(page.locator('#fileInput')).toBeDisabled();
+  await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeHidden();
+  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', 'image/*');
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
   await expect(page.locator('#galleryDescription')).toContainText('Режим просмотра');
@@ -314,14 +317,25 @@ test('composer has a compact plus menu and supports text files', async ({ page }
 });
 
 
-test('photo picker accepts video and media controls stay Anna-only', async ({ page }) => {
-  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', /video/);
+test('attachment menu gives Mark photos only and Anna full media access', async ({ page }) => {
   await page.locator('#agentBadge').click();
   await page.locator('#agentMenu [data-agent="mark"]').click();
-  await expect(page.locator('.composer .media-picker')).toBeHidden();
+  await expect(page.locator('#photoAttachBtn')).toBeVisible();
+  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', 'image/*');
+  await expect(page.locator('#cameraInput')).toHaveAttribute('accept', 'image/*');
+  await expect(page.locator('#fileInput')).toBeDisabled();
+  await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeHidden();
+  await page.locator('#photoAttachBtn').click();
+  await expect(page.locator('#mediaMenu')).toBeVisible();
+  await expect(page.locator('#mediaMenu [data-media-action="camera"]')).toBeVisible();
+  await expect(page.locator('#mediaMenu [data-media-action="photos"]')).toBeVisible();
+  await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeHidden();
+  await page.locator('#photoAttachBtn').click();
   await page.locator('#agentBadge').click();
   await page.locator('#agentMenu [data-agent="anna"]').click();
-  await expect(page.locator('.composer .media-picker')).toBeVisible();
+  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', /video/);
+  await expect(page.locator('#fileInput')).toBeEnabled();
+  await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeVisible();
 });
 
 
