@@ -102,8 +102,8 @@ const UI={
     node.textContent=message;node.classList.add('visible');clearTimeout(this.toastTimer);this.toastTimer=setTimeout(()=>node.classList.remove('visible'),2200);
   },
   createGallery(){
-    const sidebar=$('sidebar');if(!sidebar||!$('chatList')||$('moaiGalleryScreen'))return;
-    const screen=document.createElement('section');screen.id='moaiGalleryScreen';screen.className='moai-gallery-screen experience-hidden';screen.setAttribute('aria-label','Медиаархив moAI');
+    const mount=$('gallerySettingsMount');if(!mount||$('moaiGalleryScreen'))return;
+    const screen=document.createElement('section');screen.id='moaiGalleryScreen';screen.className='moai-gallery-screen settings-card';screen.setAttribute('aria-label','Медиаархив moAI');
     const head=document.createElement('header');head.className='moai-gallery-head';
     const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.id='galleryDescription';desc.textContent='Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
@@ -113,7 +113,7 @@ const UI={
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
     [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
     const grid=document.createElement('div');grid.id='moaiGalleryGrid';grid.className='moai-gallery-grid';
-    screen.append(head,filters,grid);const footer=sidebar.querySelector('.side-footer');sidebar.insertBefore(screen,footer||null);this.renderGallery();
+    screen.append(head,filters,grid);mount.append(screen);this.renderGallery();
   },
   renderGallery(){
     const grid=$('moaiGalleryGrid');if(!grid)return;grid.replaceChildren();
@@ -183,26 +183,18 @@ const UI={
     panel.append(card);
   }};
 const Router={
-  current:'chat',archiveTab:'chats',
+  current:'chat',
   setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
-  setArchiveTab(tab){
-    const requested=tab==='media'?'media':'chats',selected=requested,media=selected==='media';this.archiveTab=selected;
-    $('archiveTabs')?.querySelectorAll('[data-archive-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.archiveTab===selected?'page':'false'));
-    $('chatList')?.classList.toggle('experience-hidden',media);$('chatSearch')?.classList.toggle('experience-hidden',media);$('archiveNewChat')?.classList.toggle('experience-hidden',media);
-    $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);const archiveHeading=$('archiveListTitle');if(archiveHeading)archiveHeading.textContent=media?'Медиафайлы':'Недавние чаты';$('chatSearch')?.setAttribute('aria-label',media?'Поиск по архиву чатов':'Поиск по архиву');
-    if(media)UI.renderGallery();this.setActive(media?'gallery':'chat');
-    window.dispatchEvent(new CustomEvent('moai:archive-tab',{detail:{tab:selected}}));
-  },
   go(view){
-    const allowed=['chat','history','gallery','memory','settings'];if(!allowed.includes(view))view='chat';
-    $('settingsOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
+    const allowed=['chat','history','memory','settings','profile'];if(!allowed.includes(view))view='chat';
+    $('settingsOverlay')?.classList.add('hidden');$('profileOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
+    if(view==='profile'){this.current='profile';if(typeof window.openProfile==='function')window.openProfile();this.setActive('profile');return}
     if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
-    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('chat');return}
-    if(view==='gallery'){if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.current='gallery';this.setArchiveTab('media');this.setActive('gallery');return}
+    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('chat');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
-    this.setArchiveTab('chats');$('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
+    $('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
   }
 };
@@ -224,11 +216,7 @@ const App={
       const description=$('galleryDescription');if(description)description.textContent=agent==='mark'?'Режим просмотра. Добавлять, удалять и очищать медиа может только Анна.':'Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';
       UI.renderGallery();
     });
-    window.addEventListener('moai:history-toggle',event=>{
-      if(event.detail?.open){Router.current='history';Router.setArchiveTab('chats')}
-      else if(Router.current==='history'||Router.current==='gallery'){Router.current='chat';Router.setArchiveTab('chats')}
-    });
-    $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
+    window.addEventListener('moai:history-toggle',event=>{if(event.detail?.open)Router.current='history';else if(Router.current==='history')Router.current='chat'});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
     document.addEventListener('keydown',event=>{
