@@ -271,7 +271,7 @@ function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboar
 async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings||userSettings;$('onboardingOverlay').classList.add('hidden')}catch(e){notify('Не удалось сохранить знакомство: '+e.message)}}
 function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
 function skipOnboarding(){finishOnboarding()}
-function closeSettings(){$('settingsOverlay').classList.add('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='chat')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
+function closeSettings(){$('settingsOverlay').classList.add('hidden');if(window.moAIExperience?.Router?.current==='settings')window.moAIExperience.Router.go('chat');}
 async function saveSettings(event){
  event.preventDefault();
  const previousAgent=userSettings.agent||'anna';
@@ -282,7 +282,7 @@ async function saveSettings(event){
   if(previousAgent!==userSettings.agent)await activateAgentChat(userSettings.agent);else applyAgentUI();
   $('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)
  }catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}
- finally{button.disabled=false}
+ finally{if(button)button.disabled=false}
 }
 function renderChats(){
  const q=($('chatSearch')?.value||'').trim().toLowerCase();
@@ -468,7 +468,7 @@ async function handleVideoSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if((userSettings.agent||'anna')!=='anna'){notify('Анализ видео доступен только Анне.');return}
  if(!file.type.startsWith('video/')){notify('Выбери видеофайл.');return}
- const button=$('videoBtn');button.disabled=true;
+ const button=$('photoAttachBtn');if(button)button.disabled=true;
  try{selectedImages=await extractVideoFrames(file);renderSelectedImages()}
  catch(error){notify(error.message)}finally{button.disabled=false}
 }
@@ -477,12 +477,12 @@ async function handleFileSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if(file.type.startsWith('image/')){await handleImageSelection({target:{files:[file],value:''}});return}
  if(file.type.startsWith('video/')){await handleVideoSelection({target:{files:[file],value:''}});return}
- const isText=/^text\\//i.test(file.type)||/\\.(txt|md|csv|json)$/i.test(file.name);
+ const isText=/^text\//i.test(file.type)||/\.(txt|md|csv|json)$/i.test(file.name);
  if(!isText){notify('Поддерживаются изображения, видео и текстовые файлы TXT, MD, CSV, JSON.');return}
  if(file.size>256*1024){notify('Текстовый файл должен быть не больше 256 КБ.');return}
  try{
   const content=(await file.text()).slice(0,6200);
-  const block='\\n\\nСодержимое файла «'+file.name+'»:\\n'+content;
+  const block='\n\nСодержимое файла «'+file.name+'»:\n'+content;
   const prompt=$('prompt'),next=prompt.value.trim()+block;
   if(next.length>7900){notify('Сообщение с файлом превышает допустимую длину. Сократи текст или начни новый запрос.');return}
   prompt.value=next;resizeComposer();prompt.focus();notify('Текст файла добавлен в сообщение.');
