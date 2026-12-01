@@ -151,12 +151,13 @@ test('archive opens chat history and never leaves the attachment gallery visible
   await expect(page.locator('#sidebar')).toBeVisible();
   await expect(page.locator('#chatList')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
-  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
-  await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
-  await page.locator('#liquidGlassDock [data-view="archive"]').click();
-  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  await expect(page.locator('#chatList')).toHaveClass(/experience-hidden/);
+  await page.locator('#archiveTabs [data-archive-tab="chats"]').click();
+  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
   await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
+  await expect(page.locator('#liquidGlassDock [data-view="gallery"]')).toHaveCount(0);
 });
 
 test('photo and video attachments share one gallery with working filters', async ({ page }) => {
@@ -169,7 +170,8 @@ test('photo and video attachments share one gallery with working filters', async
     Object.defineProperty(input, 'files', { configurable: true, value: transfer.files });
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
-  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(2);
   await expect(page.locator('#moaiGalleryGrid')).toContainText('Фото');
   await expect(page.locator('#moaiGalleryGrid')).toContainText('Видео');
@@ -208,4 +210,21 @@ test('agent switcher persists selection and updates the active agent UI', async 
   await page.locator('#agentMenu [data-agent="anna"]').click();
   await expect.poll(() => savedAgent).toBe('anna');
   await expect(page.locator('#agentBadge')).toContainText('Анна');
+});
+
+
+test('composer plus menu exposes camera, photos/video and files; Mark has no media controls', async ({ page }) => {
+  await page.locator('#photoAttachBtn').click();
+  await expect(page.locator('#mediaMenu')).toBeVisible();
+  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(3);
+  await expect(page.locator('#mediaMenu')).toContainText('Камера');
+  await expect(page.locator('#mediaMenu')).toContainText('Фотографии и видео');
+  await expect(page.locator('#mediaMenu')).toContainText('Файлы');
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="mark"]').click();
+  await expect(page.locator('#photoAttachBtn').locator('..')).toBeHidden();
+  await expect(page.locator('#videoBtn')).toHaveCount(0);
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="anna"]').click();
+  await expect(page.locator('#photoAttachBtn').locator('..')).toBeVisible();
 });
