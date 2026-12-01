@@ -97,9 +97,9 @@ def parse_publication_time(value, timezone_name=None):
         pass
     if not timezone_name:
         return None
-    match = re.search(r"(\${token}{1,2})\${token}+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\${token}+(\${token}{4})(?:\${token}*г\${token}?)?[, ]+?(\${token}{1,2}):(\${token}{2})", raw, re.I)
+    match = re.search(r"(\d{1,2})\s+(января|февраля|марта|апреля|мая|июня|июля|августа|сентября|октября|ноября|декабря)\s+(\d{4})(?:\s*г\.?)?[, ]+?(\d{1,2}):(\d{2})", raw, re.I)
     if not match:
-        match = re.search(r"(\${token}{1,2})[.]([0-9]{1,2})[.](\${token}{4})\${token}+(\${token}{1,2}):(\${token}{2})", raw)
+        match = re.search(r"(\d{1,2})[.]([0-9]{1,2})[.](\d{4})\s+(\d{1,2}):(\d{2})", raw)
         if not match:
             return None
         day, month, year, hour, minute = map(int, match.groups())
