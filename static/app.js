@@ -608,10 +608,10 @@ function parseTimerCommand(text){
  if(cancel&&!/^(все|всё|таймеры)$/i.test(cancel[1]))return {cancelLabel:cancel[1].trim()};
  const match=raw.match(/(?:таймер(?:\s+на)?|напомни\s+через)\s+(\d+)\s*(секунд(?:у|ы)?|сек|минут(?:у|ы)?|мин|час(?:а|ов)?|ч)(?:\s*[-—:,]?\s*(.*))?/i);
  if(!match)return null;
- const amount=Math.max(1,Math.min(10080,Number(match[1]))),unit=match[2].toLowerCase();
+ const amount=Math.max(1,Number(match[1])),unit=match[2].toLowerCase();
  const multiplier=/^(сек|секунд)/.test(unit)?1000:/^(мин|минут)/.test(unit)?60000:3600000;
- const label=(match[3]||(/помодоро/i.test(raw)?'Помодоро':'Таймер')).trim().slice(0,120);
- return {duration:amount*multiplier,label};
+ const label=(match[3]||(/помодоро/i.test(raw)?'Помодоро':'Таймер')).replace(/^[\\s—–,:-]+/,'').trim().slice(0,120);
+ return {duration:Math.min(7*24*60*60*1000,amount*multiplier),label};
 }
 async function handleTimerCommand(text){
  const parsed=parseTimerCommand(text);if(!parsed)return false;
