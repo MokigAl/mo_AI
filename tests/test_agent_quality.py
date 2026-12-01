@@ -13,7 +13,8 @@ def test_response_depth_has_three_distinct_levels():
     assert "КРАТКИЙ РЕЖИМ" in concise
     assert "ОБЫЧНЫЙ РЕЖИМ" in balanced
     assert "ПОДРОБНЫЙ РЕЖИМ" in detailed
-    assert len(detailed) > len(concise)
+    assert "предпосылки" in detailed
+    assert "1–5 предложений" in concise
 
 
 def test_response_depth_respects_agent_identity():
