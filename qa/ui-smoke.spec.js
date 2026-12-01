@@ -88,7 +88,7 @@ test('desktop archive and settings use the same full-page visual system', async 
 test('switching dock destinations closes every previous overlay and drawer', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
-  await page.locator('#historyButton').click();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
   await expect(page.locator('#settingsOverlay')).toBeHidden();
   await expect(page.locator('#sidebar')).toHaveClass(/mobile-open/);
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
@@ -148,7 +148,7 @@ test('premium design system loads last and keeps the dock visible', async ({ pag
 });
 
 
-test('archive contains chats and a nested media tab; dock has no gallery destination', async ({ page }) => {
+test('history contains chats and media; gallery also has a dock destination', async ({ page }) => {
   await expect(page.locator('#liquidGlassDock [data-view="gallery"]')).toHaveCount(1);
   await page.locator('#historyButton').click();
   await expect(page.locator('#app')).toHaveClass(/archive-view/);
@@ -281,7 +281,7 @@ test('archive and settings expose the refreshed premium grouping', async ({ page
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('.settings-eyebrow')).toBeVisible();
   await expect(page.locator('.settings-profile-card')).toBeVisible();
-  await page.locator('[data-settings-tab="personalization"]').click();
+  await expect(page.locator('#settingInstructions')).toBeVisible();
   await expect(page.locator('.settings-behavior-card')).toBeVisible();
   await expect(page.locator('#settingInstructions')).toBeVisible();
 });
