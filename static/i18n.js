@@ -55,6 +55,14 @@
   promptPlaceholderKeys.forEach((key,index)=>{dictionaries[locale][key]=values[index]});
  });
 
+
+ const navKeys=["navLabel","navChat","navSettings","navProfile"];
+ const navPacks={"ru":["Навигация moAI","Чат","Настроить","Профиль"],"en":["moAI navigation","Chat","Configure","Profile"],"zh-CN":["moAI 导航","聊天","设置","个人资料"],"be":["Навігацыя moAI","Чат","Налады","Профіль"],"es":["Navegación de moAI","Chat","Configurar","Perfil"],"fr":["Navigation moAI","Discussion","Configurer","Profil"],"de":["moAI-Navigation","Chat","Konfigurieren","Profil"],"pt":["Navegação moAI","Chat","Configurar","Perfil"],"ja":["moAI ナビゲーション","チャット","設定","プロフィール"],"ko":["moAI 탐색","채팅","설정","프로필"],"ar":["تنقل moAI","الدردشة","الإعدادات","الملف الشخصي"],"hi":["moAI नेविगेशन","चैट","कॉन्फ़िगर करें","प्रोफ़ाइल"],"tr":["moAI gezinme","Sohbet","Yapılandır","Profil"],"it":["Navigazione moAI","Chat","Configura","Profilo"],"pl":["Nawigacja moAI","Czat","Konfiguruj","Profil"],"uk":["Навігація moAI","Чат","Налаштувати","Профіль"],"kk":["moAI навигациясы","Чат","Баптау","Профиль"],"uz":["moAI navigatsiyasi","Chat","Sozlash","Profil"],"az":["moAI naviqasiyası","Söhbət","Tənzimlə","Profil"],"nl":["moAI-navigatie","Chat","Configureren","Profiel"],"sv":["moAI-navigering","Chatt","Konfigurera","Profil"],"da":["moAI-navigation","Chat","Konfigurer","Profil"],"fi":["moAI-navigointi","Keskustelu","Määritä","Profiili"],"no":["moAI-navigasjon","Chat","Konfigurer","Profil"],"cs":["Navigace moAI","Chat","Nastavení","Profil"],"ro":["Navigare moAI","Chat","Configurare","Profil"],"el":["Πλοήγηση moAI","Συνομιλία","Ρυθμίσεις","Προφίλ"],"he":["ניווט moAI","צ׳אט","הגדרות","פרופיל"],"id":["Navigasi moAI","Chat","Pengaturan","Profil"],"th":["การนำทาง moAI","แชต","ตั้งค่า","โปรไฟล์"],"vi":["Điều hướng moAI","Trò chuyện","Cấu hình","Hồ sơ"]};
+ Object.entries(navPacks).forEach(([locale,values])=>{
+  dictionaries[locale]=dictionaries[locale]||{...dictionaries.en};
+  navKeys.forEach((key,index)=>{dictionaries[locale][key]=values[index]});
+ });
+
  let current='ru';
  function detect(){
   const raw=(navigator.language||'ru').toLowerCase();
