@@ -170,37 +170,11 @@ $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.5.0';
 const onboardingSteps=[
- ['Добро пожаловать в moAI Social','Твоя площадка для публикаций, общения и новых знакомств.'],
- ['Главная лента','Смотри публикации людей, на которых подписан, и делись своими новостями.'],
- ['Твои чаты','В мессенджере можно общаться с Анной и Марком. Личные и групповые чаты с людьми будут добавляться отдельно.'],
- ['Твой профиль','Настрой страницу, выбери открытый или закрытый профиль и управляй подписками.'],
- ['Настройки и приватность','Управляй оформлением, персонализацией и памятью в настройках профиля.']
-];
-function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
-function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
-async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings;$('onboardingOverlay').classList.add('hidden');}catch(e){alert('Не удалось сохранить обучение: '+e.message)}}
-function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
-function skipOnboarding(){finishOnboarding()}
-function closeSettings(){$('settingsOverlay').classList.add('hidden')}
-async function saveSettings(event){
- event.preventDefault();
- const previousAgent=userSettings.agent||'anna';
- const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};
- const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
- try{
-  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings;applyTheme(userSettings.theme);
-  if(previousAgent!==userSettings.agent)await activateAgentChat(userSettings.agent);else applyAgentUI();
-  $('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)
- }catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}
- finally{button.disabled=false}
-}
-function renderChats(){
- const q=($('chatSearch')?.value||'').trim().toLowerCase();
- const visible=allChats.filter(c=>c.search_match||!q||(c.title||'').toLowerCase().includes(q));
- const fragment=document.createDocumentFragment();
- const groups=[
-  {id:'anna',name:'Анна',kind:'Главный агент'},
-  {id:'mark',name:'Марк',kind:'Обычный'}
+  ['Добро пожаловать в moAI','Твоя AI-платформа с Анной и Марком.'],
+  ['Твои чаты','Общайся с ИИ-агентами и продолжай диалоги в любое время.'],
+  ['Архив','Сохранённые чаты и поиск по истории собраны в одном месте.'],
+  ['Твой аккаунт','Управляй профилем и безопасностью в настройках.'],
+  ['Персонализация','Настрой внешний вид и поведение moAI под себя.']
  ];
  groups.forEach(group=>{
   const chats=visible.filter(c=>(c.agent||'mark')===group.id);
