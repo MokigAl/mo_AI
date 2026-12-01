@@ -79,6 +79,46 @@ def test_failed_model_call_does_not_create_empty_chat(client):
     assert client.get("/api/chats").json() == []
 
 
+
+def test_stream_chat_returns_sse_and_persists_completed_messages(client, monkeypatch):
+    register_account(client, "stream_user")
+    monkeypatch.setattr(main, "anna_provider_config", lambda: ("https://provider.test/v1", "test-key", "test-model"))
+
+    async def fake_stream(messages, model, agent):
+        assert agent == "anna"
+        assert model == "test-model"
+        yield "Привет"
+        yield ", мир!"
+
+    monkeypatch.setattr(main, "stream_model_completion", fake_stream)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Поздоровайся", "agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert 'event: token\\ndata: {"text": "Привет"}' in response.text
+    assert 'event: done\\ndata:' in response.text
+    assert '"answer": "Привет, мир!"' in response.text
+    with main.db() as con:
+        rows = con.execute("SELECT role, content FROM messages ORDER BY id").fetchall()
+    assert [(row["role"], row["content"]) for row in rows] == [
+        ("user", "Поздоровайся"),
+        ("assistant", "Привет, мир!"),
+    ]
+
+
+def test_stream_chat_rejects_cross_origin_requests(client):
+    register_account(client, "stream_csrf")
+    response = client.post(
+        "/api/chat/stream",
+        headers={"Origin": "https://attacker.example"},
+        json={"message": "Привет", "agent": "anna"},
+    )
+    assert response.status_code == 403
+
+
 def test_chat_is_private_to_its_owner(client):
     first = register_account(client, "owner_user")
     assert first.status_code == 200
@@ -384,6 +424,10 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert "--accent:#0A84FF" in stylesheet.text or "--accent:#007AFF" in stylesheet.text
     assert "async function send" in script.text
     assert "timeoutMs=30000" in api_client.text
+    assert "async function apiStream" in api_client.text
+    assert "TextDecoder" in api_client.text
+    assert "window.moAIApiStream=apiStream" in api_client.text
+    assert "apiStream('/api/chat/stream'" in script.text
     assert "renderMarkdown(source)" in markdown.text
     assert "timeoutMs:100000" in script.text
 
