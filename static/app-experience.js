@@ -46,17 +46,18 @@ const Store={
   },
   async addFiles(files){
     if(document.documentElement.dataset.agent==='mark')return;
-    const added=[];
+    const added=[];let totalBytes=this.attachments.reduce((sum,item)=>sum+(item.size||0),0);
     for(const file of Array.from(files||[])){
       if(!file||(!/^image\//.test(file.type)&&!/^video\//.test(file.type)))continue;
       if(file.size>25*1024*1024){UI.toast('Файл «'+(file.name||'без названия')+'» больше 25 МБ и не добавлен в галерею');continue}
+      if(totalBytes+file.size>150*1024*1024){UI.toast('Лимит галереи — 150 МБ на аккаунт. Удали часть файлов и попробуй снова.');continue}
       if(this.attachments.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue;
       let url;try{url=URL.createObjectURL(file)}catch{continue}
       const id=this.nextId++,key=this.owner?this.owner+':'+id:null;
       const item={id,file,url,name:file.name||'Без названия',size:file.size||0,lastModified:file.lastModified||Date.now(),type:file.type||'',key};
-      this.attachments.unshift(item);added.push(item);
+      this.attachments.unshift(item);added.push(item);totalBytes+=item.size;
     }
-    while(this.attachments.length>24){const old=this.attachments.pop();try{URL.revokeObjectURL(old.url)}catch{}if(old.key)this.deleteRecord(old.key).catch(()=>{})}
+    while(this.attachments.length>24){const old=this.attachments.pop();totalBytes-=old.size||0;try{URL.revokeObjectURL(old.url)}catch{}if(old.key)this.deleteRecord(old.key).catch(()=>{})}
     UI.renderGallery();
     const owner=this.owner,epoch=this.ownerEpoch;
     if(owner&&added.length){
@@ -104,7 +105,7 @@ const UI={
     const sidebar=$('sidebar');if(!sidebar||!$('chatList')||$('moaiGalleryScreen'))return;
     const screen=document.createElement('section');screen.id='moaiGalleryScreen';screen.className='moai-gallery-screen experience-hidden';screen.setAttribute('aria-label','Медиаархив moAI');
     const head=document.createElement('header');head.className='moai-gallery-head';
-    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';copy.append(title,desc);
+    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.id='galleryDescription';desc.textContent='Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
     const add=document.createElement('button');add.id='galleryAddBtn';add.type='button';add.disabled=document.documentElement.dataset.agent==='mark';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
     const clear=document.createElement('button');clear.id='galleryClearBtn';clear.type='button';clear.disabled=document.documentElement.dataset.agent==='mark';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(clear.disabled||!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';clear.setAttribute('aria-label','Подтвердить очистку галереи');setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить';clear.setAttribute('aria-label','Очистить галерею')},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';clear.setAttribute('aria-label','Очистить галерею');Store.clear();this.toast('Галерея очищена')});clear.setAttribute('aria-label','Очистить галерею');
@@ -220,6 +221,7 @@ const App={
     window.addEventListener('moai:agent-change',event=>{
       const agent=event.detail?.agent||document.documentElement.dataset.agent||'anna';
       const addButton=$('galleryAddBtn'),clearButton=$('galleryClearBtn');if(addButton)addButton.disabled=agent==='mark';if(clearButton)clearButton.disabled=agent==='mark';
+      const description=$('galleryDescription');if(description)description.textContent=agent==='mark'?'Режим просмотра. Добавлять, удалять и очищать медиа может только Анна.':'Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';
       UI.renderGallery();
     });
     window.addEventListener('moai:history-toggle',event=>{
