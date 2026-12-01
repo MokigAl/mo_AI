@@ -141,3 +141,69 @@ test('premium design system loads last and keeps the dock visible', async ({ pag
   const radius = await page.locator('#liquidGlassDock').evaluate(el => getComputedStyle(el).borderRadius);
   expect(radius).not.toBe('0px');
 });
+
+
+test('archive opens chat history and never leaves the attachment gallery visible', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('#chatList')).toBeVisible();
+  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
+  await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
+  await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#app')).toHaveClass(/archive-view/);
+  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
+});
+
+test('photo and video attachments share one gallery with working filters', async ({ page }) => {
+  await page.locator('#galleryMediaInput').evaluate(input => {
+    const image = new File(['image'], 'photo.jpg', { type: 'image/jpeg' });
+    const video = new File(['video'], 'clip.mp4', { type: 'video/mp4' });
+    const transfer = new DataTransfer();
+    transfer.items.add(image);
+    transfer.items.add(video);
+    Object.defineProperty(input, 'files', { configurable: true, value: transfer.files });
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
+  await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(2);
+  await expect(page.locator('#moaiGalleryGrid')).toContainText('Фото');
+  await expect(page.locator('#moaiGalleryGrid')).toContainText('Видео');
+  await page.locator('[data-gallery-filter="image"]').click();
+  await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(1);
+  await expect(page.locator('#moaiGalleryGrid')).toContainText('photo.jpg');
+  await page.locator('[data-gallery-filter="video"]').click();
+  await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(1);
+  await expect(page.locator('#moaiGalleryGrid')).toContainText('clip.mp4');
+});
+
+test('agent switcher persists selection and updates the active agent UI', async ({ page }) => {
+  let savedAgent = null;
+  await page.route('**/api/settings', async route => {
+    if (route.request().method() === 'PATCH') {
+      savedAgent = route.request().postDataJSON().agent;
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: { agent: savedAgent, theme: 'dark' } }) });
+    } else {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        theme: 'dark', agent: 'anna', response_tone: 'natural', explanation_level: 'normal',
+        nickname: '', about: '', custom_instructions: '', response_style: 'friendly',
+        response_length: 'balanced', use_emojis: true, proactive: true,
+        web_search_enabled: true, onboarding_completed: true
+      }) });
+    }
+  });
+  expect(await page.locator('#agentMenu').evaluate(el => el.parentElement === document.body)).toBe(true);
+  await page.locator('#agentBadge').click();
+  await expect(page.locator('#agentMenu')).toBeVisible();
+  await page.locator('#agentMenu [data-agent="mark"]').click();
+  await expect.poll(() => savedAgent).toBe('mark');
+  await expect(page.locator('#agentBadge')).toContainText('Марк');
+  await expect(page.locator('#messages .welcome h1')).toHaveText('Привет! Я Марк.');
+  await expect(page.locator('#prompt')).not.toBeFocused();
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="anna"]').click();
+  await expect.poll(() => savedAgent).toBe('anna');
+  await expect(page.locator('#agentBadge')).toContainText('Анна');
+});
