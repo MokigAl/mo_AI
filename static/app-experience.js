@@ -119,9 +119,16 @@ const Router={
   setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
   go(view){
     const allowed=['chat','gallery','history','memory','settings'];if(!allowed.includes(view))view='chat';
+    // A route change is exclusive: never leave a previous drawer or modal stacked underneath.
+    $('settingsOverlay')?.classList.add('hidden');
+    $('memoryOverlay')?.classList.add('hidden');
+    $('memoryEditOverlay')?.classList.add('hidden');
+    $('agentMenu')?.classList.add('hidden');
+    $('mediaMenu')?.classList.add('hidden');
+    if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
-    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('memory');return}
-    if(view==='history'){this.go('chat');if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('history');return}
+    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('archive');return}
+    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('archive');return}
     const messages=$('messages'),composer=$('chatForm'),preview=$('imagePreview'),gallery=$('moaiGalleryScreen');
     if(view==='gallery'){
       if(this.current!=='gallery')Store.previousTitle=$('chatTitle')?.textContent||'Новый чат';
