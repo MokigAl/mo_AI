@@ -54,6 +54,8 @@ def test_alert_classification_distinguishes_warning_urgent_and_all_clear():
     from emergency_monitor import classify_alert, is_alert_text
     assert is_alert_text("Экстренное предупреждение о сильном ветре")
     assert classify_alert("Объявлена ракетная опасность") == "urgent"
+    assert classify_alert("Экстренное предупреждение о сильном ветре") == "warning"
+    assert classify_alert("Пожар в жилом доме") == "info"
     assert classify_alert("Отбой ракетной опасности") == "ended"
 
 
