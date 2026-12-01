@@ -2150,3 +2150,6 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .location-setting-row{align-items:flex-start}
  .settings-quick-actions{display:grid;grid-template-columns:1fr}
 }
+
+.settings-memory-card>.secondary{margin-top:14px;min-height:40px}
+.settings-memory-card .location-setting-row{padding-bottom:4px}
