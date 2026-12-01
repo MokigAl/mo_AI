@@ -141,11 +141,11 @@ function applyAgentUI(){
  if(badge){
   badge.dataset.agent=a;
   badge.innerHTML=iconSvg('agents')+'<span class="agent-picker-name">'+name+'</span><span class="agent-picker-dot"></span><span class="agent-picker-chevron" aria-hidden="true">⌄</span>';
-  badge.setAttribute('aria-label','Выбрать агента. Сейчас: '+name);
-  badge.title='Выбрать агента · '+name;
+  badge.setAttribute('aria-label',uiText('agentSelect','Выбрать агента. Сейчас: ')+name);
+  badge.title=uiText('agentSelect','Выбрать агента. Сейчас: ')+name;
  }
  $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Спроси Марка или добавь фото…';
-  const caption=$('composerAgentCaption');if(caption)caption.textContent=a==='anna'?'Анна · фото, видео и файлы':'Марк · только фото';
+  const caption=$('composerAgentCaption');if(caption)caption.textContent=uiText(a==='anna'?'composerAnna':'composerMark',a==='anna'?'Анна · фото, видео и файлы':'Марк · только фото');
   if(a!=='anna'){toggleMediaMenu(false);clearSelectedImages()}
  document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>{
   const selected=button.dataset.agent===a;
