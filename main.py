@@ -39,6 +39,8 @@ TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "").strip()
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
 TURNSTILE_ALLOWED_HOSTNAMES = {host.strip().lower() for host in os.getenv("TURNSTILE_ALLOWED_HOSTNAMES", "my-ai-cloud-uodc.onrender.com,my-ai-cloud-1.onrender.com").split(",") if host.strip()}
 MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "openai/gpt-oss-120b").strip()
+# Dedicated vision model for Mark; the normal text model remains unchanged.
+MARK_VISION_MODEL = os.getenv("MARK_VISION_MODEL", "qwen/qwen3.8-27b").strip()
 # Anna prefers the private moAI inference server, then Gemini, then Z.AI.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
 MOAI_MODEL_API_KEY = os.getenv("MOAI_MODEL_API_KEY", "").strip()
@@ -1938,8 +1940,6 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     agent = data.agent or stored_agent
     if agent not in {"mark", "anna"}:
         raise HTTPException(status_code=422, detail="Этот ИИ-агент больше не доступен. Выбери Анну или Марка.")
-    if agent == "mark" and data.images:
-        raise HTTPException(status_code=422, detail="Марк работает с текстом. Для анализа фото и видео выбери Анну.")
     validated_images = []
     for image_data in data.images:
         match = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data or "")
@@ -2115,7 +2115,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             "Помогай с вопросами, объяснениями, учёбой, идеями, планированием, текстами и творческими задачами. "
             "Отвечай ясно и по существу, обычно кратко, но не упускай важные детали. "
             "Не отправляй пользователя к Анне автоматически: сначала постарайся решить задачу в пределах своих возможностей. "
-            "Если задача действительно требует более глубокого анализа, сложного кода или мультимодального разбора, объясни ограничение и предложи подходящий следующий шаг. "
+            "Ты можешь анализировать приложенные фотографии, но не обрабатываешь видео и документы. "
             "Уточняй только критически важные неизвестные детали; если можно безопасно продолжить с явным допущением, продолжай. "
             "Не выдумывай факты, источники, файлы, выполненные действия или доступ к инструментам."
         ),
@@ -2163,7 +2163,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         messages.append({"role": "user", "content": message})
 
     model_started = time.monotonic()
-    selected_model = anna_provider_config()[2] if agent == "anna" else MODEL_NAME
+    selected_model = anna_provider_config()[2] if agent == "anna" else (MARK_VISION_MODEL if validated_images else MODEL_NAME)
     if streaming:
         async def event_stream():
             answer_parts = []
