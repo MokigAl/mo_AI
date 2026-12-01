@@ -124,7 +124,10 @@ function applyAgentUI(){
  const a=userSettings.agent==='mark'?'mark':'anna',name=a==='mark'?'Марк':'Анна';
  document.documentElement.dataset.agent=a;
  window.dispatchEvent(new CustomEvent('moai:agent-change',{detail:{agent:a}}));
- const mediaPicker=$('photoAttachBtn')?.closest('.media-picker');if(mediaPicker)mediaPicker.hidden=a!=='anna';
+ const mediaPicker=$('photoAttachBtn')?.closest('.media-picker');if(mediaPicker){mediaPicker.hidden=false;mediaPicker.dataset.agent=a}
+ const galleryInput=$('galleryInput');if(galleryInput)galleryInput.accept=a==='anna'?'image/*,video/*':'image/*';
+ const fileInput=$('fileInput');if(fileInput)fileInput.disabled=a==='mark';
+ const fileAction=$('mediaMenu')?.querySelector('[data-media-action="files"]');if(fileAction)fileAction.hidden=a==='mark';
  const badge=$('agentBadge');
  if(badge){
   badge.dataset.agent=a;
@@ -132,8 +135,8 @@ function applyAgentUI(){
   badge.setAttribute('aria-label','Выбрать агента. Сейчас: '+name);
   badge.title='Выбрать агента · '+name;
  }
- $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Напиши сообщение Марку…';
-  const caption=$('composerAgentCaption');if(caption)caption.textContent=a==='anna'?'Анна · фото и видео':'Марк · текстовый режим';
+ $('prompt').placeholder=a==='anna'?'Спроси Анну или добавь фото/видео…':'Спроси Марка или добавь фото…';
+  const caption=$('composerAgentCaption');if(caption)caption.textContent=a==='anna'?'Анна · фото, видео и файлы':'Марк · только фото';
   if(a!=='anna'){toggleMediaMenu(false);clearSelectedImages()}
  document.querySelectorAll('#agentMenu button[data-agent]').forEach(button=>{
   const selected=button.dataset.agent===a;
@@ -235,17 +238,18 @@ function positionMediaMenu(){
 function toggleMediaMenu(force){
  const menu=$('mediaMenu'),button=$('photoAttachBtn');
  if(!menu||!button)return;
- if((userSettings.agent||'anna')!=='anna'){
-  menu.classList.add('hidden');button.setAttribute('aria-expanded','false');return;
- }
+ const agent=userSettings.agent==='mark'?'mark':'anna';
  const open=typeof force==='boolean'?force:menu.classList.contains('hidden');
  menu.classList.toggle('hidden',!open);button.setAttribute('aria-expanded',String(open));
- if(open){positionMediaMenu();menu.querySelector('[role="menuitem"]')?.focus()}
+ if(open){positionMediaMenu();menu.querySelector('[role="menuitem"]:not([hidden])')?.focus()}
 }
 function openMediaPicker(inputId){
- const menu=$('mediaMenu'),button=$('photoAttachBtn'),input=$(inputId);
+ const input=$(inputId),agent=userSettings.agent==='mark'?'mark':'anna';
+ const allowed=agent==='anna'||(agent==='mark'&&['cameraInput','galleryInput'].includes(inputId));
  toggleMediaMenu(false);
- if((userSettings.agent||'anna')!=='anna'||!input)return;
+ if(!allowed||!input)return;
+ if(agent==='mark'&&inputId==='galleryInput')input.accept='image/*';
+ if(agent==='anna'&&inputId==='galleryInput')input.accept='image/*,video/*';
  input.value='';
  input.click();
 }
@@ -467,7 +471,8 @@ function compressImage(file){
 async function handleImageSelection(event){
  const files=[...(event.target.files||[])];event.target.value='';
  if(!files.length)return;
- if((userSettings.agent||'anna')!=='anna'){notify('Фото и видео доступны только Анне.');return}
+ const agent=userSettings.agent==='mark'?'mark':'anna';
+ if(agent==='mark'&&files.some(file=>!file.type.startsWith('image/'))){notify('Марк может работать только с фотографиями.');return}
  const button=$('photoAttachBtn');if(button)button.disabled=true;
  try{
   for(const file of files){
@@ -520,6 +525,7 @@ async function handleVideoSelection(event){
 
 async function handleFileSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
+ if(userSettings.agent==='mark'){notify('Марк может работать только с фотографиями.');return}
  if(file.type.startsWith('image/')){await handleImageSelection({target:{files:[file],value:''}});return}
  if(file.type.startsWith('video/')){await handleVideoSelection({target:{files:[file],value:''}});return}
  const isText=/^text\//i.test(file.type)||/\.(txt|md|csv|json)$/i.test(file.name);
@@ -536,7 +542,7 @@ async function handleFileSelection(event){
 async function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
- if(requestAgent!=='anna'&&selectedImages.length){notify('Фото и видео доступны только Анне.');return}
+ if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length)return;
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
@@ -699,7 +705,15 @@ async function clearAllMemory(){
     window.addEventListener('resize',update,{passive:true});
   }
 })();
-$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('fileInput').addEventListener('change',handleFileSelection);$('photoAttachBtn').innerHTML=iconSvg('plus');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
+$('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('fileInput').addEventListener('change',handleFileSelection);
+$('photoAttachBtn').innerHTML=iconSvg('plus');
+$('photoAttachBtn').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();toggleMediaMenu()});
+$('mediaMenu')?.querySelectorAll('[data-media-action]').forEach(item=>item.addEventListener('click',event=>{
+ event.preventDefault();event.stopPropagation();
+ const inputId={camera:'cameraInput',photos:'galleryInput',files:'fileInput'}[item.dataset.mediaAction];
+ if(inputId)openMediaPicker(inputId);
+}));
+$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
 $('prompt').addEventListener('input',resizeComposer);$('prompt').addEventListener('focus',()=>{if(window.matchMedia('(max-width:760px)').matches)$('app').classList.add('keyboard-open');document.body.classList.add('keyboard-open')});$('prompt').addEventListener('blur',()=>{$('app').classList.remove('keyboard-open');document.body.classList.remove('keyboard-open')});$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
