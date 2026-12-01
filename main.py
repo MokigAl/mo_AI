@@ -2253,6 +2253,7 @@ def update_emergency_settings(data: EmergencySettingsUpdate, request: Request, u
 @app.post("/api/emergency/push-subscription")
 def save_emergency_push_subscription(data: EmergencyPushSubscription, request: Request, user=Depends(current_user)):
     check_same_origin(request)
+    enforce_rate_limit(f"emergency-push:{user['id']}", window_seconds=60, max_attempts=6)
     parsed = urlsplit(data.endpoint)
     if parsed.scheme != "https" or not parsed.hostname or not is_public_web_url(data.endpoint):
         raise HTTPException(status_code=422, detail="Недопустимый адрес push-сервиса.")
@@ -2287,6 +2288,7 @@ def delete_emergency_push_subscription(data: EmergencyPushDelete, request: Reque
 @app.post("/api/emergency/refresh")
 async def refresh_emergency_feed(request: Request, user=Depends(current_user)):
     check_same_origin(request)
+    enforce_rate_limit(f"emergency-refresh:{user['id']}", window_seconds=60, max_attempts=3)
     preferences = dict(DEFAULT_PERSONALIZATION)
     preferences.update(user.get("preferences") or {})
     region = str(preferences.get("emergency_region") or "")
