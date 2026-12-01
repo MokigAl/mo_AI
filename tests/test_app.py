@@ -518,8 +518,12 @@ def test_ios_keyboard_and_header_stability_rules():
     assert ".agent-menu{position:fixed" in css
     assert "position:sticky;top:0;z-index:25" in css
     assert "requestAnimationFrame" in js
-    assert "Math.abs(height-lastHeight)>=24" in js
-    assert "}else{\n    window.addEventListener('resize',update,{passive:true});\n  }" in js
+    assert "visualViewport" in js
+    assert "baselineHeight-height>120" in js
+    assert "Math.abs(height-lastHeight)>=1" in js
+    assert "Math.abs(top-lastTop)>=1" in js
+    assert "window.addEventListener('resize',update,{passive:true})" in js
+    assert "focusin" in js and "focusout" in js
 
 
 
