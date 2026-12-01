@@ -2287,3 +2287,118 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 /* Attachment access: both agents can attach photos; only Anna can attach video and documents. */
 :root[data-agent=anna] .composer .media-picker,:root[data-agent=mark] .composer .media-picker{display:block!important}
 #mediaMenu [data-media-action="files"][hidden]{display:none!important}
+
+
+/* moAI UI polish · composer, configuration hierarchy, account profile */
+.composer{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  gap:7px!important;width:min(calc(100% - 32px),860px)!important;
+  padding:10px 12px!important;border-radius:22px!important;
+}
+.composer-toolbar{display:flex!important;align-items:center!important;justify-content:flex-start!important;min-height:30px!important;padding:0 2px!important}
+.composer-agent-caption{display:none!important}
+.composer .agent-picker{display:block!important;position:relative!important;flex:0 0 auto!important;width:auto!important;min-width:0!important}
+.composer .agent-picker-button{
+ display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:7px!important;
+ width:auto!important;min-width:88px!important;max-width:160px!important;height:32px!important;min-height:32px!important;
+ padding:0 11px!important;border:1px solid var(--line)!important;border-radius:999px!important;
+ background:var(--surface)!important;color:var(--fg)!important;font-size:12px!important;
+}
+.composer .agent-picker-button .icon-svg{width:15px!important;height:15px!important;opacity:.78}
+.composer .agent-picker-button .agent-picker-name{font-size:12px!important;font-weight:700!important}
+.composer .agent-picker-button .agent-picker-dot{position:static!important;width:6px!important;height:6px!important;box-shadow:none!important}
+.composer .agent-picker-button .agent-picker-chevron{font-size:13px!important;margin-left:0!important}
+.composer-input-row{display:flex!important;align-items:flex-end!important;gap:7px!important;width:100%!important;min-width:0!important}
+.composer-input-row #prompt{
+ flex:1 1 auto!important;min-width:0!important;width:100%!important;min-height:44px!important;max-height:180px!important;
+ padding:11px 8px!important;border:0!important;background:transparent!important;box-shadow:none!important;
+ color:var(--fg)!important;font-size:15px!important;line-height:1.45!important;resize:none!important;
+}
+.composer-input-row #prompt:focus{outline:none!important;box-shadow:none!important}
+.composer .media-picker{display:block!important;position:relative!important;flex:0 0 42px!important;width:42px!important;min-width:42px!important}
+.composer #photoAttachBtn{
+ display:grid!important;place-items:center!important;width:42px!important;min-width:42px!important;max-width:42px!important;
+ height:42px!important;min-height:42px!important;padding:0!important;border:1px solid var(--line)!important;
+ border-radius:14px!important;background:var(--surface)!important;color:var(--fg)!important;
+}
+.composer #photoAttachBtn .icon-svg{width:20px!important;height:20px!important}
+.composer-input-row button{
+ flex:0 0 42px!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;
+ display:grid!important;place-items:center!important;border-radius:14px!important;
+}
+.composer #voiceBtn{border:1px solid var(--line)!important;background:var(--surface)!important;color:var(--muted)!important}
+.composer #voiceBtn .icon-svg{width:19px!important;height:19px!important}
+.composer #sendBtn{background:var(--accent-solid)!important;color:#fff!important;border:0!important;box-shadow:0 5px 15px color-mix(in srgb,var(--accent) 25%,transparent)!important}
+.composer #sendBtn .icon-svg{stroke:#fff!important}
+.composer #sendBtn:disabled{opacity:.42!important;box-shadow:none!important}
+:root[data-agent=anna] .composer #photoAttachBtn{border-color:color-mix(in srgb,var(--accent) 28%,var(--line))!important}
+#mediaMenu.media-menu{z-index:320!important;touch-action:pan-y;overscroll-behavior:contain}
+#agentMenu.agent-menu{z-index:321!important;overscroll-behavior:contain}
+#mediaMenu [role=menuitem][hidden]{display:none!important}
+#mediaMenu [role=menuitem]:focus-visible,#agentMenu [data-agent]:focus-visible{outline:2px solid var(--accent)!important;outline-offset:2px!important}
+@media(max-width:760px){
+ .composer{width:calc(100% - 18px)!important;margin:0 9px calc(66px + env(safe-area-inset-bottom,0px))!important;padding:8px 9px!important;gap:5px!important}
+ .composer-toolbar{min-height:29px!important}
+ .composer .agent-picker-button{height:30px!important;min-height:30px!important;padding:0 10px!important;font-size:12px!important}
+ .composer-input-row{gap:5px!important}
+ .composer-input-row #prompt{min-height:42px!important;max-height:144px!important;padding:9px 6px!important;font-size:16px!important}
+ .composer .media-picker{flex-basis:40px!important;width:40px!important;min-width:40px!important}
+ .composer #photoAttachBtn,.composer-input-row button{width:40px!important;min-width:40px!important;max-width:40px!important;flex-basis:40px!important;height:40px!important;min-height:40px!important}
+ #mediaMenu.media-menu{width:min(240px,calc(100vw - 24px))!important;max-height:55dvh!important}
+}
+@media(max-width:390px){
+ .composer{padding:7px!important}
+ .composer-input-row{gap:4px!important}
+ .composer .media-picker{flex-basis:37px!important;width:37px!important;min-width:37px!important}
+ .composer #photoAttachBtn,.composer-input-row button{width:37px!important;min-width:37px!important;max-width:37px!important;flex-basis:37px!important;height:38px!important;min-height:38px!important}
+ .composer .agent-picker-button{min-width:82px!important;padding:0 8px!important}
+}
+
+/* Keep modal surfaces above the floating dock, especially the sticky Save action. */
+.settings-overlay,.memory-overlay,.memory-edit-overlay,.onboarding-overlay{z-index:160!important}
+.settings-hub{display:flex!important;flex-direction:column!important;overflow:hidden!important;max-height:min(90dvh,900px)!important;padding-bottom:0!important}
+.settings-hub>.settings-head{flex:0 0 auto!important}
+.settings-hub-content{flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overscroll-behavior:contain!important;scrollbar-gutter:stable}
+.settings-hub .settings-actions-fixed{
+ position:sticky!important;bottom:0!important;z-index:12!important;flex:0 0 auto!important;
+ display:flex!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;
+ margin:0 -22px!important;padding:13px 22px max(13px,env(safe-area-inset-bottom))!important;
+ border-top:1px solid var(--line)!important;background:var(--panel-solid,var(--solid))!important;
+ box-shadow:0 -10px 26px rgba(0,0,0,.08)!important;
+}
+.settings-hub .settings-actions-fixed button{flex:0 0 auto!important;min-width:136px!important;min-height:46px!important}
+.settings-category-context .settings-category-heading{margin-top:2px}
+.settings-category-heading{scroll-margin-top:12px}
+.settings-hub .settings-card{min-width:0}
+.settings-hub .settings-field label{font-weight:650}
+.settings-hub .settings-hint{line-height:1.55}
+.profile-panel{display:flex!important;flex-direction:column!important;gap:8px!important;max-height:min(82dvh,760px)!important}
+.profile-content{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.profile-account-card{grid-template-columns:54px minmax(0,1fr);align-items:center;gap:12px 15px!important}
+.profile-account-card>.account-identity,.profile-account-card>.profile-account-id,.profile-account-card>.account-controls,.profile-account-card>.settings-logout{grid-column:1/-1}
+.profile-account-card>.account-identity{padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}
+.profile-account-card>.settings-logout{min-height:44px}
+@media(max-width:760px){
+ .settings-overlay{align-items:flex-end!important;padding:0!important}
+ .settings-hub{width:100%!important;max-height:94dvh!important;padding:calc(16px + env(safe-area-inset-top,0px)) 15px 0!important;border-radius:24px 24px 0 0!important}
+ .settings-hub-content{padding:7px 0 16px!important;gap:18px!important}
+ .settings-hub .settings-actions-fixed{margin:0 -15px!important;padding:11px 15px max(12px,env(safe-area-inset-bottom))!important}
+ .settings-hub .settings-actions-fixed button{min-width:116px!important;min-height:44px!important}
+ .settings-hub .settings-status{max-width:56%!important;font-size:10px!important}
+ .profile-panel{width:100%!important;max-height:90dvh!important;padding:calc(16px + env(safe-area-inset-top,0px)) 15px max(15px,env(safe-area-inset-bottom,0px))!important;border-radius:24px 24px 0 0!important}
+ .profile-content{padding-bottom:10px}
+}
+
+/* Empty chat: clear welcome, actionable examples and compact responsive cards. */
+.welcome{width:min(100%,700px)!important;padding:clamp(18px,4vw,30px)!important}
+.welcome-eyebrow{margin:0 0 9px;color:var(--accent);font-size:10px;font-weight:800;letter-spacing:.13em}
+.welcome h1{max-width:620px}
+.welcome-prompts{display:flex;flex-wrap:wrap;gap:8px;margin-top:22px}
+.welcome-prompts button{
+ display:inline-flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;
+ padding:9px 13px;border:1px solid var(--line);border-radius:13px;background:var(--surface);
+ color:var(--fg);font-size:12px;font-weight:600;text-align:left;
+}
+.welcome-prompts button span{color:var(--accent);font-size:14px}
+.welcome-prompts button:hover{border-color:color-mix(in srgb,var(--accent) 38%,var(--line));background:var(--tint)}
+@media(max-width:520px){.welcome{padding:16px 8px!important}.welcome-prompts{display:grid;grid-template-columns:1fr;gap:7px;margin-top:17px}.welcome-prompts button{width:100%;min-height:42px}}
