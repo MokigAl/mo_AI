@@ -989,11 +989,13 @@ async def notify_emergency_event(event_id):
         return
     payload = {
         "title": "moAI · Официальное предупреждение",
-        "body": str(event["title"])[:180],
+        "body": (str(event["title"]) + " · " + str(event["source_name"]) + " · " +
+                 time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(int(event["published_at"]))))[:220],
         "url": "/?view=emergency",
         "tag": "moai-emergency-" + str(event_id),
         "region": event["region"],
         "source": event["source_name"],
+        "published_at": int(event["published_at"]),
     }
     for account in accounts:
         try:
@@ -1002,6 +1004,14 @@ async def notify_emergency_event(event_id):
             prefs = {}
         if not prefs.get("emergency_notifications_enabled"):
             continue
+        locale = str(prefs.get("interface_language") or "ru")
+        localized_titles = {
+            "en": "moAI · Official emergency alert",
+            "zh-CN": "moAI · 官方紧急预警",
+            "be": "moAI · Афіцыйнае экстранае папярэджанне",
+        }
+        account_payload = dict(payload)
+        account_payload["title"] = localized_titles.get(locale, "moAI · Официальное предупреждение")
         selected_region = str(prefs.get("emergency_region") or "")
         if event["region"] not in {"Россия", selected_region}:
             continue
@@ -1022,7 +1032,7 @@ async def notify_emergency_event(event_id):
                 subscription = json.loads(row["subscription_json"])
             except (TypeError, ValueError):
                 continue
-            delivery = await send_emergency_push(subscription, payload)
+            delivery = await send_emergency_push(subscription, account_payload)
             if delivery is True:
                 delivered = True
             elif delivery == "expired":
