@@ -42,7 +42,7 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v14' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v15' not in service_worker:
               raise SystemExit('Current app assets are not included in the static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
@@ -59,7 +59,7 @@ jobs:
           if 'galleryMediaInput' not in html or 'galleryMediaInput' not in Path('static/app-experience.js').read_text(encoding='utf-8'):
               raise SystemExit('Unified photo/video gallery input is missing')
           experience = Path('static/app-experience.js').read_text(encoding='utf-8')
-          if 'data-archive-tab="media"' not in html or "sidebar.insertBefore(screen,$('sideFooter'))" not in experience:
+          if 'data-archive-tab="media"' not in html or "sidebar.insertBefore(screen,footer||null)" not in experience:
               raise SystemExit('The mixed media gallery must live inside the archive')
           if "Router.go('gallery')" in experience or 'addDockItem' in experience:
               raise SystemExit('The gallery must not be a separate dock destination')
