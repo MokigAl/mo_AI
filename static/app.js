@@ -568,8 +568,13 @@ async function extractVideoFrames(file){
  if(file.size>50*1024*1024)throw Error('Видео должно быть не больше 50 МБ.');
  const url=URL.createObjectURL(file),video=document.createElement('video');video.preload='metadata';video.muted=true;video.playsInline=true;video.src=url;
  try{
-  await new Promise((resolve,reject)=>{video.onloadedmetadata=resolve;video.onerror=()=>reject(Error('Не удалось открыть видео.'));});
+  await new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Не удалось загрузить сведения о видео за отведённое время. Попробуй другой файл.')),12000);
+   video.onloadedmetadata=()=>{clearTimeout(timer);resolve()};
+   video.onerror=()=>{clearTimeout(timer);reject(Error('Не удалось открыть видео. Проверь формат файла.'))};
+  });
   if(!Number.isFinite(video.duration)||video.duration<=0||video.duration>180)throw Error('Пока можно анализировать видео длительностью до 3 минут.');
+  if(!video.videoWidth||!video.videoHeight)throw Error('В видео не удалось определить размер кадра.');
   const frames=[];
   for(const ratio of [0.03,0.2,0.37,0.54,0.71,0.94]){
    const time=Math.max(0,Math.min(video.duration-.05,video.duration*ratio));
