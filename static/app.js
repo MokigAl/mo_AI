@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
 function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
@@ -490,20 +490,28 @@ async function openChat(id,options={}){
 }
 async function loadOlderMessages(){if(!currentChat||!chatHasMore||chatLoadingOlder||!chatBefore)return;chatLoadingOlder=true;const chatId=currentChat,before=chatBefore,oldHeight=$('messages').scrollHeight,oldTop=$('messages').scrollTop;try{const d=await api('/api/chats/'+chatId+'?before='+before+'&limit=80');if(currentChat!==chatId)return;const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));$('messages').prepend(fragment);chatHasMore=!!d.has_more;chatBefore=d.next_before;$('messages').scrollTop=$('messages').scrollHeight-oldHeight+oldTop}catch(e){console.warn('Could not load older messages',e)}finally{chatLoadingOlder=false}}
 function clearSelectedImages(){
- selectedImages=[];
+ selectedImages=[];selectedDocuments=[];
  const preview=$('imagePreview');
  if(preview){preview.replaceChildren();preview.classList.add('hidden')}
 }
 function renderSelectedImages(){
  const preview=$('imagePreview');preview.replaceChildren();
- if(!selectedImages.length){preview.classList.add('hidden');return}
+ if(!selectedImages.length&&!selectedDocuments.length){preview.classList.add('hidden');return}
  preview.classList.remove('hidden');
  selectedImages.forEach((item,index)=>{
   const tile=document.createElement('div');tile.className='image-preview-item';
-  const img=document.createElement('img');img.src=item.data;img.alt='Выбранное фото '+(index+1);
-  const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить фото');
+  const img=document.createElement('img');img.src=item.data;img.alt=item.fromVideo?'Кадр видео '+(index+1):'Выбранное фото '+(index+1);
+  const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить вложение');
   remove.onclick=()=>{selectedImages.splice(index,1);renderSelectedImages()};
   tile.append(img,remove);preview.append(tile);
+ });
+ selectedDocuments.forEach((item,index)=>{
+  const tile=document.createElement('div');tile.className='document-preview-item';
+  const label=document.createElement('span');label.className='document-preview-icon';label.textContent=item.name.toLowerCase().endsWith('.pdf')?'PDF':'DOCX';
+  const name=document.createElement('span');name.className='document-preview-name';name.textContent=item.name;
+  const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить документ');
+  remove.onclick=()=>{selectedDocuments.splice(index,1);renderSelectedImages()};
+  tile.append(label,name,remove);preview.append(tile);
  });
 }
 function compressImage(file){
@@ -591,6 +599,16 @@ async function handleFileSelection(event){
  if(userSettings.agent==='mark'){notify('Марк может работать только с фотографиями.');return}
  if(file.type.startsWith('image/')){await handleImageSelection({target:{files:[file],value:''}});return}
  if(file.type.startsWith('video/')){await handleVideoSelection({target:{files:[file],value:''}});return}
+ if(/\\.(pdf|docx)$/i.test(file.name)){
+  if(selectedDocuments.length>=2){notify('За один запрос можно добавить не больше 2 документов.');return}
+  if(file.size>8*1024*1024){notify('Документ должен быть не больше 8 МБ.');return}
+  try{
+   const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать документ.'));reader.readAsDataURL(file)});
+   const encoded=dataUrl.split(',')[1];if(!encoded)throw Error('Не удалось подготовить документ.');
+   selectedDocuments.push({name:file.name,mime:file.type||'application/octet-stream',data:encoded});renderSelectedImages();notify('Документ добавлен. Анна извлечёт из него текст при отправке.');
+  }catch(error){notify(error.message)}
+  return
+ }
  const isText=/^text\//i.test(file.type)||/\.(txt|md|csv|json)$/i.test(file.name);
  if(!isText){notify('Поддерживаются изображения, видео и текстовые файлы TXT, MD, CSV, JSON.');return}
  if(file.size>1024*1024){notify('Текстовый файл должен быть не больше 1 МБ.');return}
@@ -668,13 +686,13 @@ async function send(e){
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
  const editingId=editingMessageId;
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
- if(!message&&!selectedImages.length)return;
+ if(!message&&!selectedImages.length&&!selectedDocuments.length)return;
  if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const frameTimes=selectedImages.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
- const requestImages=selectedImages.map(item=>item.data);
+ const requestImages=selectedImages.map(item=>item.data),requestDocuments=selectedDocuments.map(item=>({...item}));
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
+ const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):''));
  if(requestImages.length&&userWrap){
   const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
   requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
@@ -690,7 +708,7 @@ async function send(e){
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  let streamedText='';
  try{
-  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,...(editingId?{edit_message_id:editingId}:{})})},token=>{
+  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,documents:requestDocuments,...(editingId?{edit_message_id:editingId}:{})})},token=>{
    streamedText+=token;
    if(stillShowingRequest()){
     wait.textContent=streamedText;
