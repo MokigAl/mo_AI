@@ -75,3 +75,18 @@ def test_automatic_language_option_is_refreshed_when_locale_changes():
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
     assert "['registrationLanguage','settingInterfaceLanguage','settingResponseLanguage']" in source
     assert "option.textContent=translate('automatic','Automatic')" in source
+
+
+def test_emergency_navigation_labels_exist_for_all_additional_locales():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    keys_match = re.search(r"const emergencyKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const emergencyPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(keys) == 9
+    assert len(packs) == 27
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert all(all(value.strip() for value in values) for values in packs.values())
