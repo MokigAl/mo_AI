@@ -1,0 +1,45 @@
+name: moAI UI QA
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  browser-qa:
+    name: Mobile and desktop QA reviewers
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install browser test dependencies
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Check JavaScript syntax
+        run: |
+          node --check static/app.js
+          node --check static/liquid-glass.js
+          node --check static/app-experience.js
+      - name: Run UI QA crew
+        run: npm run test:ui
+      - name: Upload browser report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: moai-ui-qa-report
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: ignore
