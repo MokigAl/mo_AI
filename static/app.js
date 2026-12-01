@@ -67,16 +67,6 @@ async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}rese
 function toggleHistory(open){
  const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');
  if(!app||!sidebar)return;
- if(open){
-  const gallery=$('moaiGalleryScreen');
-  gallery?.classList.add('experience-hidden');
-  $('messages')?.classList.remove('experience-hidden');
-  $('chatForm')?.classList.remove('experience-hidden');
-  $('imagePreview')?.classList.remove('experience-hidden');
-  if(window.moAIExperience?.Router)window.moAIExperience.Router.current='history';
- }else if(window.moAIExperience?.Router?.current==='history'){
-  window.moAIExperience.Router.current='chat';
- }
  app.classList.toggle('archive-view',!!open);
  sidebar.classList.toggle('mobile-open',!!open);
  if(scrim)scrim.classList.toggle('visible',false);
@@ -468,9 +458,9 @@ async function handleVideoSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if((userSettings.agent||'anna')!=='anna'){notify('Анализ видео доступен только Анне.');return}
  if(!file.type.startsWith('video/')){notify('Выбери видеофайл.');return}
- const button=$('videoBtn');button.disabled=true;
+ const button=$('photoAttachBtn');if(button)button.disabled=true;
  try{selectedImages=await extractVideoFrames(file);renderSelectedImages()}
- catch(error){notify(error.message)}finally{button.disabled=false}
+ catch(error){notify(error.message)}finally{if(button)button.disabled=false}
 }
 
 async function handleFileSelection(event){
