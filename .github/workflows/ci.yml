@@ -42,7 +42,7 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v11' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v12' not in service_worker:
               raise SystemExit('Current app assets are not included in the static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
@@ -58,8 +58,31 @@ jobs:
               raise SystemExit('Reduced-motion support is missing')
           if 'galleryMediaInput' not in html or 'galleryMediaInput' not in Path('static/app-experience.js').read_text(encoding='utf-8'):
               raise SystemExit('Unified photo/video gallery input is missing')
+          experience = Path('static/app-experience.js').read_text(encoding='utf-8')
+          if 'data-archive-tab="media"' not in html or "sidebar.insertBefore(screen,$('sideFooter'))" not in experience:
+              raise SystemExit('The mixed media gallery must live inside the archive')
+          if "Router.go('gallery')" in experience or 'addDockItem' in experience:
+              raise SystemExit('The gallery must not be a separate dock destination')
+          if 'id="fileInput"' not in html or 'id="composerAgentCaption"' not in html:
+              raise SystemExit('The unified composer is missing its attachment or agent controls')
+          if "Router.current='history'" in app_js:
+              raise SystemExit('Archive route state must be owned by the experience router')
           if "Router.go('history')" not in Path('static/liquid-glass.js').read_text(encoding='utf-8'):
               raise SystemExit('Archive dock route is missing')
           PY
       - name: Run regression tests
         run: pytest -q
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install browser test dependencies
+        run: npm install --no-package-lock
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run responsive UI regression suite
+        run: npm run test:ui
