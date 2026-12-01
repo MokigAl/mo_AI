@@ -48,10 +48,10 @@ test('settings opens as a full-screen page and can return to chat', async ({ pag
   await expect(page.locator('#settingsOverlay')).toBeHidden();
 });
 
-test('mobile keyboard focus hides the dock so it cannot cover the composer', async ({ page }) => {
+test('mobile keyboard keeps the dock available without covering the composer', async ({ page }) => {
   await page.locator('#prompt').focus();
   await expect(page.locator('#app')).toHaveClass(/keyboard-open/);
-  await expect(page.locator('#liquidGlassDock')).toBeHidden();
+  await expect(page.locator('#liquidGlassDock')).toBeVisible();
   await page.locator('#prompt').blur();
   await expect(page.locator('#app')).not.toHaveClass(/keyboard-open/);
 });
@@ -128,4 +128,16 @@ test('personalization controls are interactive and submitted to the account API'
   expect(saved.custom_instructions).toContain('лучший вариант');
   expect(saved.use_emojis).toBe(false);
   await expect(page.locator('#settingsStatus')).toContainText('Сохранено');
+});
+
+
+test('premium design system loads last and keeps the dock visible', async ({ page }) => {
+  const premium = page.locator('link[href*="moai-premium.css"]');
+  await expect(premium).toHaveCount(1);
+  const loaded = await premium.evaluate(link => link.sheet !== null);
+  expect(loaded).toBe(true);
+  const dockDisplay = await page.locator('#liquidGlassDock').evaluate(el => getComputedStyle(el).display);
+  expect(dockDisplay).toBe('flex');
+  const radius = await page.locator('#liquidGlassDock').evaluate(el => getComputedStyle(el).borderRadius);
+  expect(radius).not.toBe('0px');
 });
