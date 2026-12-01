@@ -3,16 +3,16 @@
  const $=id=>document.getElementById(id);
  const icons={
   chat:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.7-3A7.5 7.5 0 1 1 20 11.5Z"/><path d="M8 11h8M8 14h5"/></svg>',
-  gallery:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="1.5"/><path d="m4 17 5-5 4 4 3-3 4 4"/></svg>',
+  profile:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
   settings:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m19 13 2 1-2 4-2-1-2 1v2h-5v-2l-2-1-2 1-2-4 2-1v-2l-2-1 2-4 2 1 2-1V4h5v2l2 1 2-1 2 4-2 1v2Z"/></svg>'
  };
  function init(){
   const app=$('app'),main=app?.querySelector('.main');if(!app||!main||$('liquidGlassDock'))return;
   const dock=document.createElement('nav');dock.id='liquidGlassDock';dock.className='lg-dock';dock.setAttribute('aria-label','Навигация moAI');
   const items=[
-   ['chat','Чат',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('chat');else{if($('settingsOverlay'))$('settingsOverlay').classList.add('hidden');if($('memoryOverlay'))$('memoryOverlay').classList.add('hidden');if(typeof toggleHistory==='function')toggleHistory(false);dockActive('chat')}}],
-   ['gallery','Галерея',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('gallery');else if(typeof toggleHistory==='function'){toggleHistory(true);dockActive('gallery')}}],
-   ['settings','Настроить',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('settings');else{if($('memoryOverlay'))$('memoryOverlay').classList.add('hidden');if(typeof openSettings==='function')openSettings();dockActive('settings')}}]
+   ['chat','Чат',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('chat');else{if($('settingsOverlay'))$('settingsOverlay').classList.add('hidden');if($('profileOverlay'))$('profileOverlay').classList.add('hidden');if($('memoryOverlay'))$('memoryOverlay').classList.add('hidden');if(typeof toggleHistory==='function')toggleHistory(false);dockActive('chat')}}],
+   ['settings','Настроить',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('settings');else if(typeof openSettings==='function')openSettings();dockActive('settings')}],
+   ['profile','Профиль',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('profile');else if(typeof openProfile==='function')openProfile();dockActive('profile')}]
   ];
   items.forEach(([id,label,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.innerHTML=icons[id]+'<span>'+label+'</span>';b.addEventListener('click',action);dock.append(b)});
   document.body.append(dock);dockActive('chat');
