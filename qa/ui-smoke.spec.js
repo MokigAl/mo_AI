@@ -274,6 +274,7 @@ test('archive and settings expose the refreshed premium grouping', async ({ page
   await expect(page.locator('.archive-list-heading')).toContainText('Недавние чаты');
   await page.locator('#archiveTabs [data-archive-tab="media"]').click();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
+  await expect(page.locator('.archive-list-heading')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('.settings-eyebrow')).toBeVisible();
   await expect(page.locator('.settings-profile-card')).toBeVisible();
