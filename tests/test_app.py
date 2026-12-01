@@ -1667,6 +1667,24 @@ def test_image_generation_routes_storage_and_helpers_are_removed(client):
     assert table is None
 
 
+def test_legacy_generated_image_markers_are_removed_from_chat_history(client):
+    register_account(client, "legacy_image_history")
+    with main.db() as con:
+        user = con.execute("SELECT id FROM users WHERE username = ?", ("legacy_image_history",)).fetchone()
+        chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, ?) RETURNING id",
+            (user["id"], "Legacy chat", int(time.time()), int(time.time()), "anna"),
+        ).fetchone()
+        con.execute(
+            "INSERT INTO messages(chat_id, user_id, role, content, created_at, agent) VALUES (?, ?, ?, ?, ?, ?)",
+            (chat["id"], user["id"], "assistant", "Готово. [[MOAI_GENERATED_IMAGE:42]]", int(time.time()), "anna"),
+        )
+    main.init_db()
+    with main.db() as con:
+        message = con.execute("SELECT content FROM messages WHERE chat_id = ?", (chat["id"],)).fetchone()
+    assert message["content"] == "Готово."
+
+
 def test_task_guidance_activates_real_workflows():
     beginner = main.build_task_guidance_prompt("Объясни мне это как для новичка")
     coding = main.build_task_guidance_prompt("Помоги исправить ошибку в Python и сделать рефакторинг")

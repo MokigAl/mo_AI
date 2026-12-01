@@ -1079,6 +1079,13 @@ def init_db():
             if "message_id" not in feedback_columns:
                 con.execute("ALTER TABLE feedback ADD COLUMN message_id INTEGER REFERENCES messages(id) ON DELETE CASCADE")
             con.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_feedback_user_message_unique ON feedback(user_id, message_id) WHERE message_id IS NOT NULL")
+        legacy_image_messages = con.execute(
+            "SELECT id, content FROM messages WHERE content LIKE ?",
+            ("%[[MOAI_GENERATED_IMAGE:%",),
+        ).fetchall()
+        for legacy_message in legacy_image_messages:
+            cleaned_content = re.sub(r"\\[\\[MOAI_GENERATED_IMAGE:\\d+\\]\\]", "", legacy_message["content"]).strip()
+            con.execute("UPDATE messages SET content = ? WHERE id = ?", (cleaned_content, legacy_message["id"]))
         # One-time product migration: make Anna the default agent for existing accounts.
         con.execute(
             "CREATE TABLE IF NOT EXISTS app_migrations (version TEXT PRIMARY KEY, applied_at BIGINT NOT NULL)"
