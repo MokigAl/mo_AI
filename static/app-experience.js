@@ -214,7 +214,7 @@ const App={
   init(){
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
-    Store.loadPreferences();UI.injectAppearanceControls();
+    Store.loadPreferences();UI.injectAppearanceControls();if(window.moAIActiveUsername)Store.setOwner(window.moAIActiveUsername);
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id)){if(document.documentElement.dataset.agent==='mark')return;Store.addFiles(event.target.files)}},true);
     UI.createGallery();
     window.addEventListener('moai:agent-change',event=>{
