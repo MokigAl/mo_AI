@@ -242,7 +242,7 @@ TIMEZONE_FALLBACK_OFFSETS = {
 
 def source_timezone(timezone_name):
     try:
-        return source_timezone(timezone_name)
+        return ZoneInfo(timezone_name)
     except (KeyError, ValueError):
         return timezone(timedelta(hours=TIMEZONE_FALLBACK_OFFSETS.get(timezone_name, 3)))
 
