@@ -847,6 +847,286 @@ CHAT_WINDOW_SECONDS = 60
 CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
+SUPPORTED_LANGUAGE_CODES = {
+    "ru", "en", "zh-CN", "be", "es", "fr", "de", "pt", "ja", "ko", "ar", "hi",
+    "tr", "it", "pl", "uk", "kk", "uz", "az", "nl", "sv", "da", "fi", "no",
+    "cs", "ro", "el", "he", "id", "th", "vi",
+}
+LANGUAGE_NAMES = {
+    "ru": "Russian", "en": "English", "zh-CN": "Simplified Chinese", "be": "Belarusian",
+    "es": "Spanish", "fr": "French", "de": "German", "pt": "Portuguese", "ja": "Japanese",
+    "ko": "Korean", "ar": "Arabic", "hi": "Hindi", "tr": "Turkish", "it": "Italian",
+    "pl": "Polish", "uk": "Ukrainian", "kk": "Kazakh", "uz": "Uzbek", "az": "Azerbaijani",
+    "nl": "Dutch", "sv": "Swedish", "da": "Danish", "fi": "Finnish", "no": "Norwegian",
+    "cs": "Czech", "ro": "Romanian", "el": "Greek", "he": "Hebrew", "id": "Indonesian",
+    "th": "Thai", "vi": "Vietnamese",
+}
+
+
+def detect_message_language(message, fallback="ru"):
+    value = str(message or "").strip()
+    if not value:
+        return fallback
+    if re.search(r"[\u4e00-\u9fff]", value):
+        return "zh-CN"
+    if re.search(r"[\u3040-\u30ff]", value):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", value):
+        return "ko"
+    if re.search(r"[\u0600-\u06ff]", value):
+        return "ar"
+    if re.search(r"[\u0900-\u097f]", value):
+        return "hi"
+    if re.search(r"[\u0400-\u04ff]", value):
+        if re.search(r"[ўЎіІ]", value) or re.search(r"\b(што|гэта|дзякуй|калі|яны)\b", value, re.I):
+            return "be"
+        if re.search(r"[ґҐєЄїЇ]", value):
+            return "uk"
+        return "ru"
+    if detect_language and len(value) >= 20:
+        try:
+            detected = detect_language(value)
+            if detected in SUPPORTED_LANGUAGE_CODES:
+                return detected
+            if detected == "zh":
+                return "zh-CN"
+        except Exception:
+            pass
+    return fallback if fallback in SUPPORTED_LANGUAGE_CODES else "en"
+
+
+def resolve_response_language(preferences, message):
+    preferred = str(preferences.get("response_language") or "auto")
+    if preferred in SUPPORTED_LANGUAGE_CODES:
+        return preferred
+    fallback = str(preferences.get("interface_language") or "ru")
+    if fallback == "auto":
+        fallback = "ru"
+    return detect_message_language(message, fallback)
+
+
+async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name="voice-message.webm"):
+    if not TRANSCRIPTION_BASE_URL or not TRANSCRIPTION_MODEL:
+        raise HTTPException(
+            status_code=503,
+            detail="Распознавание аудио пока не настроено. Администратору нужно подключить TRANSCRIPTION_BASE_URL и TRANSCRIPTION_MODEL.",
+        )
+    match = re.fullmatch(r"data:(audio/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})", audio_data or "")
+    if not match:
+        raise HTTPException(status_code=422, detail="Аудиофайл повреждён или имеет неподдерживаемый формат.")
+    mime = match.group(1).lower()
+    if mime not in {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/m4a", "audio/aac"}:
+        raise HTTPException(status_code=422, detail="Поддерживаются WebM, OGG, MP4/M4A, MP3, WAV и AAC.")
+    try:
+        raw = base64.b64decode(match.group(2), validate=True)
+    except (ValueError, base64.binascii.Error):
+        raise HTTPException(status_code=422, detail="Не удалось декодировать аудиофайл.")
+    if not raw or len(raw) > 18 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Аудиозапись должна быть не больше 18 МБ.")
+    filename = Path(str(audio_name or "voice-message")).name[:100]
+    headers = {"Authorization": f"Bearer {TRANSCRIPTION_API_KEY}"} if TRANSCRIPTION_API_KEY else {}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
+            response = await client.post(
+                TRANSCRIPTION_BASE_URL + "/audio/transcriptions",
+                headers=headers,
+                data={"model": TRANSCRIPTION_MODEL},
+                files={"file": (filename, raw, mime)},
+            )
+            response.raise_for_status()
+            payload = response.json()
+    except httpx.HTTPStatusError as exc:
+        print(f"Audio transcription provider returned HTTP {exc.response.status_code}")
+        raise HTTPException(status_code=502, detail="Сервис распознавания речи отклонил аудиофайл.")
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(status_code=503, detail="Сервис распознавания речи сейчас недоступен.")
+    transcript = str(payload.get("text") or "").strip() if isinstance(payload, dict) else ""
+    if not transcript:
+        raise HTTPException(status_code=422, detail="В аудиозаписи не удалось распознать речь.")
+    return transcript[:12000]
+
+
+def emergency_vapid_ready():
+    return bool(webpush and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)
+
+
+async def send_emergency_push(subscription, payload):
+    if not emergency_vapid_ready():
+        return False
+    try:
+        await asyncio.to_thread(
+            webpush,
+            subscription_info=subscription,
+            data=json.dumps(payload, ensure_ascii=False),
+            vapid_private_key=VAPID_PRIVATE_KEY,
+            vapid_claims={"sub": VAPID_SUBJECT},
+            ttl=1800,
+        )
+        return True
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        if status in {404, 410}:
+            return False
+        print(f"Emergency push delivery failed: {type(exc).__name__}")
+        return False
+
+
+async def notify_emergency_event(event_id):
+    if not emergency_vapid_ready():
+        return
+    with db() as con:
+        event = con.execute("SELECT * FROM emergency_events WHERE id = ?", (event_id,)).fetchone()
+        accounts = con.execute("SELECT id, preferences_json FROM users").fetchall()
+    if event is None:
+        return
+    payload = {
+        "title": "moAI · Официальное предупреждение",
+        "body": str(event["title"])[:180],
+        "url": "/?view=emergency",
+        "tag": "moai-emergency-" + str(event_id),
+        "region": event["region"],
+        "source": event["source_name"],
+    }
+    for account in accounts:
+        try:
+            prefs = json.loads(account["preferences_json"] or "{}")
+        except (TypeError, ValueError):
+            prefs = {}
+        if not prefs.get("emergency_notifications_enabled"):
+            continue
+        selected_region = str(prefs.get("emergency_region") or "")
+        if event["region"] not in {"Россия", selected_region}:
+            continue
+        with db() as con:
+            already = con.execute(
+                "SELECT id FROM emergency_deliveries WHERE user_id = ? AND event_id = ?",
+                (account["id"], event_id),
+            ).fetchone()
+            subscriptions = con.execute(
+                "SELECT id, subscription_json FROM push_subscriptions WHERE user_id = ?",
+                (account["id"],),
+            ).fetchall()
+        if already or not subscriptions:
+            continue
+        delivered = False
+        for row in subscriptions:
+            try:
+                subscription = json.loads(row["subscription_json"])
+            except (TypeError, ValueError):
+                continue
+            if await send_emergency_push(subscription, payload):
+                delivered = True
+            else:
+                # Expired subscriptions are removed only when the push service reports 404/410.
+                pass
+        if delivered:
+            with db() as con:
+                con.execute(
+                    "INSERT INTO emergency_deliveries(user_id, event_id, delivered_at) VALUES (?, ?, ?) ON CONFLICT(user_id, event_id) DO NOTHING",
+                    (account["id"], event_id, int(time.time())),
+                )
+
+
+async def poll_emergency_source(source, region):
+    now = int(time.time())
+    headers = {"User-Agent": "moAI emergency bulletin reader/1.0 (+https://mchs.gov.ru)", "Accept-Language": "ru"}
+    timeout = httpx.Timeout(12.0, connect=5.0)
+    try:
+        async with httpx.AsyncClient(timeout=timeout, headers=headers, follow_redirects=True) as client:
+            response = await client.get(source["url"])
+            response.raise_for_status()
+            if not is_allowed_official_url(str(response.url)):
+                return 0
+            listing = OfficialPageParser(str(response.url))
+            listing.feed(response.text[:1_500_000])
+            candidates = []
+            for item in listing.links:
+                if not is_allowed_official_url(item["url"]) or not is_alert_text(item["title"]):
+                    continue
+                candidates.append(item)
+                if len(candidates) >= 12:
+                    break
+            inserted = 0
+            for item in candidates:
+                try:
+                    detail_response = await client.get(item["url"])
+                    detail_response.raise_for_status()
+                    if not is_allowed_official_url(str(detail_response.url)):
+                        continue
+                    detail = OfficialPageParser(str(detail_response.url))
+                    detail.feed(detail_response.text[:1_000_000])
+                    published_at = get_publication_timestamp(detail)
+                    # No explicit, timezone-aware publication timestamp = no current alert and no push.
+                    if published_at is None or published_at > now + 300 or published_at < now - 48 * 3600:
+                        continue
+                    severity = classify_alert(item["title"])
+                    lat, lon = detail.latitude, detail.longitude
+                    if lat is not None and lon is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                        lat = lon = None
+                    geometry_json = None
+                    if detail.geo_json:
+                        try:
+                            geometry = json.loads(detail.geo_json)
+                            if isinstance(geometry, dict) and geometry.get("type") in {"Feature", "FeatureCollection", "Polygon", "MultiPolygon", "Point", "MultiPoint", "LineString", "MultiLineString"}:
+                                geometry_json = json.dumps(geometry, separators=(",", ":"))[:200000]
+                        except (TypeError, ValueError):
+                            pass
+                    with db() as con:
+                        row = con.execute(
+                            """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
+                               fetched_at, severity, status, latitude, longitude, geometry_json, summary)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, 'reported', ?, ?, ?, ?)
+                               ON CONFLICT(source_url) DO NOTHING RETURNING id""",
+                            (region, item["title"][:300], source["name"], item["url"], published_at, now,
+                             severity, lat, lon, geometry_json, ""),
+                        ).fetchone()
+                    if row:
+                        inserted += 1
+                        if severity == "urgent" and now - published_at <= 6 * 3600:
+                            await notify_emergency_event(row["id"])
+                except (httpx.HTTPError, ValueError, TypeError):
+                    continue
+            return inserted
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        print(f"Emergency source fetch failed for {source['name']}: {type(exc).__name__}")
+        return 0
+
+
+async def poll_emergency_region(region=""):
+    key = region or "Россия"
+    now = time.time()
+    if now - _emergency_last_poll.get(key, 0) < 60:
+        return
+    _emergency_last_poll[key] = now
+    for source in get_region_sources(region):
+        await poll_emergency_source(source, source.get("region") or region or "Россия")
+
+
+async def emergency_worker():
+    while True:
+        try:
+            regions = set()
+            with db() as con:
+                accounts = con.execute("SELECT preferences_json FROM users").fetchall()
+            for account in accounts:
+                try:
+                    prefs = json.loads(account["preferences_json"] or "{}")
+                except (TypeError, ValueError):
+                    continue
+                region = str(prefs.get("emergency_region") or "")
+                if region in REGION_CATALOG:
+                    regions.add(region)
+            await poll_emergency_region("")
+            for region in sorted(regions):
+                await poll_emergency_region(region)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"Emergency monitor loop failed: {type(exc).__name__}")
+        await asyncio.sleep(300)
+
+
 _memory_worker_task = None
 _emergency_worker_task = None
 _emergency_last_poll = {}
