@@ -98,8 +98,8 @@ def test_stream_chat_returns_sse_and_persists_completed_messages(client, monkeyp
     )
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/event-stream")
-    assert 'event: token\\ndata: {"text": "Привет"}' in response.text
-    assert 'event: done\\ndata:' in response.text
+    assert 'event: token\ndata: {"text": "Привет"}' in response.text
+    assert 'event: done\ndata:' in response.text
     assert '"answer": "Привет, мир!"' in response.text
     with main.db() as con:
         rows = con.execute("SELECT role, content FROM messages ORDER BY id").fetchall()
