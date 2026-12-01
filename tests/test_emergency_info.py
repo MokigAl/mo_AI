@@ -62,6 +62,8 @@ def test_publication_time_requires_an_explicit_timezone():
     assert parse_publication_time("2026-12-01T16:06:00+03:00") is not None
     assert parse_publication_time("2026-12-01T16:06:00") is None
     assert parse_publication_time("not a date") is None
+    assert parse_publication_time("16 октября 2026, 06:00", "Республика Мордовия") is not None
+    assert parse_publication_time("16.10.2026 06:00", "Республика Мордовия") is not None
 
 
 def test_official_page_parser_extracts_timestamp_and_coordinates():
