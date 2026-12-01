@@ -35,7 +35,7 @@ window.moAIi18n?.fill($('registrationLanguage'));
 window.moAIi18n?.fill($('settingInterfaceLanguage'));
 window.moAIi18n?.fill($('settingResponseLanguage'));
 window.moAIi18n?.apply('auto');
-$('registrationLanguage')?.addEventListener('change',event=>window.moAIi18n?.apply(event.target.value));
+$('registrationLanguage')?.addEventListener('change',event=>{window.moAIi18n?.apply(event.target.value);tabs()});
 $('settingInterfaceLanguage')?.addEventListener('change',event=>window.moAIi18n?.apply(event.target.value));
 
 function tabs(){
