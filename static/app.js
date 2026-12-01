@@ -31,6 +31,11 @@ function notify(message){
 const api=window.moAIApi;
 const apiStream=window.moAIApiStream;
 const {renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}=window.moAIMarkdown;
+window.moAIi18n?.fill($('registrationLanguage'));
+window.moAIi18n?.fill($('settingInterfaceLanguage'));
+window.moAIi18n?.fill($('settingResponseLanguage'));
+$('registrationLanguage')?.addEventListener('change',event=>window.moAIi18n?.apply(event.target.value));
+$('settingInterfaceLanguage')?.addEventListener('change',event=>window.moAIi18n?.apply(event.target.value));
 
 function tabs(){
  const login=mode==='login';
