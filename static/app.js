@@ -842,6 +842,128 @@ async function deleteStylePreset(){
 }
 
 let librarySearchResults=[];
+let emergencyOverviewData=null;
+function showEmergencyCenter(){closeSettings();closeMemory();toggleHistory(false);$('emergencyOverlay').classList.remove('hidden');loadEmergencyCenter()}
+function closeEmergencyCenter(){$('emergencyOverlay').classList.add('hidden')}
+function base64UrlToBytes(value){
+ const padding='='.repeat((4-value.length%4)%4),base64=(value+padding).replace(/-/g,'+').replace(/_/g,'/');
+ return Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
+}
+async function loadEmergencyCenter(){
+ $('emergencyStatus').textContent='Загружаем региональные источники…';
+ try{
+  const [regions,config]=await Promise.all([api('/api/emergency/regions'),api('/api/public-config')]);
+  emergencyPublicConfig=config;
+  const select=$('emergencyRegion'),current=userSettings.emergency_region||'';
+  select.replaceChildren(new Option('Выбери регион',''));
+  (regions.regions||[]).forEach(item=>select.add(new Option(item.name,item.name)));
+  select.value=current;
+  if(!select.dataset.bound){select.addEventListener('change',saveEmergencyRegion);select.dataset.bound='1'}
+  await refreshEmergencyCenter();
+ }catch(error){$('emergencyStatus').textContent='Не удалось загрузить центр ЧС: '+error.message}
+}
+async function saveEmergencyRegion(){
+ const region=$('emergencyRegion').value;
+ try{
+  const result=await api('/api/emergency/settings',{method:'PATCH',body:JSON.stringify({region,notifications_enabled:!!userSettings.emergency_notifications_enabled})});
+  userSettings.emergency_region=result.region;userSettings.emergency_notifications_enabled=result.notifications_enabled;
+  await refreshEmergencyCenter();
+ }catch(error){notify(error.message);$('emergencyRegion').value=userSettings.emergency_region||''}
+}
+async function refreshEmergencyCenter(){
+ $('emergencyStatus').textContent='Проверяем официальные публикации…';
+ try{
+  const data=await api('/api/emergency/refresh',{method:'POST',body:JSON.stringify({})});
+  emergencyOverviewData=data;
+  const checked=data.last_checked_at?window.moAIi18n?.formatDate(data.last_checked_at*1000):'неизвестно';
+  $('emergencyStatus').textContent='Последняя проверка: '+(checked||'время пока недоступно')+' · '+(data.region||'Россия · общие сообщения');
+  $('emergencyMapNote').textContent=data.map_note||'';
+  renderEmergencyEvents(data.items||[]);renderEmergencySources(data.sources||[]);renderEmergencyMap(data.items||[]);
+  const pushEnabled=!!data.notifications_enabled&&!!data.push_subscribed;
+  $('emergencyPushButton').textContent=pushEnabled?'Отключить push-уведомления':(data.push_ready?'Включить push-уведомления':'Push-уведомления не настроены');
+  $('emergencyPushButton').disabled=!data.push_ready&&!pushEnabled;
+ }catch(error){$('emergencyStatus').textContent='Не удалось обновить: '+error.message}
+}
+function renderEmergencyEvents(items){
+ const host=$('emergencyEvents');host.replaceChildren();
+ if(!items.length){const empty=document.createElement('p');empty.className='small';empty.textContent=window.moAIi18n?.translate('noEvents','Нет подтверждённых публикаций за последние 48 часов.')||'Нет подтверждённых публикаций за последние 48 часов.';host.append(empty);return}
+ items.forEach(item=>{
+  const card=document.createElement('article');card.className='emergency-event';card.dataset.severity=item.severity||'warning';
+  const top=document.createElement('div');top.className='emergency-event-top';
+  const severity=document.createElement('span');severity.className='emergency-severity';severity.textContent=item.severity==='urgent'?'Срочное сообщение':item.severity==='ended'?'Отбой / отмена':'Предупреждение';
+  const time=document.createElement('time');time.className='small';time.dateTime=new Date(item.published_at*1000).toISOString();time.textContent=window.moAIi18n?.formatDate(item.published_at*1000)||new Date(item.published_at*1000).toLocaleString();top.append(severity,time);
+  const title=document.createElement('h4');title.textContent=item.title;
+  const meta=document.createElement('p');meta.className='small';meta.textContent=item.region+' · '+item.source_name+' · статус: '+(item.status==='ended'?'отмена/отбой указаны источником':'публикация найдена; текущий статус нужно проверить в источнике');
+  const link=document.createElement('a');link.href=item.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть первоисточник ↗';
+  card.append(top,title,meta,link);host.append(card);
+ });
+}
+function renderEmergencySources(sources){
+ const host=$('emergencySources');host.replaceChildren();
+ sources.forEach(source=>{
+  const row=document.createElement('div');row.className='emergency-source';
+  const title=document.createElement('strong');title.textContent=source.name;
+  const links=document.createElement('div');
+  const site=document.createElement('a');site.href=source.url;site.target='_blank';site.rel='noopener noreferrer';site.textContent='Официальный сайт';
+  const channel=document.createElement('a');channel.href=source.channel;channel.target='_blank';channel.rel='noopener noreferrer';channel.textContent=source.channel_name+' · MAX';
+  links.append(site,channel);row.append(title,links);host.append(row);
+ });
+}
+let emergencyLeafletPromise=null;
+function loadEmergencyLeaflet(){
+ if(window.L)return Promise.resolve();
+ if(emergencyLeafletPromise)return emergencyLeafletPromise;
+ emergencyLeafletPromise=new Promise((resolve,reject)=>{
+  if(!document.querySelector('link[data-emergency-leaflet]')){const css=document.createElement('link');css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';css.dataset.emergencyLeaflet='1';document.head.append(css)}
+  const script=document.createElement('script');script.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';script.onload=resolve;script.onerror=()=>reject(Error('Не удалось загрузить картографический модуль.'));document.head.append(script);
+ });
+ return emergencyLeafletPromise;
+}
+async function renderEmergencyMap(items){
+ const host=$('emergencyMap');if(!host)return;
+ try{
+  await loadEmergencyLeaflet();
+  if(!emergencyMapInstance){emergencyMapInstance=L.map(host).setView([55.75,37.61],4);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:18,attribution:'© OpenStreetMap'}).addTo(emergencyMapInstance);emergencyMapLayer=L.featureGroup().addTo(emergencyMapInstance)}
+  emergencyMapLayer.clearLayers();
+  let points=0;
+  items.forEach(item=>{
+   if(item.latitude!==null&&item.longitude!==null&&Number.isFinite(Number(item.latitude))&&Number.isFinite(Number(item.longitude))){
+    const marker=L.marker([Number(item.latitude),Number(item.longitude)]).bindPopup(String(item.title)+'<br><a href="'+String(item.source_url).replace(/"/g,'&quot;')+'" target="_blank" rel="noopener">Официальный источник</a>');
+    emergencyMapLayer.addLayer(marker);points++;
+   }
+   if(item.geometry&&typeof item.geometry==='object')L.geoJSON(item.geometry,{style:{weight:2,fillOpacity:.12}}).addTo(emergencyMapLayer);
+  });
+  if(points){emergencyMapInstance.fitBounds(emergencyMapLayer.getBounds().pad(.18),{maxZoom:10})}
+  else $('emergencyMapNote').textContent='Официальные публикации найдены, но в них нет подтверждённых географических координат или границ зон. Поэтому карта не показывает вымышленные точки и зоны.';
+  setTimeout(()=>emergencyMapInstance?.invalidateSize(),120);
+ }catch(error){host.textContent='Карта временно недоступна. Список официальных сообщений и ссылки на источники остаются доступными.'}
+}
+async function enableEmergencyPush(){
+ const data=emergencyOverviewData||{};
+ if(data.notifications_enabled&&data.push_subscribed){
+  try{await api('/api/emergency/settings',{method:'PATCH',body:JSON.stringify({region:$('emergencyRegion').value,notifications_enabled:false})});userSettings.emergency_notifications_enabled=false;await refreshEmergencyCenter();notify('Региональные push-уведомления отключены.')}catch(error){notify(error.message)}
+  return;
+ }
+ const region=$('emergencyRegion').value;
+ if(!region){notify('Сначала выбери регион.');return}
+ if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){notify('Этот браузер не поддерживает Web Push.');return}
+ try{
+  const config=emergencyPublicConfig||await api('/api/public-config');
+  if(!config.vapid_public_key)throw Error('На сервере не настроены VAPID-ключи для push-уведомлений.');
+  const permission=await Notification.requestPermission();
+  if(permission!=='granted')throw Error('Разрешение на уведомления не выдано.');
+  const registration=await navigator.serviceWorker.ready;
+  let subscription=await registration.pushManager.getSubscription();
+  if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64UrlToBytes(config.vapid_public_key)});
+  await api('/api/emergency/push-subscription',{method:'POST',body:JSON.stringify(subscription.toJSON())});
+  await api('/api/emergency/settings',{method:'PATCH',body:JSON.stringify({region,notifications_enabled:true})});
+  userSettings.emergency_region=region;userSettings.emergency_notifications_enabled=true;
+  await refreshEmergencyCenter();notify('Push-уведомления включены для выбранного региона.');
+ }catch(error){notify(error.message)}
+}
+document.addEventListener('moai:locale-changed',()=>{if(emergencyOverviewData&&$('emergencyOverlay')&&!$('emergencyOverlay').classList.contains('hidden'))renderEmergencyEvents(emergencyOverviewData.items||[])});
+
+
 async function showDocumentLibrary(){
  closeSettings();closeMemory();toggleHistory(false);$('documentLibraryOverlay').classList.remove('hidden');await loadDocumentLibrary();
 }
