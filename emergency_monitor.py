@@ -248,7 +248,7 @@ def parse_publication_time(value, timezone_name=None):
                 return None
             parsed = parsed.replace(tzinfo=ZoneInfo(timezone_name))
         return int(parsed.astimezone(timezone.utc).timestamp())
-    except (TypeError, ValueError, OverflowError):
+    except (TypeError, ValueError, OverflowError, KeyError):
         pass
     if not timezone_name:
         return None
@@ -399,7 +399,7 @@ def parse_rss_feed(xml_text, source_url, region=""):
                 if parsed.tzinfo is None:
                     parsed = parsed.replace(tzinfo=ZoneInfo(REGION_TIMEZONES.get(region, "Europe/Moscow")))
                 published_at = int(parsed.astimezone(timezone.utc).timestamp())
-            except (TypeError, ValueError, OverflowError):
+            except (TypeError, ValueError, OverflowError, KeyError):
                 published_at = parse_publication_time(date_value, REGION_TIMEZONES.get(region, "Europe/Moscow"))
         if published_at is None:
             continue
