@@ -130,7 +130,7 @@ const Router={
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
     if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
-    if(view==='history'||view==='gallery'){this.current=view;if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab(view==='gallery'?'media':'chats');this.setActive(view==='gallery'?'gallery':'chat');return}
+    if(view==='history'||view==='gallery'){if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.current=view;this.setArchiveTab(view==='gallery'?'media':'chats');this.setActive(view==='gallery'?'gallery':'chat');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     this.setArchiveTab('chats');$('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
