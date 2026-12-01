@@ -811,7 +811,7 @@ async function clearAllMemory(){
   const root=document.documentElement;
   const prompt=$('prompt');
   const app=$('app');
-  let frame=0,lastHeight=0,lastTop=0,baselineHeight=0,keyboardOpen=false;
+  let frame=0,lastHeight=0,lastTop=0,baselineHeight=Math.round(vv?vv.height:window.innerHeight),keyboardOpen=false;
   const mobile=()=>window.matchMedia('(max-width:760px)').matches;
   const update=()=>{
     if(frame)return;
