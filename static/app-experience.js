@@ -147,6 +147,7 @@ const App={
     Store.loadPreferences();UI.injectAppearanceControls();
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
     UI.createGallery();
+    window.addEventListener('moai:agent-change',()=>UI.renderGallery());
     $('archiveTabs')?.addEventListener('click',event=>{const button=event.target.closest('[data-archive-tab]');if(button)Router.setArchiveTab(button.dataset.archiveTab)});
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
