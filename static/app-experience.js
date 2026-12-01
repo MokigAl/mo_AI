@@ -150,7 +150,7 @@ const Router={
     }
     this.current='chat';window.toggleHistory?.(false);gallery?.classList.add('experience-hidden');messages?.classList.remove('experience-hidden');composer?.classList.remove('experience-hidden');preview?.classList.remove('experience-hidden');
     if($('chatTitle'))$('chatTitle').textContent=Store.previousTitle||'Новый чат';
-    this.setActive('chat');$('prompt')?.focus({preventScroll:true});
+    this.setActive('chat');
   }
 };
 function removeWhatsNew(){
