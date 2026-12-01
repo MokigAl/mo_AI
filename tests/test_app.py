@@ -79,6 +79,67 @@ def test_failed_model_call_does_not_create_empty_chat(client):
     assert client.get("/api/chats").json() == []
 
 
+
+def test_stream_chat_returns_sse_and_persists_completed_messages(client, monkeypatch):
+    register_account(client, "stream_user")
+    monkeypatch.setattr(main, "anna_provider_config", lambda: ("https://provider.test/v1", "test-key", "test-model"))
+
+    async def fake_stream(messages, model, agent):
+        assert agent == "anna"
+        assert model == "test-model"
+        yield "Привет"
+        yield ", мир!"
+
+    monkeypatch.setattr(main, "stream_model_completion", fake_stream)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Поздоровайся", "agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/event-stream")
+    assert 'event: token\ndata: {"text": "Привет"}' in response.text
+    assert 'event: done\ndata:' in response.text
+    assert '"answer": "Привет, мир!"' in response.text
+    with main.db() as con:
+        rows = con.execute("SELECT role, content FROM messages ORDER BY id").fetchall()
+    assert [(row["role"], row["content"]) for row in rows] == [
+        ("user", "Поздоровайся"),
+        ("assistant", "Привет, мир!"),
+    ]
+
+
+def test_stream_chat_rejects_cross_origin_requests(client):
+    register_account(client, "stream_csrf")
+    response = client.post(
+        "/api/chat/stream",
+        headers={"Origin": "https://attacker.example"},
+        json={"message": "Привет", "agent": "anna"},
+    )
+    assert response.status_code == 403
+
+
+
+def test_interrupted_stream_does_not_save_partial_chat(client, monkeypatch):
+    register_account(client, "stream_disconnect")
+    monkeypatch.setattr(main, "anna_provider_config", lambda: ("https://provider.test/v1", "test-key", "test-model"))
+
+    async def broken_stream(messages, model, agent):
+        yield "Незавершённый фрагмент"
+        raise main.httpx.ReadError("upstream disconnected")
+
+    monkeypatch.setattr(main, "stream_model_completion", broken_stream)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Длинный запрос", "agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert "Незавершённый фрагмент" in response.text
+    assert "event: error" in response.text
+    assert client.get("/api/chats").json() == []
+
+
 def test_chat_is_private_to_its_owner(client):
     first = register_account(client, "owner_user")
     assert first.status_code == 200
@@ -345,9 +406,13 @@ def test_automatic_memory_rejects_sensitive_candidates():
 
 def test_frontend_api_handles_proxy_html_errors_without_exposing_markup():
     root = Path(__file__).resolve().parents[1]
-    frontend = (root / "static" / "app.js").read_text(encoding="utf-8")
+    frontend = (root / "static" / "core" / "api.js").read_text(encoding="utf-8")
     assert "Сервер moAI временно недоступен (502)." in frontend
     assert "const html=" in frontend
+    app_bundle = (root / "static" / "app.js").read_text(encoding="utf-8")
+    markdown = (root / "static" / "core" / "markdown.js").read_text(encoding="utf-8")
+    assert "const api=window.moAIApi" in app_bundle
+    assert "window.moAIMarkdown={renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}" in markdown
     assert "raw.slice(0,180)" not in frontend
     glass = (root / "static" / "liquid-glass.css").read_text(encoding="utf-8")
     assert ".side{position:fixed!important}" in glass
@@ -371,12 +436,21 @@ def test_frontend_is_split_into_cacheable_assets(client):
 
     stylesheet = client.get("/static/app.css")
     script = client.get("/static/app.js")
+    api_client = client.get("/static/core/api.js")
+    markdown = client.get("/static/core/markdown.js")
     assert stylesheet.status_code == 200
     assert script.status_code == 200
+    assert api_client.status_code == 200
+    assert markdown.status_code == 200
     assert "--accent:#0A84FF" in stylesheet.text or "--accent:#007AFF" in stylesheet.text
     assert "async function send" in script.text
-    assert "timeoutMs=30000" in script.text
-    assert "timeoutMs:100000" in script.text
+    assert "timeoutMs=30000" in api_client.text
+    assert "async function apiStream" in api_client.text
+    assert "TextDecoder" in api_client.text
+    assert "window.moAIApiStream=apiStream" in api_client.text
+    assert "apiStream('/api/chat/stream'" in script.text
+    assert "renderMarkdown(source)" in markdown.text
+    assert "timeoutMs:180000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
     css_path = Path(__file__).resolve().parents[1] / "static" / "app.css"
@@ -558,12 +632,15 @@ def test_agent_learning_uses_only_that_agents_explicit_feedback(client):
 def test_agent_replies_can_render_safe_video_and_audio_media():
     root = Path(__file__).resolve().parents[1]
     app_js = (root / "static" / "app.js").read_text(encoding="utf-8")
+    markdown_js = (root / "static" / "core" / "markdown.js").read_text(encoding="utf-8")
     index_html = (root / "static" / "index.html").read_text(encoding="utf-8")
-    assert "shared-video" in app_js
-    assert "shared-audio" in app_js
-    assert "safeUrl(u)" in app_js
-    assert "mp4|webm|mov|m4v|ogv" in app_js
-    assert "mp3|m4a|aac|wav|ogg|flac" in app_js
+    assert "const {renderMarkdown,enhanceCodeBlocks,streamAssistantMessage}=window.moAIMarkdown" in app_js
+    assert "shared-video" in markdown_js
+    assert "shared-audio" in markdown_js
+    assert "safeUrl(u)" in markdown_js
+    assert "mp4|webm|mov|m4v|ogv" in markdown_js
+    assert "mp3|m4a|aac|wav|ogg|flac" in markdown_js
+    assert "/static/core/markdown.js?v=" in index_html
     assert "/static/app.js?v=" in index_html
     backend = (root / "main.py").read_text(encoding="utf-8")
     assert "reasoning_effort" in backend

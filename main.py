@@ -21,7 +21,7 @@ from psycopg.rows import dict_row
 from argon2 import PasswordHasher
 from argon2.exceptions import VerificationError
 from fastapi import BackgroundTasks, Depends, FastAPI, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -279,6 +279,53 @@ async def request_model_completion(client, messages, model, agent="mark"):
     response.raise_for_status()
     return response.json(), used_model
 
+
+async def stream_model_completion(messages, model, agent="mark"):
+    """Yield user-facing text deltas from an OpenAI-compatible streaming provider."""
+    if agent == "anna":
+        base_url, api_key, configured_model = anna_provider_config()
+        if not base_url or not api_key:
+            raise RuntimeError("Anna has no configured model provider.")
+        model = configured_model
+    else:
+        base_url, api_key = MODEL_BASE_URL.rstrip("/"), MODEL_API_KEY
+    body = {"model": model, "messages": messages, "temperature": 0.7, "max_tokens": {"mark": 500, "anna": 3600}.get(agent, 500), "stream": True}
+    if (urlsplit(base_url).hostname or "").lower() == "api.groq.com" and agent == "mark":
+        body["tool_choice"] = "none"
+        if model.startswith("openai/gpt-oss-"):
+            body["reasoning_effort"] = "medium"
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    endpoint = base_url.rstrip("/") + "/chat/completions"
+    timeout = httpx.Timeout(180.0, connect=10.0, read=180.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        async with client.stream("POST", endpoint, headers=headers, json=body) as response:
+            if response.status_code >= 400:
+                await response.aread()
+                response.raise_for_status()
+            async for line in response.aiter_lines():
+                if not line or not line.startswith("data:"):
+                    continue
+                payload_text = line[5:].strip()
+                if payload_text == "[DONE]":
+                    break
+                try:
+                    payload = json.loads(payload_text)
+                except (TypeError, ValueError):
+                    continue
+                choices = payload.get("choices") or []
+                if not choices:
+                    continue
+                delta = choices[0].get("delta") or {}
+                content = delta.get("content")
+                if isinstance(content, str) and content:
+                    yield content
+                elif isinstance(content, list):
+                    for part in content:
+                        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str) and part["text"]:
+                            yield part["text"]
+
+def sse_event(event, payload):
+    return "event: " + event + "\ndata: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
 WEB_SEARCH_ENABLED = os.getenv("WEB_SEARCH_ENABLED", "true").lower() == "true"
 WEB_SEARCH_MAX_RESULTS = 5
 WEB_PAGE_MAX_CHARS = 7000
@@ -1813,8 +1860,7 @@ def get_agent_feedback_context(user_id: int, agent: str) -> str:
     )
 
 
-@app.post("/api/chat")
-async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user)):
+async def _chat_request(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user), streaming=False):
     check_same_origin(request)
     request_started = time.monotonic()
     message = data.message.strip()
@@ -2056,10 +2102,77 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         messages.append({"role": "user", "content": message})
 
     model_started = time.monotonic()
+    selected_model = anna_provider_config()[2] if agent == "anna" else MODEL_NAME
+    if streaming:
+        async def event_stream():
+            answer_parts = []
+            used_stream_model = selected_model
+            try:
+                try:
+                    async for token in stream_model_completion(messages, used_stream_model, agent):
+                        answer_parts.append(token)
+                        yield sse_event("token", {"text": token})
+                except httpx.HTTPStatusError:
+                    if answer_parts:
+                        raise
+                    # Some compatible gateways do not implement SSE. Preserve availability
+                    # through the established completion path, including provider failover.
+                    async with httpx.AsyncClient(timeout=httpx.Timeout(150.0, connect=10.0)) as fallback_client:
+                        fallback_payload, used_stream_model = await request_model_completion(fallback_client, messages, used_stream_model, agent)
+                    fallback_answer = fallback_payload["choices"][0]["message"]["content"]
+                    if not isinstance(fallback_answer, str) or not fallback_answer.strip():
+                        raise ValueError("Провайдер вернул пустой ответ.")
+                    answer_parts.append(fallback_answer.strip())
+                    yield sse_event("token", {"text": fallback_answer.strip()})
+                answer = "".join(answer_parts).strip()
+                if not answer:
+                    raise ValueError("Провайдер вернул пустой ответ.")
+                if agent == "anna":
+                    product_match = re.search(r"(?im)^\s*ПОИСК_ТОВАРА:\s*(.+?)\s*$", answer)
+                    similar_match = re.search(r"(?im)^\s*ПОИСК_ПОХОЖИХ_ФОТО:\s*(.+?)\s*$", answer)
+                    if product_match:
+                        query = product_match.group(1).strip()[:140]
+                        answer = answer[:product_match.start()] + answer[product_match.end():]
+                        encoded = quote(query)
+                        answer += "\n\n**Поиск товара на маркетплейсах**\n- [Wildberries](https://www.wildberries.ru/catalog/0/search.aspx?search=" + encoded + ")\n- [Ozon](https://www.ozon.ru/search/?text=" + encoded + ")\n- [Яндекс Маркет](https://market.yandex.ru/search?text=" + encoded + ")"
+                    if similar_match:
+                        query = similar_match.group(1).strip()[:180]
+                        answer = answer[:similar_match.start()] + answer[similar_match.end():]
+                        encoded = quote(query)
+                        answer += "\n\n**Поиск похожих изображений по описанию**\n- [Google Картинки](https://www.google.com/search?tbm=isch&q=" + encoded + ")\n- [Яндекс Картинки](https://yandex.com/images/search?text=" + encoded + ")\n\nЭто поиск по описанию, не обратный поиск по загруженному файлу."
+                saved_at = int(time.time())
+                with db() as con:
+                    if data.chat_id is None:
+                        cursor = con.execute("INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (?, ?, ?, ?, ?) RETURNING id", (user["id"], message[:48], saved_at, saved_at, agent))
+                        chat_id = cursor.fetchone()["id"]
+                    else:
+                        chat_id = data.chat_id
+                        con.execute("UPDATE chats SET updated_at = ? WHERE id = ? AND user_id = ?", (saved_at, chat_id, user["id"]))
+                    con.execute("INSERT INTO messages(chat_id, user_id, role, content, created_at, agent) VALUES (?, ?, ?, ?, ?, ?)", (chat_id, user["id"], "user", message + (f" [Изображений: {len(validated_images)}; файлы не сохраняются]" if validated_images else ""), saved_at, agent))
+                    assistant_row = con.execute("INSERT INTO messages(chat_id, user_id, role, content, created_at, agent) VALUES (?, ?, ?, ?, ?, ?) RETURNING id", (chat_id, user["id"], "assistant", answer, saved_at, agent)).fetchone()
+                    message_id = assistant_row["id"]
+                    if user.get("memory_enabled"):
+                        con.execute("INSERT INTO memory_jobs(user_id, chat_id, status, attempts, created_at) VALUES (?, ?, 'pending', 0, ?)", (user["id"], chat_id, saved_at))
+                print(f"moAI streaming timing: preparation={model_started - request_started:.2f}s; total={time.monotonic() - request_started:.2f}s; agent={agent}; model_name={used_stream_model}")
+                yield sse_event("done", {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent})
+            except asyncio.CancelledError:
+                raise
+            except httpx.HTTPStatusError as exc:
+                detail = ""
+                try:
+                    payload = exc.response.json()
+                    error_object = payload.get("error") or {}
+                    detail = str(error_object.get("message") or payload.get("message") or "") if isinstance(error_object, dict) else str(error_object)
+                except (ValueError, TypeError, AttributeError):
+                    detail = ""
+                print(f"moAI streaming provider error: HTTP {exc.response.status_code}; {detail[:500]}")
+                yield sse_event("error", {"message": "Провайдер модели отклонил запрос (HTTP " + str(exc.response.status_code) + "). " + detail[:300]})
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, RuntimeError) as exc:
+                print(f"moAI streaming error: {type(exc).__name__}: {str(exc)[:500]}")
+                yield sse_event("error", {"message": "Поток ответа прервался. Проверь соединение и попробуй отправить запрос ещё раз."})
+        return StreamingResponse(event_stream(), media_type="text/event-stream", headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "keep-alive"})
+
     try:
-        selected_model = (
-            anna_provider_config()[2] if agent == "anna" else MODEL_NAME
-        )
         async with httpx.AsyncClient(timeout=httpx.Timeout(150.0, connect=10.0)) as client:
             payload, used_model = await request_model_completion(client, messages, selected_model, agent)
             answer = payload["choices"][0]["message"]["content"]
@@ -2152,6 +2265,16 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
                 (user["id"], chat_id, saved_at),
             )
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent}
+
+
+@app.post("/api/chat")
+async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user)):
+    return await _chat_request(data, request, background_tasks, user, streaming=False)
+
+
+@app.post("/api/chat/stream")
+async def chat_stream(data: ChatInput, request: Request, background_tasks: BackgroundTasks, user=Depends(current_user)):
+    return await _chat_request(data, request, background_tasks, user, streaming=True)
 
 
 @app.get("/api/memory")
