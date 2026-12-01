@@ -139,3 +139,12 @@ def test_welcome_screen_uses_locale_strings_for_both_agents():
     for key in ("welcomeEyebrow", "welcomeTitle", "welcomeTitleMark",
                 "welcomeAnna", "welcomeMark", "promptIdea", "promptExplain", "promptPlan"):
         assert f"uiText('{key}'" in app
+
+
+def test_date_only_formatting_uses_selected_interface_locale():
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "function formatDateOnly(value,options)" in source
+    assert "formatDateOnly, get locale(){return current}" not in source
+    assert "formatDateOnly" in source.split("window.moAIi18n={", 1)[1]
+    assert "window.moAIi18n?.formatDateOnly(availableAt*1000)" in app
