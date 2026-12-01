@@ -32,7 +32,9 @@ test('gallery is embedded in Configure rather than a top-level destination', asy
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
-});test('settings opens as a full-screen page and can return to chat', async ({ page }) => {
+});
+
+test('settings opens as a full-screen page and can return to chat', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
   const box = await page.locator('.settings-panel').boundingBox();
@@ -75,7 +77,9 @@ test('desktop Configure and Profile use the same premium full-page system', asyn
   box = await page.locator('.profile-panel').boundingBox();
   expect(box.width).toBeGreaterThanOrEqual(650);
   expect(box.width).toBeLessThanOrEqual(820);
-});test('switching Chat, Configure and Profile closes previous overlays', async ({ page }) => {
+});
+
+test('switching Chat, Configure and Profile closes previous overlays', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
   await page.locator('#liquidGlassDock [data-view="profile"]').click();
@@ -90,7 +94,9 @@ test('desktop Configure and Profile use the same premium full-page system', asyn
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#memoryOverlay')).toBeHidden();
   await expect(page.locator('#settingsOverlay')).toBeVisible();
-});test('Configure contains personality, location, memory and app settings but no account controls', async ({ page }) => {
+});
+
+test('Configure contains personality, location, memory and app settings but no account controls', async ({ page }) => {
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('[data-settings-tab]')).toHaveCount(0);
   await expect(page.locator('#settingFriendliness')).toBeVisible();
@@ -145,6 +151,7 @@ test('Profile contains account data only; Configure contains no account controls
 });
 
 test('registration no longer displays Terms or Privacy links', async ({ page }) => {
+  await page.evaluate(() => { document.querySelector('#app').classList.add('hidden'); document.querySelector('#auth').classList.remove('hidden'); });
   await page.locator('#regTab').click();
   await expect(page.locator('#authBtn')).toContainText('Создать аккаунт');
   await expect(page.locator('#auth a[href="/terms"], #auth a[href="/privacy"]')).toHaveCount(0);
@@ -190,7 +197,9 @@ test('dock contains Chat Configure Profile; history and gallery remain accessibl
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
   await expect(page.locator('#galleryAddBtn')).toBeVisible();
-});test('photo and video attachments share one gallery inside Configure', async ({ page }) => {
+});
+
+test('photo and video attachments share one gallery inside Configure', async ({ page }) => {
   await page.locator('#galleryMediaInput').evaluate(input => {
     const image = new File(['image'], 'photo.jpg', { type: 'image/jpeg' });
     const video = new File(['video'], 'clip.mp4', { type: 'video/mp4' });
@@ -222,7 +231,9 @@ test('dock contains Chat Configure Profile; history and gallery remain accessibl
   await expect(page.locator('#app')).toBeVisible();
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(2);
-});test('agent switcher persists selection and keeps all media exclusive to Anna', async ({ page }) => {
+});
+
+test('agent switcher persists selection and keeps all media exclusive to Anna', async ({ page }) => {
   let savedAgent = null;
   await page.route('**/api/settings', async route => {
     if (route.request().method() === 'PATCH') {
@@ -285,7 +296,9 @@ test('chat history remains accessible without a Gallery dock destination', async
   await expect(page.locator('#chatList')).toBeVisible();
   await page.locator('#sidebar .drawer-close').click();
   await expect(page.locator('#app')).not.toHaveClass(/archive-view/);
-});test('composer has a compact plus menu and supports text files', async ({ page }) => {
+});
+
+test('composer has a compact plus menu and supports text files', async ({ page }) => {
   await expect(page.locator('.composer-toolbar #agentBadge')).toBeVisible();
   await expect(page.locator('.composer-input-row #photoAttachBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #prompt')).toBeVisible();
@@ -320,7 +333,9 @@ test('Configure groups AI preferences, memory and the media gallery', async ({ p
   await expect(page.locator('#settingInstructions')).toBeVisible();
   await expect(page.locator('#experienceAppearance')).toBeVisible();
   await expect(page.locator('#moaiGalleryScreen')).toBeVisible();
-});test('browser geolocation is opt-in and saved only after permission', async ({ page }) => {
+});
+
+test('browser geolocation is opt-in and saved only after permission', async ({ page }) => {
   await page.context().grantPermissions(['geolocation']);
   await page.context().setGeolocation({ latitude: 55.7522, longitude: 37.6156 });
   let saved = null;
