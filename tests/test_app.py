@@ -119,6 +119,27 @@ def test_stream_chat_rejects_cross_origin_requests(client):
     assert response.status_code == 403
 
 
+
+def test_interrupted_stream_does_not_save_partial_chat(client, monkeypatch):
+    register_account(client, "stream_disconnect")
+    monkeypatch.setattr(main, "anna_provider_config", lambda: ("https://provider.test/v1", "test-key", "test-model"))
+
+    async def broken_stream(messages, model, agent):
+        yield "Незавершённый фрагмент"
+        raise main.httpx.ReadError("upstream disconnected")
+
+    monkeypatch.setattr(main, "stream_model_completion", broken_stream)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Длинный запрос", "agent": "anna"},
+    )
+    assert response.status_code == 200
+    assert "Незавершённый фрагмент" in response.text
+    assert "event: error" in response.text
+    assert client.get("/api/chats").json() == []
+
+
 def test_chat_is_private_to_its_owner(client):
     first = register_account(client, "owner_user")
     assert first.status_code == 200
