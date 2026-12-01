@@ -199,6 +199,18 @@ test('photo and video attachments share one gallery with working filters', async
   await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(2);
   await expect(page.locator('#moaiGalleryGrid')).toContainText('photo.jpg');
   await expect(page.locator('#moaiGalleryGrid')).toContainText('clip.mp4');
+  let activeUser='qa_test_user';
+  await page.route('**/api/me',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({username:activeUser})}));
+  activeUser='another_account';
+  await page.reload();
+  await expect(page.locator('#app')).toBeVisible();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
+  await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(0);
+  activeUser='qa_test_user';
+  await page.reload();
+  await expect(page.locator('#app')).toBeVisible();
+  await page.locator('#liquidGlassDock [data-view="gallery"]').click();
+  await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(2);
 });
 
 test('agent switcher persists selection and keeps all media exclusive to Anna', async ({ page }) => {
