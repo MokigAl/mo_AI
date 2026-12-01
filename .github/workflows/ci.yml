@@ -42,7 +42,7 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v17' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v18' not in service_worker:
               raise SystemExit('Current app assets are not included in the static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
