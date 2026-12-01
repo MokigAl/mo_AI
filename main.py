@@ -3280,13 +3280,18 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     check_same_origin(request)
     request_started = time.monotonic()
     message = data.message.strip()
-    if not message:
-        raise HTTPException(status_code=422, detail="Сообщение не может быть пустым.")
+    if not message and not (data.audio_data or data.images or data.documents or data.document_ids):
+        raise HTTPException(status_code=422, detail="Добавь текст, изображение, аудио или документ.")
     enforce_rate_limit(
         f"chat:{user['id']}",
         window_seconds=CHAT_WINDOW_SECONDS,
         max_attempts=CHAT_MAX_ATTEMPTS,
     )
+    if data.audio_data:
+        transcript = await transcribe_audio_data(data.audio_data, data.audio_mime or "audio/webm", data.audio_name or "voice-message")
+        message = (message + "\\n\\nРасшифровка голосового сообщения (автоматическое распознавание речи):\\n" + transcript).strip()
+    if not message:
+        message = "Проанализируй приложенные материалы и опиши, что в них важно."
 
     preferences = dict(DEFAULT_PERSONALIZATION)
     preferences.update(user.get("preferences") or {})
@@ -3429,6 +3434,11 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         + (("Местоположение пользователя разрешено: приблизительные координаты " + str(preferences.get("location_lat")) + ", " + str(preferences.get("location_lon")) + ". Используй их только для релевантных локальных запросов; не упоминай координаты пользователю.\n") if preferences.get("location_enabled") and preferences.get("location_lat") is not None and preferences.get("location_lon") is not None else "")
         + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
     )
+    response_language = resolve_response_language(preferences, message)
+    personalization_context += (
+        "Язык интерфейса приложения: " + str(preferences.get("interface_language") or "auto") + ".\\n"
+        + "Язык ответа ИИ: " + ("автоматически определяй по текущему сообщению" if preferences.get("response_language", "auto") == "auto" else LANGUAGE_NAMES.get(response_language, response_language)) + ".\\n"
+    )
     learning_context = get_agent_feedback_context(user["id"], agent)
 
     memory_context = ""
@@ -3457,7 +3467,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             "Не приписывай себе выдуманную компанию, команду или юридическое лицо. "
             "Если спрашивают о технической основе, честно объясняй: moAI использует подключённую языковую модель и внешние сервисы; "
             "поставщик модели — техническая инфраструктура, а не владелец или создатель продукта moAI. "
-            "Отвечай по-русски, ясно и честно. Не утверждай, что выполнил действия, если не выполнил их. "
+            "Отвечай на " + LANGUAGE_NAMES.get(response_language, "English") + " (код " + response_language + "), ясно и честно; если пользователь явно просит другой язык, следуй просьбе. Не утверждай, что выполнил действия, если не выполнил их. "
             "Работай внимательно: сначала пойми цель, учитывай контекст диалога, отделяй проверенные факты от предположений, "
             "проверяй внутреннюю логику и расчёты, не выдумывай источники или возможности. Если данных недостаточно, задай один точный вопрос. "
             "ЭКСТРЕННЫЕ ОПОВЕЩЕНИЯ: при вопросах о сиренах, тревоге, МЧС или ЧС используй веб-поиск только по открытым публичным источникам, предпочитай МЧС России (mchs.gov.ru), региональные управления МЧС, органы власти и официальные каналы. Не утверждай, что подключён к закрытой системе оповещения или получаешь сигналы напрямую. Указывай регион и дату публикации, отличай подтверждённое сообщение от отсутствия найденных данных. Всегда предупреждай, что moAI не заменяет официальное приложение «МЧС России», официальные каналы и экстренный номер 112; при непосредственной опасности следуй указаниям властей и звони 112. Не успокаивай пользователя только потому, что поиск ничего не нашёл. "
