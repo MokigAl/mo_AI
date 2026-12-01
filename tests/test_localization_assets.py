@@ -37,8 +37,8 @@ def test_all_supported_locales_have_core_interface_translation_packs():
     import json
 
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
-    keys_match = re.search(r"const extendedKeys=(\\[.*?\\]);", source)
-    packs_match = re.search(r"const extendedPacks=(\\{.*?\\});", source)
+    keys_match = re.search(r"const extendedKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const extendedPacks=(\{.*?\});", source)
     assert keys_match and packs_match
     keys = json.loads(keys_match.group(1))
     packs = json.loads(packs_match.group(1))
