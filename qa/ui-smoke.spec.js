@@ -415,3 +415,22 @@ test('agent menu supports keyboard navigation and keeps a compact selector', asy
   await expect(menu).toBeHidden();
   await expect(badge).toBeFocused();
 });
+
+
+test('attachment inputs remain programmatically clickable on iOS Safari', async ({ page }) => {
+  for (const id of ['cameraInput', 'galleryInput', 'fileInput']) {
+    const styles = await page.locator('#' + id).evaluate(el => ({
+      display: getComputedStyle(el).display,
+      position: getComputedStyle(el).position,
+      width: el.getBoundingClientRect().width
+    }));
+    expect(styles.display).not.toBe('none');
+    expect(styles.position).toBe('fixed');
+    expect(styles.width).toBeLessThanOrEqual(1);
+  }
+  await page.locator('#photoAttachBtn').click();
+  await expect(page.locator('#mediaMenu')).toBeVisible();
+  await expect(page.locator('#mediaMenu [data-media-action="camera"]')).toBeVisible();
+  await expect(page.locator('#mediaMenu [data-media-action="photos"]')).toBeVisible();
+  await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeVisible();
+});
