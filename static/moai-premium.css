@@ -1913,3 +1913,144 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
   .agent-picker-button,.agent-menu button,.moai-gallery-filters button,.moai-gallery-card,.lg-dock button{transition:none!important}
   .agent-menu button:hover,.moai-gallery-card:hover,.lg-dock button:hover{transform:none!important}
 }
+
+
+
+/* moAI composer v2 — one predictable layout across agents and viewports */
+.composer{
+  display:flex!important;flex-direction:column!important;align-items:stretch!important;
+  gap:8px!important;width:min(calc(100% - 32px),860px)!important;
+  padding:10px 12px!important;border-radius:24px!important;
+}
+.composer-toolbar{display:flex;align-items:center;justify-content:flex-start;gap:10px;min-height:32px;padding:0 2px}
+.composer-agent-caption{color:var(--muted);font-size:11px;font-weight:550;letter-spacing:.01em}
+.composer .agent-picker{position:relative!important;display:block!important;flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:none!important;align-self:auto!important}
+.composer .agent-picker-button{
+  display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;
+  width:auto!important;min-width:0!important;max-width:none!important;height:32px!important;min-height:32px!important;
+  padding:0 11px!important;border:1px solid var(--line)!important;border-radius:999px!important;
+  background:var(--surface)!important;color:var(--fg)!important;font-size:12px!important;
+}
+.composer .agent-picker-button .icon-svg{width:15px;height:15px;opacity:.8}
+.composer .agent-picker-button .agent-picker-name{font-size:12px;font-weight:700}
+.composer .agent-picker-button .agent-picker-dot{width:6px;height:6px;position:static;box-shadow:none}
+.composer .agent-picker-button .agent-picker-chevron{font-size:13px;margin-left:0}
+.composer-input-row{display:flex!important;align-items:flex-end!important;gap:8px!important;width:100%;min-width:0}
+.composer-input-row #prompt{
+  flex:1 1 auto!important;min-width:0!important;width:100%!important;min-height:44px!important;max-height:180px!important;
+  padding:11px 8px!important;border:0!important;background:transparent!important;box-shadow:none!important;
+  color:var(--fg)!important;font-size:15px!important;line-height:1.45!important;resize:none!important;
+}
+.composer-input-row #prompt:focus{outline:none!important;box-shadow:none!important}
+.composer-input-row button{
+  flex:0 0 42px!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;
+  display:grid!important;place-items:center!important;border-radius:14px!important;
+}
+.composer .media-picker{display:none!important;position:relative!important;flex:0 0 42px!important;width:42px!important;min-width:42px!important}
+:root[data-agent=anna] .composer .media-picker{display:block!important}
+:root[data-agent=mark] .composer .media-picker{display:none!important}
+.composer #photoAttachBtn{
+  display:grid!important;place-items:center!important;width:42px!important;min-width:42px!important;height:42px!important;min-height:42px!important;
+  padding:0!important;border:1px solid var(--line)!important;border-radius:14px!important;background:var(--surface)!important;color:var(--fg)!important;
+}
+.composer #photoAttachBtn .icon-svg{width:20px;height:20px}
+.composer #voiceBtn{
+  display:grid!important;place-items:center!important;border:1px solid var(--line)!important;
+  background:var(--surface)!important;color:var(--muted)!important;
+}
+.composer #voiceBtn .icon-svg{width:19px;height:19px}
+.composer #sendBtn{
+  display:grid!important;place-items:center!important;background:var(--accent-solid)!important;color:#fff!important;
+  border:0!important;border-radius:14px!important;box-shadow:0 5px 15px color-mix(in srgb,var(--accent) 25%,transparent)!important;
+}
+.composer #sendBtn .icon-svg{width:19px;height:19px;stroke:#fff!important}
+.composer #sendBtn:disabled{opacity:.45!important;box-shadow:none!important}
+#cameraInput,#galleryInput,#fileInput,#galleryMediaInput{display:none!important}
+#videoBtn{display:none!important}
+#agentMenu.agent-menu{position:fixed!important;z-index:270!important;width:min(320px,calc(100vw - 24px))!important}
+#agentMenu .agent-option-title{font-size:13px}
+#mediaMenu.media-menu{position:fixed;z-index:270;width:220px;max-width:calc(100vw - 24px);padding:7px;display:grid;gap:4px}
+#mediaMenu.hidden{display:none!important}
+#mediaMenu button{display:flex;align-items:center;gap:11px;width:100%;min-height:46px;padding:8px 11px;border:0;border-radius:12px;background:transparent;color:var(--fg);text-align:left;font-size:13px}
+#mediaMenu button:hover,#mediaMenu button:focus-visible{background:var(--tint)}
+#mediaMenu .media-menu-icon{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:10px;background:var(--tint);color:var(--accent);font-size:16px}
+:root[data-agent=anna] .composer #photoAttachBtn{border-color:color-mix(in srgb,var(--accent) 28%,var(--line))!important}
+:root[data-agent=anna] .composer .agent-picker-button{border-color:color-mix(in srgb,var(--accent) 24%,var(--line))!important}
+:root[data-agent=mark] .composer .agent-picker-button{border-color:var(--line)!important}
+
+/* Archive owns both chat history and one mixed photo/video library */
+.archive-tabs{
+  display:flex;align-items:center;gap:5px;width:min(900px,100%);margin:14px auto 4px;padding:4px;
+  border:1px solid var(--line);border-radius:15px;background:var(--surface);
+}
+.archive-tabs button{
+  flex:1;min-height:38px;padding:0 14px;border:1px solid transparent;border-radius:11px;
+  background:transparent;color:var(--muted);font-size:13px;font-weight:650;transition:background .16s ease,color .16s ease,border-color .16s ease;
+}
+.archive-tabs button[aria-current=page]{background:var(--panel-solid);border-color:var(--line);color:var(--fg);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+#app.archive-view #archiveTabs{width:min(900px,100%);margin-left:auto;margin-right:auto}
+#app.archive-view .moai-gallery-screen{
+  display:block;flex:1 1 auto;width:min(900px,100%);height:auto;min-height:0;max-height:100%;
+  margin:0 auto;padding:18px 0 24px;overflow:auto;box-sizing:border-box;
+}
+#app.archive-view .moai-gallery-head{align-items:center;margin-bottom:16px}
+#app.archive-view .moai-gallery-head h1{font-size:22px}
+#app.archive-view .moai-gallery-head p{font-size:12px;margin-top:5px}
+#app.archive-view .moai-gallery-grid{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+#app.archive-view .moai-gallery-empty{min-height:220px}
+#app.archive-view .side-footer{margin-top:auto}
+#app.archive-view .archive-media-mode .side-footer{padding-top:12px}
+#app.archive-view #chatList.experience-hidden,
+#app.archive-view #chatSearch.experience-hidden,
+#app.archive-view #archiveNewChat.experience-hidden,
+#app.archive-view #moaiGalleryScreen.experience-hidden{display:none!important}
+#app.archive-view #moaiGalleryScreen:not(.experience-hidden){display:block!important}
+#app.archive-view .archive-tabs{margin-top:14px;margin-bottom:4px}
+
+/* Cleaner settings and personalization hierarchy */
+.settings-panel{gap:16px!important}
+.settings-head{padding-bottom:14px;border-bottom:1px solid var(--line)}
+.settings-head h2{font-size:24px!important;letter-spacing:-.045em}
+.settings-tabs{display:flex!important;gap:7px!important;padding:5px!important;border:1px solid var(--line)!important;border-radius:15px!important;background:var(--surface)!important}
+.settings-tab{flex:1;min-height:42px!important;border-radius:11px!important;font-size:13px!important}
+.settings-tab.active{background:var(--panel-solid)!important;border-color:var(--line)!important}
+.settings-tab-panel{gap:15px!important}
+.settings-section-title{padding-top:7px;font-size:14px!important;letter-spacing:-.015em}
+.settings-field{gap:7px!important}
+.settings-field label{font-size:12px!important;font-weight:650!important}
+.settings-field input,.settings-field select,.settings-field textarea{min-height:44px!important;border-radius:12px!important;padding:10px 12px!important}
+.settings-field textarea{min-height:92px!important}
+.settings-checks{display:grid;gap:10px;padding:14px;border:1px solid var(--line);border-radius:15px;background:var(--surface)}
+.settings-actions{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-top:14px!important;border-top:1px solid var(--line)}
+.settings-actions button{min-height:42px;border-radius:12px}
+.account-section-heading{margin-top:10px}
+.account-identity{padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:var(--surface);font-size:12px;color:var(--muted)}
+
+/* Responsive touch targets and popover anchoring */
+@media(max-width:760px){
+  .composer{width:calc(100% - 18px)!important;margin:0 9px calc(88px + env(safe-area-inset-bottom,0px))!important;padding:9px 10px!important;gap:7px!important}
+  .composer-toolbar{min-height:30px}
+  .composer-input-row{gap:6px!important}
+  .composer-input-row #prompt{font-size:16px!important;min-height:42px!important;padding:9px 6px!important}
+  .composer-input-row button,.composer #photoAttachBtn{width:40px!important;min-width:40px!important;flex-basis:40px!important;height:40px!important;min-height:40px!important}
+  .composer .agent-picker-button{height:30px!important;min-height:30px!important;padding:0 10px!important}
+  #app.archive-view #sidebar{padding:calc(env(safe-area-inset-top,0px) + 18px) 15px calc(92px + env(safe-area-inset-bottom,0px))!important}
+  #app.archive-view .archive-tabs,#app.archive-view .sidehead,#app.archive-view .archive-new-chat,#app.archive-view .chat-search,#app.archive-view .side-footer{width:100%}
+  #app.archive-view .moai-gallery-screen{width:100%;padding:14px 0 18px}
+  #app.archive-view .moai-gallery-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+  #app.archive-view .moai-gallery-preview{aspect-ratio:1/1}
+  #mediaMenu.media-menu{left:12px!important;right:auto!important;max-height:55dvh;overflow:auto}
+  #agentMenu.agent-menu{left:12px!important;right:12px!important;width:auto!important;max-height:min(55dvh,390px)!important}
+  .settings-panel{gap:12px!important}
+  .settings-actions{position:sticky;bottom:0;padding:12px 0 max(5px,env(safe-area-inset-bottom,0px))!important;background:var(--panel-solid)}
+}
+@media(max-width:390px){
+  .composer{width:calc(100% - 12px)!important;margin-left:6px!important;margin-right:6px!important;padding:7px 8px!important}
+  .composer-input-row{gap:4px!important}
+  .composer-input-row button,.composer #photoAttachBtn{width:37px!important;min-width:37px!important;flex-basis:37px!important;height:38px!important;min-height:38px!important}
+  .composer-agent-caption{font-size:10px}
+  .archive-tabs button{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  .composer,.composer button,.archive-tabs button,.settings-tab{transition:none!important}
+}
