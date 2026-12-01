@@ -434,7 +434,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     meta.append(avatar,label);wrap.append(meta);
     d.innerHTML=renderMarkdown(content);enhanceCodeBlocks(d);
   }else if(role==='user'){
-    const displayContent=String(content||'').replace(/\\n\\nСОДЕРЖИМОЕ ДОКУМЕНТА «([^»]+)»[^\\n]*:\\n[\\s\\S]*?(?=\\n\\nСОДЕРЖИМОЕ ДОКУМЕНТА|$)/g,'\\n\\n📄 Документ: $1 · текст передан Анне для анализа');
+    const displayContent=String(content||'').replace(/\n\nСОДЕРЖИМОЕ ДОКУМЕНТА «([^»]+)»[^\n]*:\n[\\s\\S]*?(?=\n\nСОДЕРЖИМОЕ ДОКУМЕНТА|$)/g,'\n\n📄 Документ: $1 · текст передан Анне для анализа');
     d.textContent=displayContent;
   }else d.textContent=content;
   wrap.append(d);
