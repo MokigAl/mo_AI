@@ -253,7 +253,7 @@ function toggleMediaMenu(force){
 }
 function openMediaPicker(inputId){
  const input=$(inputId),agent=userSettings.agent==='mark'?'mark':'anna';
- const allowed=agent==='anna'||(agent==='mark'&&['cameraInput','galleryInput'].includes(inputId));
+ const allowed=agent==='anna'||(agent==='mark'&&['cameraInput','galleryInput','audioInput'].includes(inputId));
  toggleMediaMenu(false);
  if(!allowed||!input)return;
  if(agent==='mark'&&inputId==='galleryInput')input.accept='image/*';
