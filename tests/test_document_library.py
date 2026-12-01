@@ -87,7 +87,7 @@ def test_document_upload_indexes_and_searches_private_content(client, monkeypatc
     assert found.status_code == 200
     assert found.json()["items"]
     assert found.json()["items"][0]["filename"] == "contract.docx"
-    assert found.json()["items"][0]["location"] == "Раздел: Условия оплаты"
+    assert found.json()["items"][0]["location"] == "Раздел: Условия оплаты и сроки поставки"
 
 
 async def _no_expansion(query):
