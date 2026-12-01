@@ -1260,3 +1260,56 @@ def test_anna_migrates_from_gemini_25_404_to_gemini_38(monkeypatch):
     ]
     assert used_model == "gemini-3.8-flash"
     assert payload["choices"][0]["message"]["content"] == "Анна снова отвечает"
+
+
+def test_anna_gemini_overload_falls_back_to_groq_without_zai(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "")
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "anna-gemini-test-key")
+    monkeypatch.setattr(main, "ANNA_GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "")
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "shared-groq-test-key")
+    monkeypatch.setattr(main, "MODEL_NAME", "openai/gpt-oss-20b")
+
+    class FakeResponse:
+        def __init__(self, status_code, content=""):
+            self.status_code = status_code
+            self.headers = {"Retry-After": "0"}
+            self.content = content
+
+        def json(self):
+            return {"choices": [{"message": {"content": self.content}}]}
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError(f"Unexpected final HTTP status: {self.status_code}")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append((url, json))
+            if "generativelanguage.googleapis.com" in url:
+                return FakeResponse(503)
+            return FakeResponse(200, "Анна ответила через резервную модель")
+
+    async def no_wait(_delay):
+        return None
+
+    monkeypatch.setattr(main.asyncio, "sleep", no_wait)
+    fake = FakeClient()
+    payload, used_model = asyncio.run(
+        main.request_model_completion(
+            fake, [{"role": "user", "content": "Привет"}], "gemini-3.8-flash", "anna"
+        )
+    )
+
+    assert len(fake.calls) == 4  # Gemini + two retries + Groq fallback.
+    assert "generativelanguage.googleapis.com" in fake.calls[0][0]
+    assert fake.calls[-1][1]["model"] == "openai/gpt-oss-120b"
+    assert used_model == "openai/gpt-oss-120b"
+    assert payload["choices"][0]["message"]["content"] == "Анна ответила через резервную модель"
