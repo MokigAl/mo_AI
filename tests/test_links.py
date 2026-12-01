@@ -1,3 +1,5 @@
+import asyncio
+
 import httpx
 import pytest
 
@@ -36,8 +38,7 @@ def test_page_metadata_parser_reads_title_and_description():
     assert parser.description == "Краткое описание"
 
 
-@pytest.mark.asyncio
-async def test_fetch_public_page_details_extracts_content_and_metadata(monkeypatch):
+def test_fetch_public_page_details_extracts_content_and_metadata(monkeypatch):
     monkeypatch.setattr(main, "is_public_web_url", lambda url: True)
     html = (
         "<html><head><title>Материал</title>"
@@ -50,8 +51,10 @@ async def test_fetch_public_page_details_extracts_content_and_metadata(monkeypat
     async def handler(request):
         return httpx.Response(200, headers={"content-type": "text/html; charset=utf-8"}, text=html)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        result = await main.fetch_public_page_details(client, "https://example.com/article")
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await main.fetch_public_page_details(client, "https://example.com/article")
+    result = asyncio.run(run())
 
     assert result["ok"] is True
     assert result["title"] == "Материал"
@@ -62,30 +65,32 @@ async def test_fetch_public_page_details_extracts_content_and_metadata(monkeypat
     assert "меню" not in result["text"]
 
 
-@pytest.mark.asyncio
-async def test_fetch_public_page_details_reports_http_errors(monkeypatch):
+def test_fetch_public_page_details_reports_http_errors(monkeypatch):
     monkeypatch.setattr(main, "is_public_web_url", lambda url: True)
 
     async def handler(request):
         return httpx.Response(403, request=request)
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        result = await main.fetch_public_page_details(client, "https://example.com/private")
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await main.fetch_public_page_details(client, "https://example.com/private")
+    result = asyncio.run(run())
 
     assert result["ok"] is False
     assert "HTTP 403" in result["error"]
     assert result["text"] == ""
 
 
-@pytest.mark.asyncio
-async def test_fetch_public_page_details_rejects_non_html(monkeypatch):
+def test_fetch_public_page_details_rejects_non_html(monkeypatch):
     monkeypatch.setattr(main, "is_public_web_url", lambda url: True)
 
     async def handler(request):
         return httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF")
 
-    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        result = await main.fetch_public_page_details(client, "https://example.com/file.pdf")
+    async def run():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
+            return await main.fetch_public_page_details(client, "https://example.com/file.pdf")
+    result = asyncio.run(run())
 
     assert result["ok"] is False
     assert "не HTML" in result["error"]
