@@ -1077,10 +1077,10 @@ async def poll_emergency_source(source, region):
                         row = con.execute(
                             """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
                                fetched_at, severity, status, latitude, longitude, geometry_json, summary)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, 'reported', ?, ?, ?, ?)
+                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                                ON CONFLICT(source_url) DO NOTHING RETURNING id""",
                             (region, item["title"][:300], source["name"], item["url"], published_at, now,
-                             severity, lat, lon, geometry_json, ""),
+                             severity, "ended" if severity == "ended" else "reported", lat, lon, geometry_json, ""),
                         ).fetchone()
                     if row:
                         inserted += 1
