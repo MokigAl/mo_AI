@@ -107,7 +107,7 @@ def extract_image_generation_prompt(message: str, has_reference_image: bool = Fa
         count=1,
         flags=re.IGNORECASE,
     ).strip(" \t\r\n:,-.!?")
-    if not prompt or re.fullmatch(r"(?:что-нибудь|что нибудь|что-то|что то|любое|любую|что угодно)", prompt, re.IGNORECASE):
+    if not prompt or re.match(r"^(?:что-нибудь|что нибудь|что-то|что то|любое|любую|что угодно)\\b", prompt, re.IGNORECASE):
         return "", "Что именно изобразить? Напиши хотя бы главного персонажа или объект."
     if re.search(r"\b(?:меня|мой портрет|моё лицо|мое лицо|me|my portrait)\b", prompt, re.IGNORECASE) and not has_reference_image:
         return "", "Если нужен твой портрет, прикрепи фотографию или опиши внешность и желаемый образ."
@@ -2113,7 +2113,7 @@ def get_generated_image(image_id: int, user=Depends(current_user)):
     return Response(
         content=bytes(row["image_data"]),
         media_type=row["mime_type"],
-        headers={"Cache-Control": "private, max-age=86400", "X-Content-Type-Options": "nosniff"},
+        headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"},
     )
 
 
