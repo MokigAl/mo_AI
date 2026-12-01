@@ -1657,100 +1657,14 @@ def test_chat_input_accepts_optional_edit_message_id():
         main.ChatInput(message="Пустой ID", chat_id=7, edit_message_id=0)
 
 
-def test_image_generation_request_and_prompt_parsing():
-    assert main.is_image_generation_request("Нарисуй футуристический город")
-    assert main.is_image_generation_request("Сгенерируй изображение кота")
-    assert main.is_image_generation_request("Сделай картинку с фиолетовым драконом")
-    assert not main.is_image_generation_request("Расскажи, как генерируют изображения")
-    prompt, clarification = main.extract_image_generation_prompt("Сгенерируй изображение: уютная библиотека, вечер")
-    assert prompt == "уютная библиотека, вечер"
-    assert clarification == ""
-    prompt, clarification = main.extract_image_generation_prompt("Нарисуй что-нибудь")
-    assert prompt == ""
-    assert "Что именно" in clarification
-    assert main.extract_image_aspect_ratio("Сделай вертикальные обои на телефон") == "9:16"
-    assert main.extract_image_aspect_ratio("Обложка для YouTube 16:9") == "16:9"
-
-
-def test_parse_gemini_image_response_returns_actual_image_bytes():
-    import base64
-
-    image_bytes = b"\\x89PNG\\r\\n\\x1a\\nexample"
-    payload = {
-        "candidates": [{
-            "content": {
-                "parts": [
-                    {"text": "Image created."},
-                    {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(image_bytes).decode()}},
-                ]
-            }
-        }]
-    }
-    assert main.parse_gemini_image_response(payload) == (image_bytes, "image/png")
-    with pytest.raises(main.ImageGenerationError, match="безопасности"):
-        main.parse_gemini_image_response({"promptFeedback": {"blockReason": "SAFETY"}, "candidates": []})
-    with pytest.raises(main.ImageGenerationError, match="не вернул изображение"):
-        main.parse_gemini_image_response({"candidates": [{"content": {"parts": [{"text": "Only text"}]}}]})
-
-
-def test_image_generation_is_anna_only_and_persists_real_image(client, monkeypatch):
-    import asyncio
-
-    register_account(client, "image_creator")
-    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "test-image-key")
-    image_bytes = b"\\x89PNG\\r\\n\\x1a\\nactual-image-bytes"
-    calls = []
-
-    async def fake_generate(prompt, reference_images=None):
-        calls.append((prompt, reference_images))
-        return image_bytes, "image/png"
-
-    monkeypatch.setattr(main, "generate_image_with_gemini", fake_generate)
-    response = client.post(
-        "/api/chat/stream",
-        headers=same_origin(),
-        json={"message": "Нарисуй уютную фиолетовую комнату", "agent": "anna"},
-    )
-    assert response.status_code == 200
-    assert "event: token" in response.text
-    assert "Готово! Изображение создано." in response.text
-    assert "MOAI_GENERATED_IMAGE:" in response.text
-    assert calls and calls[0][0] == "уютную фиолетовую комнату"
-
+def test_image_generation_routes_storage_and_helpers_are_removed(client):
+    assert not hasattr(main, "generate_image_with_gemini")
+    assert not hasattr(main, "is_image_generation_request")
+    assert not hasattr(main, "handle_image_generation")
+    assert not any(route.path.startswith("/api/generated-images") for route in main.app.routes)
     with main.db() as con:
-        image_row = con.execute("SELECT id FROM generated_images").fetchone()
-        message_rows = con.execute("SELECT role, content FROM messages ORDER BY id").fetchall()
-    assert image_row is not None
-    assert [row["role"] for row in message_rows] == ["user", "assistant"]
-    assert f"MOAI_GENERATED_IMAGE:{image_row['id']}" in message_rows[-1]["content"]
-
-    image_response = client.get(f"/api/generated-images/{image_row['id']}")
-    assert image_response.status_code == 200
-    assert image_response.headers["content-type"] == "image/png"
-    assert image_response.content == image_bytes
-
-    denied = client.post(
-        "/api/chat",
-        headers=same_origin(),
-        json={"message": "Нарисуй фиолетового дракона", "agent": "mark"},
-    )
-    assert denied.status_code == 403
-    assert "только Анне" in denied.json()["detail"]
-    assert len(calls) == 1
-
-
-def test_image_generation_clarifies_before_requiring_api_key(client, monkeypatch):
-    register_account(client, "image_clarify")
-    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "")
-    response = client.post(
-        "/api/chat",
-        headers=same_origin(),
-        json={"message": "Нарисуй", "agent": "anna"},
-    )
-    assert response.status_code == 200
-    assert "Что именно изобразить" in response.json()["answer"]
-    with main.db() as con:
-        assert con.execute("SELECT COUNT(*) AS n FROM generated_images").fetchone()["n"] == 0
+        table = con.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'generated_images'").fetchone()
+    assert table is None
 
 
 def test_task_guidance_activates_real_workflows():
@@ -1768,60 +1682,3 @@ def test_task_guidance_activates_real_workflows():
     assert "ГЛУБОКИЙ АНАЛИЗ" in long_text
 
 
-def test_gemini_image_request_uses_configured_native_image_model(monkeypatch):
-    import asyncio
-    import base64
-
-    image_bytes = b"\\x89PNG\\r\\n\\x1a\\nmodel-output"
-    calls = []
-
-    class FakeResponse:
-        status_code = 200
-
-        def json(self):
-            return {"candidates": [{"content": {"parts": [
-                {"inlineData": {"mimeType": "image/png", "data": base64.b64encode(image_bytes).decode()}}
-            ]}}]}
-
-    class FakeClient:
-        def __init__(self, *args, **kwargs):
-            pass
-
-        async def __aenter__(self):
-            return self
-
-        async def __aexit__(self, *args):
-            return None
-
-        async def post(self, url, headers, json):
-            calls.append((url, headers, json))
-            return FakeResponse()
-
-    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "image-test-secret")
-    monkeypatch.setattr(main, "ANNA_IMAGE_MODEL", "gemini-nano-banana-2.1")
-    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
-    generated = asyncio.run(main.generate_image_with_gemini("Обложка 16:9"))
-
-    assert generated == (image_bytes, "image/png")
-    assert len(calls) == 1
-    url, headers, body = calls[0]
-    assert url.endswith("/v1beta/models/gemini-nano-banana-2.1:generateContent")
-    assert headers["x-goog-api-key"] == "image-test-secret"
-    assert body["generationConfig"]["responseModalities"] == ["TEXT", "IMAGE"]
-    assert body["generationConfig"]["imageConfig"] == {"aspectRatio": "16:9", "imageSize": "1K"}
-
-
-def test_image_generation_reports_missing_key_for_valid_prompt(monkeypatch):
-    import asyncio
-
-    monkeypatch.setattr(main, "ANNA_IMAGE_API_KEY", "")
-    with pytest.raises(main.HTTPException) as error:
-        asyncio.run(main.handle_image_generation(
-            main.ChatInput(message="Нарисуй фиолетового дракона"),
-            {"id": 123, "memory_enabled": False},
-            "Нарисуй фиолетового дракона",
-            "anna",
-            [],
-        ))
-    assert error.value.status_code == 503
-    assert "ANNA_IMAGE_API_KEY" in error.value.detail

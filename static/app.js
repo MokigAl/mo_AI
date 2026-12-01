@@ -429,7 +429,6 @@ function memoryCategoryForMessage(value){
 }
 function followupSuggestionsFor(question,answer){
  const q=String(question||'').toLowerCase(),a=String(answer||'').toLowerCase();
- if(/нарисуй|сгенерируй изображение|сделай картинку|изобрази/.test(q)||/\[\[MOAI_GENERATED_IMAGE:\d+\]\]/.test(answer||''))return ['Нарисуй ещё вариант в другом стиле','Сгенерируй изображение с другой цветовой палитрой','Сделай изображение в формате 16:9'];
  if(/код|программ|ошибк|рефактор|функци[яи]|api\b/.test(q+' '+a)||/\\x60\\x60\\x60/.test(q+' '+a))return ['Покажи исправленный вариант целиком','Добавь тесты и обработку ошибок','Объясни изменения как для новичка'];
  if(/сравн|лучше выбрать|плюсы|минусы|вариант/.test(q))return ['Сделай итоговую таблицу сравнения','Подбери лучший вариант под мои условия','Проверь слабые места каждого варианта'];
  if(/https?:\/\/|ссылк|стать|документ|pdf|файл/.test(q))return ['Сделай краткое резюме материала','Проверь спорные утверждения и источники','Составь список главных выводов'];
@@ -447,18 +446,6 @@ function appendFollowupSuggestions(wrap,question,answer){
  });
  wrap.append(row);
 }
-function appendGeneratedImage(d,content){
- const matches=[...String(content||'').matchAll(/\[\[MOAI_GENERATED_IMAGE:(\d+)\]\]/g)];
- if(!matches.length)return;
- matches.forEach((match,index)=>{
-  const id=match[1],figure=document.createElement('figure');figure.className='generated-image-card';
-  const image=document.createElement('img');image.src='/api/generated-images/'+encodeURIComponent(id);image.alt='Изображение, созданное Анной';image.loading='lazy';image.decoding='async';
-  image.onerror=()=>{figure.classList.add('image-load-error');image.remove();const note=document.createElement('p');note.textContent='Не удалось загрузить изображение. Обнови чат и попробуй открыть его снова.';figure.append(note)};
-  const link=document.createElement('a');link.href=image.src;link.download='moai-generated-image-'+(index+1)+'.png';link.className='generated-image-download';link.textContent='Скачать изображение';
-  figure.append(image,link);d.append(figure);
- });
-}
-
 function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages'),messageAgent=null,relatedUserMessage=null){
   const welcome=$('messages').querySelector('.welcome');
   if(welcome)welcome.remove();
@@ -474,7 +461,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     const label=document.createElement('span');label.textContent=identity[1];
     meta.append(avatar,label);wrap.append(meta);
     const cleanContent=String(content||'').replace(/\[\[MOAI_GENERATED_IMAGE:\d+\]\]/g,'').trim();
-    d.innerHTML=renderMarkdown(cleanContent);appendGeneratedImage(d,content);enhanceCodeBlocks(d);
+    d.innerHTML=renderMarkdown(cleanContent);enhanceCodeBlocks(d);
   }else if(role==='user'){
     const displayContent=String(content||'').replace(/\n\nСОДЕРЖИМОЕ ДОКУМЕНТА «([^»]+)»[^\n]*:\n[\s\S]*?(?=\n\nСОДЕРЖИМОЕ ДОКУМЕНТА|$)/g,'\n\n📄 Документ: $1 · текст передан Анне для анализа');
     d.textContent=displayContent;
