@@ -124,3 +124,16 @@ body:has(#auth:not(.hidden)) #liquidGlassDock{display:none!important}
 #loginTab[aria-selected=false],#regTab[aria-selected=false]{opacity:.62}
 #auth input:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:760px){#auth.center:not(.hidden){min-height:var(--app-height,100dvh);padding:max(20px,env(safe-area-inset-top)) 16px max(20px,env(safe-area-inset-bottom))}}
+
+/* Accessible in-app dialogs and non-blocking notifications */
+.moai-dialog{width:min(440px,calc(100vw - 32px));max-width:none;padding:22px;border:1px solid var(--line);border-radius:24px;color:var(--fg);background:var(--panel-solid);box-shadow:0 24px 80px #0008}
+.moai-dialog::backdrop{background:rgba(0,0,0,.58);backdrop-filter:blur(7px)}
+.moai-dialog form{display:grid;gap:18px}
+.moai-dialog-message{margin:0;line-height:1.55;white-space:pre-wrap}
+.moai-dialog-input{width:100%;min-height:46px;padding:11px 13px;border:1px solid var(--line);border-radius:13px;background:var(--surface);color:var(--fg)}
+.moai-dialog-actions{display:flex;justify-content:flex-end;gap:9px}
+.moai-dialog-actions button{min-height:42px;padding:9px 16px;border-radius:13px}
+.moai-toast-host{position:fixed;z-index:300;left:50%;bottom:calc(24px + env(safe-area-inset-bottom));transform:translateX(-50%);display:grid;gap:8px;width:min(460px,calc(100vw - 28px));pointer-events:none}
+.moai-toast{padding:13px 16px;border:1px solid var(--line);border-radius:16px;background:var(--panel-solid);color:var(--fg);box-shadow:var(--shadow-soft);opacity:0;transform:translateY(8px);transition:opacity .18s,transform .18s}
+.moai-toast.visible{opacity:1;transform:translateY(0)}
+@media(prefers-reduced-motion:reduce){.moai-toast{transition:none}}
