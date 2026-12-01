@@ -230,5 +230,5 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await expect(page.locator('#mediaMenu')).toContainText('Фотографии');
   await expect(page.locator('#mediaMenu')).toContainText('Файлы');
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
-  await expect(page.locator('#prompt')).toContainText('Ключевой контекст из файла');
+  await expect(page.locator('#prompt')).toHaveValue(/Ключевой контекст из файла/);
 });
