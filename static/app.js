@@ -51,7 +51,15 @@ async function start(){
 }
 function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
-function toggleHistory(open){$('sidebar').classList.toggle('mobile-open',open);$('scrim').classList.toggle('visible',open)}
+function toggleHistory(open){
+ const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');
+ if(!app||!sidebar)return;
+ app.classList.toggle('archive-view',!!open);
+ sidebar.classList.toggle('mobile-open',!!open);
+ if(scrim)scrim.classList.toggle('visible',false);
+ const dock=document.getElementById('liquidGlassDock');
+ dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='archive')button.setAttribute('aria-current',open?'page':'false');else if(open)button.removeAttribute('aria-current');else if(button.dataset.view==='chat')button.setAttribute('aria-current','page')});
+}
 function toggleSidebarCollapsed(force){
  if(window.matchMedia('(max-width:760px)').matches){toggleHistory(true);return}
  const app=$('app');if(!app)return;
@@ -163,7 +171,7 @@ async function toggleTheme(){
 }
 async function loadSettings(){try{userSettings=await api('/api/settings');applyTheme(userSettings.theme);fillSettings()}catch(e){console.warn('Could not load personalization settings',e)}}
 function fillSettings(){const v=userSettings;$('settingTheme').value=v.theme||'dark';$('settingAgent').value=v.agent||'anna';$('settingTone').value=v.response_tone||'natural';$('settingExplanation').value=v.explanation_level||'normal';$('settingNickname').value=v.nickname||'';$('settingAbout').value=v.about||'';$('settingInstructions').value=v.custom_instructions||'';$('settingStyle').value=v.response_style||'friendly';$('settingLength').value=v.response_length||'balanced';$('settingEmojis').checked=v.use_emojis!==false;$('settingProactive').checked=v.proactive!==false;$('settingWeb').checked=v.web_search_enabled!==false;updateAgentDescription();applyAgentUI()}
-function openSettings(){fillSettings();setSettingsTab('profile');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden')}
+function openSettings(){toggleHistory(false);fillSettings();setSettingsTab('profile');$('settingsStatus').textContent='Изменения применятся к следующим ответам.';$('settingsOverlay').classList.remove('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='settings')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
 function setSettingsTab(tab){const selected=['profile','personalization','memory'].includes(tab)?tab:'profile';document.querySelectorAll('[data-settings-tab]').forEach(button=>button.classList.toggle('active',button.dataset.settingsTab===selected));document.querySelectorAll('.settings-tab-panel').forEach(panel=>panel.classList.toggle('hidden',panel.dataset.settingsPanel!==selected));}
 function updateAgentDescription(){const descriptions={anna:'Главный агент moAI · Самый мощный универсальный помощник. Глубокий анализ, математика, программирование, исследования, фото и видео. До 15 запросов в день.',mark:'Обычный помощник · Короткие ответы на повседневные вопросы. Без дневного лимита.'};$('agentDescription').textContent=descriptions[$('settingAgent').value]||descriptions.mark}
 $('settingAgent').addEventListener('change',updateAgentDescription);
@@ -181,7 +189,7 @@ function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboar
 async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings||userSettings;$('onboardingOverlay').classList.add('hidden')}catch(e){alert('Не удалось сохранить знакомство: '+e.message)}}
 function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
 function skipOnboarding(){finishOnboarding()}
-function closeSettings(){$('settingsOverlay').classList.add('hidden')}
+function closeSettings(){$('settingsOverlay').classList.add('hidden');document.getElementById('liquidGlassDock')?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='chat')button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})}
 async function saveSettings(event){
  event.preventDefault();
  const previousAgent=userSettings.agent||'anna';
@@ -602,7 +610,7 @@ async function clearAllMemory(){
 })();
 $('cameraInput').addEventListener('change',handleImageSelection);$('galleryInput').addEventListener('change',handleImageSelection);$('videoInput').addEventListener('change',handleVideoSelection);$('videoBtn').textContent='▣';$('photoAttachBtn').innerHTML=iconSvg('image');$('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
+$('prompt').addEventListener('input',resizeComposer);$('prompt').addEventListener('focus',()=>{if(window.matchMedia('(max-width:760px)').matches)$('app').classList.add('keyboard-open')});$('prompt').addEventListener('blur',()=>{$('app').classList.remove('keyboard-open')});$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches)toggleHistory(true);else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
 
 // moAI AI chat engine.
