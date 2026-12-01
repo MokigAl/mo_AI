@@ -36,7 +36,7 @@ const UI={
     const sidebar=$('sidebar');if(!sidebar||!$('chatList')||$('moaiGalleryScreen'))return;
     const screen=document.createElement('section');screen.id='moaiGalleryScreen';screen.className='moai-gallery-screen experience-hidden';screen.setAttribute('aria-label','Медиаархив moAI');
     const head=document.createElement('header');head.className='moai-gallery-head';
-    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты прикреплял в этой сессии. Файлы хранятся локально в памяти вкладки.';copy.append(title,desc);
+    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Галерея';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты прикреплял в этой сессии. Файлы хранятся локально в памяти вкладки.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
     const add=document.createElement('button');add.type='button';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
     const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить'},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';Store.clear();this.toast('Галерея очищена')});
@@ -96,7 +96,7 @@ const UI={
     actions.insertBefore(button,actions.firstChild);
   },
   injectAppearanceControls(){
-    const panel=document.querySelector('[data-settings-panel=personalization]');if(!panel||$('experienceAppearance'))return;
+    const panel=document.querySelector('.settings-behavior-card');if(!panel||$('experienceAppearance'))return;
     const card=document.createElement('div');card.id='experienceAppearance';card.className='experience-appearance-card';
     const title=document.createElement('div');title.className='experience-appearance-title';title.textContent='Внешний вид приложения';
     const row=document.createElement('div');row.className='experience-appearance-row';const label=document.createElement('label');label.htmlFor='experienceGlassStrength';label.textContent='Эффект стекла';
@@ -121,16 +121,16 @@ const Router={
     $('archiveTabs')?.querySelectorAll('[data-archive-tab]').forEach(button=>button.setAttribute('aria-current',button.dataset.archiveTab===selected?'page':'false'));
     $('chatList')?.classList.toggle('experience-hidden',media);$('chatSearch')?.classList.toggle('experience-hidden',media);$('archiveNewChat')?.classList.toggle('experience-hidden',media);
     $('moaiGalleryScreen')?.classList.toggle('experience-hidden',!media);$('sidebar')?.classList.toggle('archive-media-mode',media);const archiveHeading=$('archiveListTitle');if(archiveHeading)archiveHeading.textContent=media?'Медиафайлы':'Недавние чаты';$('chatSearch')?.setAttribute('aria-label',media?'Поиск по архиву чатов':'Поиск по архиву');
-    if(media)UI.renderGallery();this.setActive('archive');
+    if(media)UI.renderGallery();this.setActive(media?'gallery':'chat');
     window.dispatchEvent(new CustomEvent('moai:archive-tab',{detail:{tab:selected}}));
   },
   go(view){
-    const allowed=['chat','history','memory','settings'];if(!allowed.includes(view))view='chat';
+    const allowed=['chat','history','gallery','memory','settings'];if(!allowed.includes(view))view='chat';
     $('settingsOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
     if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
-    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('archive');return}
-    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab('chats');this.setActive('archive');return}
+    if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
+    if(view==='history'||view==='gallery'){this.current=view;if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setArchiveTab(view==='gallery'?'media':'chats');this.setActive(view==='gallery'?'gallery':'chat');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     this.setArchiveTab('chats');$('moaiGalleryScreen')?.classList.add('experience-hidden');$('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
