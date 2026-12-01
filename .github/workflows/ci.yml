@@ -42,7 +42,7 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v21' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v23' not in service_worker:
               raise SystemExit('Current app assets are not included in the static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
@@ -59,6 +59,10 @@ jobs:
           if 'galleryMediaInput' not in html or 'galleryMediaInput' not in Path('static/app-experience.js').read_text(encoding='utf-8'):
               raise SystemExit('Unified photo/video gallery input is missing')
           experience = Path('static/app-experience.js').read_text(encoding='utf-8')
+          if "indexedDB.open('moai-gallery-v1',1)" not in experience or 'setOwner(galleryOwner)' not in app_js:
+              raise SystemExit('Per-account persistent gallery is not wired')
+          if 'galleryClearBtn' not in experience or 'moai-gallery-remove' not in experience or 'agentSwitchBusy' not in app_js:
+              raise SystemExit('Gallery write permissions or agent-switch guards are missing')
           if 'data-archive-tab="media"' not in html or "sidebar.insertBefore(screen,footer||null)" not in experience:
               raise SystemExit('The mixed media gallery must live inside the archive')
           liquid_glass = Path('static/liquid-glass.js').read_text(encoding='utf-8')

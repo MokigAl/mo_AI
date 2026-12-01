@@ -4,19 +4,88 @@
 const $=id=>document.getElementById(id);
 const Store={
   attachments:[],nextId:1,previousTitle:'Новый чат',glass:68,reduceMotion:false,
-  addFiles(files){
+  owner:'',dbPromise:null,ownerEpoch:0,
+  openDatabase(){
+    if(!('indexedDB' in window))return Promise.resolve(null);
+    if(this.dbPromise)return this.dbPromise;
+    this.dbPromise=new Promise((resolve,reject)=>{
+      const request=indexedDB.open('moai-gallery-v1',1);
+      request.onupgradeneeded=()=>{
+        const db=request.result;
+        if(!db.objectStoreNames.contains('attachments')){
+          const store=db.createObjectStore('attachments',{keyPath:'key'});
+          store.createIndex('owner','owner',{unique:false});
+        }
+      };
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error||new Error('Не удалось открыть локальную галерею'));
+      request.onblocked=()=>reject(new Error('Хранилище галереи занято другой вкладкой'));
+    });
+    this.dbPromise=this.dbPromise.catch(error=>{this.dbPromise=null;throw error});
+    return this.dbPromise;
+  },
+  requestResult(request){return new Promise((resolve,reject)=>{request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error||new Error('Ошибка локального хранилища'))})},
+  async setOwner(username){
+    const epoch=++this.ownerEpoch;
+    this.attachments.forEach(item=>{try{URL.revokeObjectURL(item.url)}catch{}});
+    this.attachments=[];this.owner=String(username||'').trim().toLowerCase();this.nextId=1;
+    if(!this.owner){UI.renderGallery();return}
+    try{
+      const db=await this.openDatabase();if(!db||epoch!==this.ownerEpoch)return;
+      const tx=db.transaction('attachments','readonly');
+      const rows=await this.requestResult(tx.objectStore('attachments').index('owner').getAll(this.owner));
+      if(epoch!==this.ownerEpoch)return;
+      rows.sort((a,b)=>(b.createdAt||0)-(a.createdAt||0));
+      for(const row of rows.slice(0,24)){
+        const url=URL.createObjectURL(row.file);
+        this.attachments.push({id:row.id,file:row.file,url,name:row.name,size:row.size,lastModified:row.lastModified,type:row.type,key:row.key});
+        this.nextId=Math.max(this.nextId,Number(row.id)+1);
+      }
+    }catch(error){console.warn('Gallery restore failed',error);UI.toast('Не удалось восстановить локальную галерею')}
+    if(epoch===this.ownerEpoch)UI.renderGallery();
+  },
+  async addFiles(files){
     if(document.documentElement.dataset.agent==='mark')return;
+    const added=[];let totalBytes=this.attachments.reduce((sum,item)=>sum+(item.size||0),0);
     for(const file of Array.from(files||[])){
-      if(!file||!/^image\//.test(file.type)&&!/^video\//.test(file.type))continue;
+      if(!file||(!/^image\//.test(file.type)&&!/^video\//.test(file.type)))continue;
+      if(file.size>25*1024*1024){UI.toast('Файл «'+(file.name||'без названия')+'» больше 25 МБ и не добавлен в галерею');continue}
+      if(totalBytes+file.size>150*1024*1024){UI.toast('Лимит галереи — 150 МБ на аккаунт. Удали часть файлов и попробуй снова.');continue}
       if(this.attachments.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue;
       let url;try{url=URL.createObjectURL(file)}catch{continue}
-      this.attachments.unshift({id:this.nextId++,file,url,name:file.name||'Без названия',size:file.size||0,lastModified:file.lastModified||Date.now(),type:file.type||''});
+      const id=this.nextId++,key=this.owner?this.owner+':'+id:null;
+      const item={id,file,url,name:file.name||'Без названия',size:file.size||0,lastModified:file.lastModified||Date.now(),type:file.type||'',key};
+      this.attachments.unshift(item);added.push(item);totalBytes+=item.size;
     }
-    while(this.attachments.length>24){const old=this.attachments.pop();try{URL.revokeObjectURL(old.url)}catch{}}
+    while(this.attachments.length>24){const old=this.attachments.pop();totalBytes-=old.size||0;try{URL.revokeObjectURL(old.url)}catch{}if(old.key)this.deleteRecord(old.key).catch(()=>{})}
     UI.renderGallery();
+    const owner=this.owner,epoch=this.ownerEpoch;
+    if(owner&&added.length){
+      try{
+        const db=await this.openDatabase();if(!db||epoch!==this.ownerEpoch||owner!==this.owner)return;
+        const tx=db.transaction('attachments','readwrite'),store=tx.objectStore('attachments');
+        added.forEach(item=>store.put({key:item.key,owner,id:item.id,file:item.file,name:item.name,size:item.size,lastModified:item.lastModified,type:item.type,createdAt:Date.now()}));
+        await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Сохранение отменено'))});
+      }catch(error){console.warn('Gallery persistence failed',error);UI.toast('Файлы добавлены до закрытия вкладки, но не удалось сохранить их локально')}
+    }
   },
-  remove(id){const index=this.attachments.findIndex(item=>item.id===id);if(index<0)return;const [item]=this.attachments.splice(index,1);try{URL.revokeObjectURL(item.url)}catch{}UI.renderGallery()},
-  clear(){this.attachments.forEach(item=>{try{URL.revokeObjectURL(item.url)}catch{}});this.attachments=[];UI.renderGallery()},
+  async deleteRecord(key){
+    const db=await this.openDatabase();if(!db)return;
+    const tx=db.transaction('attachments','readwrite');tx.objectStore('attachments').delete(key);
+    await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error||new Error('Удаление отменено'))});
+  },
+  async remove(id){
+    const index=this.attachments.findIndex(item=>item.id===id);if(index<0)return;
+    if(document.documentElement.dataset.agent==='mark'){UI.toast('Управление медиа доступно только Анне');return}
+    const [item]=this.attachments.splice(index,1);try{URL.revokeObjectURL(item.url)}catch{}
+    UI.renderGallery();if(item.key)try{await this.deleteRecord(item.key)}catch(error){console.warn('Gallery item delete failed',error);UI.toast('Не удалось удалить файл из локального хранилища')}
+  },
+  async clear(){
+    if(document.documentElement.dataset.agent==='mark'){UI.toast('Управление медиа доступно только Анне');return}
+    this.attachments.forEach(item=>{try{URL.revokeObjectURL(item.url)}catch{}});
+    const keys=this.attachments.map(item=>item.key).filter(Boolean);this.attachments=[];UI.renderGallery();
+    if(keys.length)try{const db=await this.openDatabase();if(db){const tx=db.transaction('attachments','readwrite');keys.forEach(key=>tx.objectStore('attachments').delete(key));await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error)})}}catch(error){console.warn('Gallery clear failed',error);UI.toast('Не удалось полностью очистить локальную галерею')}
+  },
   loadPreferences(){
     try{this.glass=Math.max(0,Math.min(90,Number(localStorage.getItem('moai_glass_strength')||55)));this.reduceMotion=localStorage.getItem('moai_reduce_motion')==='1'}catch{}
     this.applyPreferences();
@@ -36,10 +105,10 @@ const UI={
     const sidebar=$('sidebar');if(!sidebar||!$('chatList')||$('moaiGalleryScreen'))return;
     const screen=document.createElement('section');screen.id='moaiGalleryScreen';screen.className='moai-gallery-screen experience-hidden';screen.setAttribute('aria-label','Медиаархив moAI');
     const head=document.createElement('header');head.className='moai-gallery-head';
-    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.textContent='Фото и видео, которые ты прикреплял в этой сессии. Файлы хранятся локально в памяти вкладки.';copy.append(title,desc);
+    const copy=document.createElement('div');const title=document.createElement('h1');title.textContent='Медиа';const desc=document.createElement('p');desc.id='galleryDescription';desc.textContent='Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';copy.append(title,desc);
     const actions=document.createElement('div');actions.className='moai-gallery-actions';
     const add=document.createElement('button');add.id='galleryAddBtn';add.type='button';add.disabled=document.documentElement.dataset.agent==='mark';add.textContent='＋ Добавить файлы';add.addEventListener('click',()=>{$('galleryMediaInput')?.click()});
-    const clear=document.createElement('button');clear.type='button';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить'},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';Store.clear();this.toast('Галерея очищена')});
+    const clear=document.createElement('button');clear.id='galleryClearBtn';clear.type='button';clear.disabled=document.documentElement.dataset.agent==='mark';clear.textContent='Очистить';clear.addEventListener('click',()=>{if(clear.disabled||!Store.attachments.length)return;if(clear.dataset.confirming!=='true'){clear.dataset.confirming='true';clear.textContent='Подтвердить';clear.setAttribute('aria-label','Подтвердить очистку галереи');setTimeout(()=>{clear.dataset.confirming='false';clear.textContent='Очистить';clear.setAttribute('aria-label','Очистить галерею')},3000);return}clear.dataset.confirming='false';clear.textContent='Очистить';clear.setAttribute('aria-label','Очистить галерею');Store.clear();this.toast('Галерея очищена')});clear.setAttribute('aria-label','Очистить галерею');
     actions.append(add,clear);head.append(copy,actions);
     const filters=document.createElement('nav');filters.className='moai-gallery-filters';filters.setAttribute('aria-label','Фильтр вложений');
     [['all','Все'],['image','Фото'],['video','Видео']].forEach(([value,label])=>{const button=document.createElement('button');button.type='button';button.dataset.galleryFilter=value;button.textContent=label;button.setAttribute('aria-pressed',String(value===this.galleryFilter));button.addEventListener('click',()=>{this.galleryFilter=value;filters.querySelectorAll('button').forEach(item=>item.setAttribute('aria-pressed',String(item.dataset.galleryFilter===value)));this.renderGallery()});filters.append(button)});
@@ -66,7 +135,7 @@ const UI={
       const meta=document.createElement('div');meta.className='moai-gallery-meta';const copy=document.createElement('div');copy.className='moai-gallery-meta-copy';
       const name=document.createElement('span');name.className='moai-gallery-name';name.textContent=item.name;
       const sub=document.createElement('span');sub.className='moai-gallery-sub';sub.textContent=(item.type.startsWith('video/')?'Видео':'Фото')+' · '+this.formatSize(item.size);
-      copy.append(name,sub);const remove=document.createElement('button');remove.type='button';remove.className='moai-gallery-remove';remove.textContent='×';remove.title='Убрать из галереи';remove.setAttribute('aria-label','Убрать '+item.name);remove.addEventListener('click',()=>Store.remove(item.id));
+      copy.append(name,sub);const remove=document.createElement('button');remove.type='button';remove.className='moai-gallery-remove';remove.disabled=document.documentElement.dataset.agent==='mark';remove.textContent='×';remove.title='Убрать из галереи';remove.setAttribute('aria-label','Убрать '+item.name);remove.addEventListener('click',()=>Store.remove(item.id));
       meta.append(copy,remove);card.append(preview,meta);grid.append(card);
     });
   },
@@ -146,12 +215,13 @@ const App={
   init(){
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
-    Store.loadPreferences();UI.injectAppearanceControls();
+    Store.loadPreferences();UI.injectAppearanceControls();if(window.moAIActiveUsername)Store.setOwner(window.moAIActiveUsername);
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','fileInput','galleryMediaInput'].includes(event.target?.id)){if(document.documentElement.dataset.agent==='mark')return;Store.addFiles(event.target.files)}},true);
     UI.createGallery();
     window.addEventListener('moai:agent-change',event=>{
       const agent=event.detail?.agent||document.documentElement.dataset.agent||'anna';
-      const addButton=$('galleryAddBtn');if(addButton)addButton.disabled=agent==='mark';
+      const addButton=$('galleryAddBtn'),clearButton=$('galleryClearBtn');if(addButton)addButton.disabled=agent==='mark';if(clearButton)clearButton.disabled=agent==='mark';
+      const description=$('galleryDescription');if(description)description.textContent=agent==='mark'?'Режим просмотра. Добавлять, удалять и очищать медиа может только Анна.':'Твои фото и видео. Файлы хранятся на этом устройстве отдельно для каждого аккаунта.';
       UI.renderGallery();
     });
     window.addEventListener('moai:history-toggle',event=>{

@@ -762,6 +762,12 @@ def test_anna_accepts_text_and_rejects_images_for_nonvisual_agents(client, monke
         json={"message": "Привет", "agent": "mark", "images": ["not-an-image"]},
     )
     assert wrong_agent.status_code == 422
+    wrong_agent_stream = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Привет", "agent": "mark", "images": ["not-an-image"]},
+    )
+    assert wrong_agent_stream.status_code == 422
 
 
 def test_anna_vision_request_uses_private_moai_model_and_sends_image(client, monkeypatch):
