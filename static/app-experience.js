@@ -5,6 +5,7 @@ const $=id=>document.getElementById(id);
 const Store={
   attachments:[],nextId:1,previousTitle:'Новый чат',glass:68,reduceMotion:false,
   addFiles(files){
+    if(document.documentElement.dataset.agent==='mark')return;
     for(const file of Array.from(files||[])){
       if(!file||!/^image\//.test(file.type)&&!/^video\//.test(file.type))continue;
       if(this.attachments.some(item=>item.name===file.name&&item.size===file.size&&item.lastModified===file.lastModified))continue;
