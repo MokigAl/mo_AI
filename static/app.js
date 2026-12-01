@@ -65,22 +65,10 @@ async function start(){
 function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){
- const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');
- if(!app||!sidebar)return;
- if(open){
-  const gallery=$('moaiGalleryScreen');
-  gallery?.classList.add('experience-hidden');
-  $('messages')?.classList.remove('experience-hidden');
-  $('chatForm')?.classList.remove('experience-hidden');
-  $('imagePreview')?.classList.remove('experience-hidden');
-  if(window.moAIExperience?.Router)window.moAIExperience.Router.current='history';
- }else if(window.moAIExperience?.Router?.current==='history'){
-  window.moAIExperience.Router.current='chat';
- }
- app.classList.toggle('archive-view',!!open);
- sidebar.classList.toggle('mobile-open',!!open);
+ const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');if(!app||!sidebar)return;
+ app.classList.toggle('archive-view',!!open);sidebar.classList.toggle('mobile-open',!!open);
  if(scrim)scrim.classList.toggle('visible',false);
- const dock=document.getElementById('liquidGlassDock');
+ const dock=$('liquidGlassDock');
  dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='archive')button.setAttribute('aria-current',open?'page':'false');else if(open)button.removeAttribute('aria-current');else if(button.dataset.view==='chat')button.setAttribute('aria-current','page')});
 }
 function toggleSidebarCollapsed(force){
