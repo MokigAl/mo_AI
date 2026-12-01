@@ -38,7 +38,7 @@ MODEL_NAME = os.getenv("MODEL_NAME", "openai/gpt-oss-20b")
 TURNSTILE_SITE_KEY = os.getenv("TURNSTILE_SITE_KEY", "").strip()
 TURNSTILE_SECRET_KEY = os.getenv("TURNSTILE_SECRET_KEY", "").strip()
 TURNSTILE_ALLOWED_HOSTNAMES = {host.strip().lower() for host in os.getenv("TURNSTILE_ALLOWED_HOSTNAMES", "my-ai-cloud-uodc.onrender.com,my-ai-cloud-1.onrender.com").split(",") if host.strip()}
-MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "llama-3.3-70b-versatile").strip()
+MODEL_FALLBACK_NAME = os.getenv("MODEL_FALLBACK_NAME", "openai/gpt-oss-120b").strip()
 # Anna prefers the private moAI inference server, then Gemini, then Z.AI.
 MOAI_MODEL_BASE_URL = os.getenv("MOAI_MODEL_BASE_URL", "").strip().rstrip("/")
 MOAI_MODEL_API_KEY = os.getenv("MOAI_MODEL_API_KEY", "").strip()
@@ -191,12 +191,19 @@ async def request_model_completion(client, messages, model, agent="mark"):
         for item in messages
     )
 
-    # Retry Gemini transient errors twice before switching to the configured Z.AI backup.
+    # Retry Gemini transient errors, and migrate projects that lost access to Gemini 2.5.
     if agent == "anna" and provider_host == "generativelanguage.googleapis.com":
         for attempt in range(2):
             if not is_transient_provider_error(response):
                 break
             await asyncio.sleep(retry_delay(response, attempt))
+            response = await client.post(endpoint, headers=headers, json=body)
+
+        retired_model_rejection = getattr(response, "status_code", None) == 404
+        if retired_model_rejection and model != "gemini-3.8-flash":
+            print(f"Gemini model {model} returned 404; retrying with gemini-3.8-flash.")
+            model = "gemini-3.8-flash"
+            endpoint, headers, body = request_parts(base_url, api_key, model)
             response = await client.post(endpoint, headers=headers, json=body)
 
         media_rejection = has_image_input and getattr(response, "status_code", None) in {400, 404, 415, 422}
@@ -207,6 +214,28 @@ async def request_model_completion(client, messages, model, agent="mark"):
             endpoint, headers, body = request_parts(base_url, api_key, model)
             provider_host = (urlsplit(base_url).hostname or "").lower()
             response = await client.post(endpoint, headers=headers, json=body)
+
+    # Groq overloads were previously returned directly as 502s. Retry the primary
+    # model, then switch to the current production fallback model on persistent 429/5xx.
+    if agent == "mark" and provider_host == "api.groq.com":
+        for attempt in range(2):
+            if not is_transient_provider_error(response):
+                break
+            await asyncio.sleep(retry_delay(response, attempt))
+            response = await client.post(endpoint, headers=headers, json=body)
+
+        if is_transient_provider_error(response):
+            fallback = groq_fallback_model(model)
+            if fallback:
+                print(f"Groq model {model} remains unavailable; switching to fallback model={fallback}.")
+                endpoint, headers, fallback_body = request_parts(base_url, api_key, fallback)
+                response = await client.post(endpoint, headers=headers, json=fallback_body)
+                model = fallback
+                for attempt in range(2):
+                    if not is_transient_provider_error(response):
+                        break
+                    await asyncio.sleep(retry_delay(response, attempt))
+                    response = await client.post(endpoint, headers=headers, json=fallback_body)
 
     # Z.AI code 1305 is a temporary provider-side overload (HTTP 429).
     if agent == "anna" and provider_host == "api.z.ai":
@@ -2021,7 +2050,7 @@ async def chat(data: ChatInput, request: Request, background_tasks: BackgroundTa
         provider_message = provider_message[:500]
         print(
             f"Model provider rejected request: HTTP {exc.response.status_code}; "
-            f"model={MODEL_NAME}; detail={provider_message[:1000]}"
+            f"model={selected_model}; detail={provider_message[:1000]}"
         )
         detail = f"Ошибка API модели: HTTP {exc.response.status_code}."
         if provider_message:
