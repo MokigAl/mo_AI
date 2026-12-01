@@ -90,3 +90,29 @@ def test_emergency_navigation_labels_exist_for_all_additional_locales():
     assert len(packs) == 27
     assert all(len(values) == len(keys) for values in packs.values())
     assert all(all(value.strip() for value in values) for values in packs.values())
+
+
+def test_account_controls_are_localized_in_all_31_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    keys_match = re.search(r"const accountUiKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const accountUiPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert {"dialogCancel", "dialogConfirm", "addAccount", "switchAccount",
+            "changeId", "deleteAccount", "changePassword", "newId", "newUserId"}.issubset(keys)
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert all(all(isinstance(value, str) and value.strip() for value in values)
+               for values in packs.values())
+
+
+def test_account_management_uses_active_locale_translations():
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    assert "const uiText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback" in app
+    for key in ("dialogCancel", "dialogConfirm", "addAccount", "switchAccount",
+                "changeId", "deleteAccount", "currentPassword", "newPassword",
+                "changePassword", "selected", "choose"):
+        assert f"uiText('{key}'" in app
