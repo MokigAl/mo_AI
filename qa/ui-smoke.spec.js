@@ -259,7 +259,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await page.locator('#agentMenu [data-agent="mark"]').click();
   await expect.poll(() => savedAgent).toBe('mark');
   await expect(page.locator('#agentBadge')).toContainText('Марк');
-  await expect(page.locator('#composerAgentCaption')).toContainText('только фото');
+  await expect(page.locator('.composer-agent-caption')).toHaveCount(0);
   await expect(page.locator('.composer .media-picker')).toBeVisible();
   await expect(page.locator('#photoAttachBtn')).toBeVisible();
   await expect(page.locator('#fileInput')).toBeDisabled();
@@ -286,7 +286,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect.poll(() => savedAgent).toBe('anna');
   await expect(page.locator('#agentBadge')).toContainText('Анна');
   await expect(page.locator('.composer .media-picker')).toBeVisible();
-  await expect(page.locator('#composerAgentCaption')).toContainText('фото, видео и файлы');
+  await expect(page.locator('.composer-agent-caption')).toHaveCount(0);
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#galleryAddBtn')).toBeVisible();
   await expect(page.locator('#galleryClearBtn')).toBeVisible();
@@ -366,4 +366,52 @@ test('browser geolocation is opt-in and saved only after permission', async ({ p
   expect(saved.location_enabled).toBe(true);
   expect(saved.location_lat).toBe(55.752);
   expect(saved.location_lon).toBe(37.616);
+});
+
+
+test('welcome suggestions populate the composer without sending prematurely', async ({ page }) => {
+  await expect(page.locator('.welcome-prompts button')).toHaveCount(3);
+  await page.locator('.welcome-prompts [data-prompt]').nth(1).click();
+  await expect(page.locator('#prompt')).toHaveValue('Объясни мне сложную тему простыми словами');
+  await expect(page.locator('#messages .msg.user')).toHaveCount(0);
+});
+
+test('settings save action stays visible above the Dock while Dock remains interactive', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeVisible();
+  await expect(page.locator('.settings-category')).toHaveCount(5);
+  const footer = page.locator('#settingsOverlay .settings-actions-fixed');
+  await expect(footer).toBeVisible();
+  await expect(footer.locator('button[type="submit"]')).toBeVisible();
+  const footerBox = await footer.boundingBox();
+  const dockBox = await page.locator('#liquidGlassDock').boundingBox();
+  expect(footerBox.y + footerBox.height).toBeLessThan(dockBox.y);
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await expect(page.locator('#settingsOverlay')).toBeHidden();
+});
+
+test('composer stays compact and fully visible on narrow mobile screens', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  const composer = page.locator('#chatForm');
+  await expect(composer).toBeVisible();
+  await expect(page.locator('#photoAttachBtn')).toBeVisible();
+  await expect(page.locator('#prompt')).toBeVisible();
+  await expect(page.locator('#voiceBtn')).toBeVisible();
+  await expect(page.locator('#sendBtn')).toBeVisible();
+  const box = await composer.boundingBox();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(360);
+});
+
+test('agent menu supports keyboard navigation and keeps a compact selector', async ({ page }) => {
+  const badge = page.locator('#agentBadge');
+  await expect(badge).toContainText('Анна');
+  await badge.click();
+  const menu = page.locator('#agentMenu');
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.locator('#agentMenu [data-agent="mark"]')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(badge).toBeFocused();
 });
