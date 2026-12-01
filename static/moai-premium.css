@@ -550,3 +550,6 @@ button:disabled{opacity:.48}
  .agent-picker-name{display:inline}
 }
 @media(prefers-reduced-motion:reduce){.moai-gallery-card,.agent-picker-button{transition:none!important}}
+
+/* Higher-specificity override for the compact legacy composer selector. */
+.composer .agent-picker-button{display:inline-flex!important;grid-template-columns:none!important;align-items:center;justify-content:center;gap:8px;min-width:104px!important;width:auto!important}
