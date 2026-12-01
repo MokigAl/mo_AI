@@ -55,14 +55,14 @@ async function authSubmit(e){
 }
 async function start(){
  try{
-  const me=await api('/api/me');await window.moAIExperience?.Store?.setOwner(me.username);$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
+  const me=await api('/api/me');window.moAIActiveUsername=me.username;await window.moAIExperience?.Store?.setOwner(me.username);$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
   const results=await Promise.allSettled([loadSettings(),loadChats(),loadAgentUsage()]);
   updateAgentDescription();
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
   if(userSettings.onboarding_completed===false)showOnboarding();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
-function resetAccountView(){window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
+function resetAccountView(){window.moAIActiveUsername='';window.moAIExperience?.Store?.setOwner('');chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){
  const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');if(!app||!sidebar)return;
