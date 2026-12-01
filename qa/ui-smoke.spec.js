@@ -286,7 +286,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
   await expect.poll(() => savedAgent).toBe('anna');
   await expect(page.locator('#agentBadge')).toContainText('Анна');
   await expect(page.locator('.composer .media-picker')).toBeVisible();
-  await expect(page.locator('#composerAgentCaption')).toContainText('фото и видео');
+  await expect(page.locator('#composerAgentCaption')).toContainText('фото, видео и файлы');
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#galleryAddBtn')).toBeVisible();
   await expect(page.locator('#galleryClearBtn')).toBeVisible();
@@ -335,6 +335,8 @@ test('attachment menu gives Mark photos only and Anna full media access', async 
   await page.locator('#agentMenu [data-agent="anna"]').click();
   await expect(page.locator('#galleryInput')).toHaveAttribute('accept', /video/);
   await expect(page.locator('#fileInput')).toBeEnabled();
+  await page.locator('#photoAttachBtn').click();
+  await expect(page.locator('#mediaMenu')).toBeVisible();
   await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeVisible();
 });
 
