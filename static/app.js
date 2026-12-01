@@ -627,6 +627,7 @@ async function handleAudioSelection(event){
  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
  try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
+function startVoiceInput(){return toggleAudioRecording()}
 async function toggleAudioRecording(){
  if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается этим браузером. Можно прикрепить готовый аудиофайл.');return}
