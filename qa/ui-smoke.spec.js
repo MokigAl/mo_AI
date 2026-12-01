@@ -249,3 +249,21 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
   await expect(page.locator('#prompt')).toHaveValue(/Ключевой контекст из файла/);
 });
+
+
+test('archive state is deterministic and media is unavailable while Mark is active', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#moaiGalleryScreen')).not.toHaveClass(/experience-hidden/);
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="mark"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeHidden();
+  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
+  await page.locator('#liquidGlassDock [data-view="chat"]').click();
+  await page.locator('#liquidGlassDock [data-view="archive"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="chats"]')).toHaveAttribute('aria-current','page');
+  await expect(page.locator('#moaiGalleryScreen')).toHaveClass(/experience-hidden/);
+  await page.locator('#agentBadge').click();
+  await page.locator('#agentMenu [data-agent="anna"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeVisible();
+});
