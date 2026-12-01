@@ -22,7 +22,8 @@ jobs:
         run: |
           test -s static/app.js
           node --check static/app.js
-          node tests/test_timers.js\n          node tests/test_markdown.js\n          node tests/test_markdown.js
+          node tests/test_timers.js
+          node tests/test_markdown.js
           node tests/test_chat_actions.js
           node tests/test_mobile_keyboard.js
           test -s static/app-experience.js
