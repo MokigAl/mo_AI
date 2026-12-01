@@ -1084,7 +1084,7 @@ def init_db():
             ("%[[MOAI_GENERATED_IMAGE:%",),
         ).fetchall()
         for legacy_message in legacy_image_messages:
-            cleaned_content = re.sub(r"\\[\\[MOAI_GENERATED_IMAGE:\\d+\\]\\]", "", legacy_message["content"]).strip()
+            cleaned_content = re.sub(r"\[\[MOAI_GENERATED_IMAGE:\d+\]\]", "", legacy_message["content"]).strip()
             con.execute("UPDATE messages SET content = ? WHERE id = ?", (cleaned_content, legacy_message["id"]))
         # One-time product migration: make Anna the default agent for existing accounts.
         con.execute(

@@ -460,7 +460,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     const avatar=document.createElement('span');avatar.className='assistant-avatar';avatar.textContent=identity[0];
     const label=document.createElement('span');label.textContent=identity[1];
     meta.append(avatar,label);wrap.append(meta);
-    const cleanContent=String(content||'').replace(/\[\[MOAI_GENERATED_IMAGE:\d+\]\]/g,'').trim();
+    const cleanContent=String(content||'').trim();
     d.innerHTML=renderMarkdown(cleanContent);enhanceCodeBlocks(d);
   }else if(role==='user'){
     const displayContent=String(content||'').replace(/\n\nСОДЕРЖИМОЕ ДОКУМЕНТА «([^»]+)»[^\n]*:\n[\s\S]*?(?=\n\nСОДЕРЖИМОЕ ДОКУМЕНТА|$)/g,'\n\n📄 Документ: $1 · текст передан Анне для анализа');
