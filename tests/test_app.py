@@ -1450,7 +1450,7 @@ def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
     css = (root / "static" / "moai-premium.css").read_text(encoding="utf-8")
 
     assert 'data-archive-tab="chats"' in html and 'data-archive-tab="media"' in html
-    assert "sidebar.insertBefore(screen,$('sideFooter'))" in experience
+    assert "sidebar.insertBefore(screen,footer||null)" in experience
     assert "Router.go('gallery')" not in experience
     assert "addDockItem" not in experience
     assert "Router.current='history'" not in app_js
