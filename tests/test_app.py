@@ -496,7 +496,7 @@ def test_frontend_is_split_into_cacheable_assets(client):
     assert "window.moAIApiStream=apiStream" in api_client.text
     assert "apiStream('/api/chat/stream'" in script.text
     assert "renderMarkdown(source)" in markdown.text
-    assert "timeoutMs:180000" in script.text
+    assert "timeoutMs:240000" in script.text
 
 def test_liquid_glass_agent_palettes_are_present():
     css_path = Path(__file__).resolve().parents[1] / "static" / "moai-premium.css"
