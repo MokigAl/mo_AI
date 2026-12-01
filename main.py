@@ -1182,8 +1182,14 @@ def register(data: Registration, request: Request, response: Response):
     username = data.username.strip()
     if not re.fullmatch(r"[A-Za-z0-9_]{3,24}", username):
         raise HTTPException(status_code=400, detail="Логин: 3–24 символа, только латинские буквы, цифры и _.")
-    if data.password.lower() in {"password1234", "qwerty123456", "123456789012", "admin12345678", "letmein123456"}:
-        raise HTTPException(status_code=400, detail="Этот пароль слишком распространён. Придумай более уникальную фразу.")
+    weak_passwords = {
+        "password1234", "qwerty123456", "123456789012", "admin12345678", "letmein123456",
+        "welcome123456", "iloveyou12345", "changeme12345", "qwertyuiop123", "asdfghjkl1234",
+        "abc123abc123", "passwordpassword", "monkeymonkey12", "trustno1trust", "welcomehome12",
+    }
+    normalized_password = data.password.casefold()
+    if normalized_password in weak_passwords or len(set(normalized_password)) <= 2:
+        raise HTTPException(status_code=400, detail="Этот пароль слишком распространён или предсказуем. Придумай более уникальную фразу.")
     now = int(time.time())
     password_hash = password_hasher.hash(data.password)
     initial_preferences = dict(DEFAULT_PERSONALIZATION)
