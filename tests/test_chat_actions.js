@@ -1,24 +1,12 @@
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const app = fs.readFileSync('static/app.js', 'utf8');
-const html = fs.readFileSync('static/index.html', 'utf8');
-const css = fs.readFileSync('static/moai-premium.css', 'utf8');
-for (const token of [
-  'function setMessageEdit(id,content)','function cancelMessageEdit()','function sendChatSuggestion(text,answerContent)',
-  'function syncResponseModeButtons()','async function saveMessageToMemory(content,button)',
-  'async function copyMessage(content,button)',
-  "['Подробнее','Раскрой предыдущий ответ подробнее, добавь важные нюансы.']",
-  "['Пример','Приведи понятный пример к предыдущему ответу.']",
-  "['По шагам','Разбей предыдущий ответ на последовательные шаги.']",
-  "['Проще','Объясни предыдущий ответ проще, без сложных терминов.']",
-  'rememberUser.onclick=()=>saveMessageToMemory(content,rememberUser)',
-  'remember.onclick=()=>saveMessageToMemory(content,remember)'
-]) assert.ok(app.includes(token), 'Missing chat action: ' + token);
-assert.ok(app.includes('navigator.clipboard?.writeText'), 'Clipboard API path is missing');
-assert.ok(app.includes("document.execCommand('copy')"), 'Clipboard fallback is missing');
-assert.ok(html.includes('id="editNotice"'), 'Edit notice is missing');
-assert.ok(html.includes('onclick="cancelMessageEdit()"'), 'Edit cancel action is not wired');
-assert.ok(css.includes('.quick-suggestions'), 'Suggestion styling is missing');
-assert.ok(css.includes('.edit-notice'), 'Edit notice styling is missing');
-assert.ok(app.includes('modeButton.dataset.responseLength=value'), 'Response mode state is not bound');
-console.log('Chat productivity actions regression tests passed');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const app=fs.readFileSync('static/app.js','utf8');
+const css=fs.readFileSync('static/moai-premium.css','utf8');
+const html=fs.readFileSync('static/index.html','utf8');
+assert.ok(app.includes("copy.title='Скопировать ответ'"),'Copy response action must remain');
+assert.ok(app.includes("['Полезно',1,'thumbup']")&&app.includes("['Не помогло',-1,'thumbdown']"),'Feedback actions must remain');
+assert.ok(app.includes("edit.onclick=()=>setMessageEdit(messageId,content)"),'Editing own prompt must remain');
+for(const removed of ['quick-suggestions','response-mode-action','rememberUser.onclick','remember.onclick','saveMessageToMemory(','sendChatSuggestion('])assert.ok(!app.includes(removed),'Removed action still present: '+removed);
+assert.ok(css.includes('margin-bottom:calc(88px + env(safe-area-inset-bottom,0px))'),'Mobile composer must reserve dock space');
+assert.ok(html.includes('app.js?v=70'),'JS cache version must be refreshed');
+console.log('Mobile composer overlap and toolbar cleanup tests passed');
