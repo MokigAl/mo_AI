@@ -26,3 +26,8 @@ def test_registration_and_settings_have_separate_language_selectors():
     assert 'id="registrationLanguage"' in html
     assert 'id="settingInterfaceLanguage"' in html
     assert 'id="settingResponseLanguage"' in html
+
+
+def test_right_to_left_languages_set_document_direction():
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    assert "document.documentElement.dir=['ar','he'].includes(current)?'rtl':'ltr'" in source
