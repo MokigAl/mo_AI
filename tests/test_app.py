@@ -294,6 +294,17 @@ def test_personalization_settings_are_validated_and_persisted(client):
     assert saved["location_enabled"] is True
     assert saved["location_lat"] == 55.75
 
+    disabled = client.patch(
+        "/api/settings",
+        headers=same_origin(),
+        json={"location_enabled": False},
+    )
+    assert disabled.status_code == 200
+    cleared = client.get("/api/settings").json()
+    assert cleared["location_enabled"] is False
+    assert cleared["location_lat"] is None
+    assert cleared["location_lon"] is None
+
     invalid_slider = client.patch(
         "/api/settings",
         headers=same_origin(),
