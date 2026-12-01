@@ -911,7 +911,7 @@ async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name=
             status_code=503,
             detail="Распознавание аудио пока не настроено. Администратору нужно подключить TRANSCRIPTION_BASE_URL и TRANSCRIPTION_MODEL.",
         )
-    match = re.fullmatch(r"data:(audio/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/]+={0,2})", audio_data or "")
+    match = re.fullmatch(r"data:(audio/[a-zA-Z0-9.+-]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/]+={0,2})", audio_data or "")
     if not match:
         raise HTTPException(status_code=422, detail="Аудиофайл повреждён или имеет неподдерживаемый формат.")
     mime = match.group(1).lower()
@@ -967,7 +967,7 @@ async def send_emergency_push(subscription, payload):
         response = getattr(exc, "response", None)
         status = getattr(response, "status_code", None)
         if status in {404, 410}:
-            return False
+            return "expired"
         print(f"Emergency push delivery failed: {type(exc).__name__}")
         return False
 
@@ -1015,11 +1015,12 @@ async def notify_emergency_event(event_id):
                 subscription = json.loads(row["subscription_json"])
             except (TypeError, ValueError):
                 continue
-            if await send_emergency_push(subscription, payload):
+            delivery = await send_emergency_push(subscription, payload)
+            if delivery is True:
                 delivered = True
-            else:
-                # Expired subscriptions are removed only when the push service reports 404/410.
-                pass
+            elif delivery == "expired":
+                with db() as con:
+                    con.execute("DELETE FROM push_subscriptions WHERE id = ? AND user_id = ?", (row["id"], account["id"]))
         if delivered:
             with db() as con:
                 con.execute(
