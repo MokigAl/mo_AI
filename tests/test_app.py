@@ -1577,3 +1577,12 @@ def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
     assert "function handleFileSelection" in app_js
     assert ".composer-input-row" in css
     assert "#mediaMenu button" in css
+
+
+def test_public_link_extraction_and_emergency_search_routing():
+    links = main.extract_message_urls(
+        "Разбери https://example.com/a и https://example.org/b)."
+    )
+    assert links == ["https://example.com/a", "https://example.org/b"]
+    assert main.should_search_web("Почему воет сирена в Москве?")
+    assert main.should_search_web("Есть ли сейчас тревога в регионе?")
