@@ -182,8 +182,8 @@ function toggleMediaMenu(force){
  menu.classList.toggle('hidden',!open);
  $('photoAttachBtn').setAttribute('aria-expanded',String(open));
 }
-function toggleToolFolder(force){const menu=$('toolFolderMenu'),open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('toolFolderToggle').setAttribute('aria-expanded',String(open))}
-document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu').classList.add('hidden');$('agentBadge').setAttribute('aria-expanded','false')}if(!e.target.closest('.media-picker'))toggleMediaMenu(false);if(!e.target.closest('.tool-folder'))toggleToolFolder(false)});
+function toggleToolFolder(force){const menu=$('toolFolderMenu');if(!menu)return;const open=typeof force==='boolean'?force:menu.classList.contains('hidden');menu.classList.toggle('hidden',!open);$('toolFolderToggle')?.setAttribute('aria-expanded',String(open))}
+document.addEventListener('click',e=>{if(!e.target.closest('.agent-picker')){$('agentMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false')}if(!e.target.closest('.media-picker'))toggleMediaMenu(false);if($('toolFolderMenu')&&!e.target.closest('.tool-folder'))toggleToolFolder(false)});
 
 async function toggleTheme(){
  if(themeSaving)return;
