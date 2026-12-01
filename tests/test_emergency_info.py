@@ -42,6 +42,7 @@ def test_emergency_assistance_setting_is_enabled_by_default():
 def test_official_region_registry_has_mordovia_and_national_channel():
     from emergency_monitor import REGION_CATALOG, get_region_sources
     region = REGION_CATALOG["Республика Мордовия"]
+    assert len(REGION_CATALOG) >= 85
     assert region["host"] == "13.mchs.gov.ru"
     assert region["channel"] == "https://max.ru/id1326192116_gos"
     sources = get_region_sources("Республика Мордовия")
