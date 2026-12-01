@@ -2226,3 +2226,53 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  #moaiGalleryScreen .moai-gallery-actions{width:100%}
  #moaiGalleryScreen .moai-gallery-actions button{flex:1}
 }
+
+/* Settings hub redesign: four clear groups, compact controls and an always-visible save bar. */
+.settings-hub{width:min(780px,100%);display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.settings-hub>.settings-head{flex:none;margin-bottom:8px}
+.settings-hub-content{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:8px 2px 22px;gap:24px!important}
+.settings-category{display:flex;flex-direction:column;gap:12px;min-width:0}
+.settings-category-heading{display:flex;align-items:center;gap:12px;padding:2px 2px 0}
+.settings-category-number{display:grid;place-items:center;flex:0 0 38px;width:38px;height:38px;border-radius:13px;background:color-mix(in srgb,var(--accent) 12%,var(--surface));color:var(--accent);font-size:12px;font-weight:800;letter-spacing:.04em}
+.settings-category-heading h3{margin:0;font-size:16px;font-weight:760;letter-spacing:-.025em;color:var(--fg)}
+.settings-category-heading p{margin:4px 0 0;font-size:12px;line-height:1.45;color:var(--muted)}
+.settings-hub .settings-card{gap:16px;padding:18px;border-radius:18px}
+.settings-hub .settings-subheading{font-size:12px;font-weight:720;color:var(--muted-strong);margin-top:2px}
+.settings-hub .personality-sliders{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px;padding:3px 0}
+.settings-hub .personality-slider{min-width:0;display:grid;gap:8px}
+.settings-hub .personality-slider label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;color:var(--muted-strong)}
+.settings-hub .personality-slider output{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:750}
+.settings-hub .personality-slider input[type=range]{width:100%;accent-color:var(--accent);padding:0;min-height:20px;box-shadow:none!important}
+.settings-preference-row{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:54px;padding:10px 0;border-top:1px solid var(--line)}
+.settings-preference-row:first-of-type{border-top:0}
+.settings-preference-row strong{font-size:13px;font-weight:680}
+.settings-preference-row .settings-hint{margin:4px 0 0;max-width:470px}
+.settings-hub .memory-switch{flex:none}
+.settings-agent-card{gap:15px!important}
+.agent-capability-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.agent-capability{display:flex;align-items:flex-start;gap:11px;min-width:0;padding:13px;border:1px solid var(--line);border-radius:15px;background:var(--panel-solid);transition:border-color .15s,background .15s}
+.agent-capability.is-default{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:color-mix(in srgb,var(--accent) 6%,var(--panel-solid))}
+.agent-capability-avatar{display:grid;place-items:center;flex:0 0 34px;width:34px;height:34px;border-radius:11px;background:color-mix(in srgb,var(--accent) 15%,var(--surface));color:var(--accent);font-weight:800}
+.agent-mark-avatar{background:rgba(125,145,255,.13);color:#91a5ff}
+.agent-capability strong{font-size:13px}
+.agent-capability p{margin:5px 0 8px;font-size:11px;line-height:1.5;color:var(--muted)}
+.agent-capability-tag{font-size:10px;font-weight:650;color:var(--accent)}
+.settings-app-card .settings-field{max-width:100%}
+.settings-hub .settings-actions-fixed{position:sticky;bottom:0;z-index:8;flex:none;margin:0 -22px;padding:13px 22px max(13px,env(safe-area-inset-bottom))!important;border-top:1px solid var(--line)!important;background:var(--panel-solid)!important;background:color-mix(in srgb,var(--panel-solid) 94%,transparent)!important;-webkit-backdrop-filter:blur(22px) saturate(140%);backdrop-filter:blur(22px) saturate(140%);box-shadow:0 -10px 26px rgba(0,0,0,.07)}
+.settings-hub .settings-actions-fixed button{min-width:136px;min-height:46px;border-radius:14px!important}
+.settings-hub .settings-status{max-width:60%;font-size:11px;line-height:1.4}
+.settings-hub .settings-location-card,.settings-hub .settings-memory-card{gap:14px}
+@media(max-width:760px){
+ .settings-hub{max-height:94dvh!important;padding:calc(18px + env(safe-area-inset-top,0px)) 16px 0!important;gap:10px!important;border-radius:24px 24px 0 0!important}
+ .settings-hub>.settings-head{margin-bottom:3px}
+ .settings-hub-content{padding:7px 0 18px;gap:20px!important}
+ .settings-hub .settings-card{padding:15px;border-radius:16px}
+ .settings-category-heading{gap:10px}
+ .settings-category-number{width:34px;height:34px;flex-basis:34px;border-radius:11px}
+ .settings-category-heading h3{font-size:15px}
+ .settings-hub .personality-sliders{grid-template-columns:1fr;gap:14px}
+ .agent-capability-list{grid-template-columns:1fr}
+ .settings-hub .settings-actions-fixed{margin:0 -16px;padding:12px 16px max(13px,env(safe-area-inset-bottom))!important;gap:10px}
+ .settings-hub .settings-actions-fixed button{min-width:118px;min-height:44px}
+ .settings-hub .settings-status{max-width:55%;font-size:10px}
+}
