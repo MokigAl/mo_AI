@@ -161,7 +161,7 @@ def retry_delay(response, attempt):
     return min(max(delay, 0.0), 30.0)
 
 
-async def request_model_completion(client, messages, model, agent="mark"):
+async def request_model_completion(client, messages, model, agent="mark", temperature=0.7):
     """Request a completion, retry transient overloads, and fail over Anna from Gemini to Z.AI."""
     if agent == "anna":
         base_url, api_key, configured_model = anna_provider_config()
@@ -178,7 +178,7 @@ async def request_model_completion(client, messages, model, agent="mark"):
         body = {
             "model": provider_model,
             "messages": messages,
-            "temperature": 0.7,
+            "temperature": temperature,
             "max_tokens": {"mark": 500, "anna": 3600}.get(agent, 500),
         }
         is_groq_endpoint = (urlsplit(provider_url).hostname or "").lower() == "api.groq.com"
@@ -1999,6 +1999,7 @@ async def expand_document_search_query(query):
                 ],
                 anna_provider_config()[2],
                 agent="anna",
+                temperature=0.2,
             )
         raw = payload.get("choices", [{}])[0].get("message", {}).get("content", "")
         raw = str(raw).strip().replace(chr(96), "").replace("json", "", 1).strip()
@@ -2052,6 +2053,7 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
     try:
         segments = extract_document_segments(filename, raw)
         chunks = chunk_document_segments(segments)
+        page_count = len(PdfReader(io.BytesIO(raw), strict=False).pages) if suffix == ".pdf" else 0
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
     if not chunks:
@@ -2069,7 +2071,7 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
                        page_count, chunk_count, extracted_chars, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
             (user["id"], filename, mime, len(raw), hashlib.sha256(raw).hexdigest(), raw,
-             len(segments) if suffix == ".pdf" else 0, len(chunks),
+             page_count, len(chunks),
              sum(len(str(item["content"])) for item in chunks), now),
         )
         document_id = cursor.fetchone()["id"]
@@ -2079,7 +2081,7 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
                    VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
                 (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now),
             ).fetchone()
-    return {"ok": True, "id": document_id, "filename": filename, "page_count": len(segments) if suffix == ".pdf" else None, "chunk_count": len(chunks), "extracted_chars": sum(len(str(item["content"])) for item in chunks)}
+    return {"ok": True, "id": document_id, "filename": filename, "page_count": page_count if suffix == ".pdf" else None, "chunk_count": len(chunks), "extracted_chars": sum(len(str(item["content"])) for item in chunks)}
 
 
 @app.get("/api/documents/{document_id}/download")
@@ -2422,6 +2424,7 @@ async def extract_memory(user_id: int, chat_id: int) -> bool:
                 ],
                 MODEL_NAME,
                 agent="mark",
+                temperature=0.1,
             )
             raw = payload["choices"][0]["message"]["content"].strip()
         raw = re.sub(r"^\x60{3}(?:json)?\s*|\s*\x60{3}$", "", raw, flags=re.IGNORECASE)
