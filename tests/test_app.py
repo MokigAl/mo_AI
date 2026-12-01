@@ -1577,3 +1577,61 @@ def test_archive_owns_mixed_media_and_chat_composer_is_agent_aware():
     assert "function handleFileSelection" in app_js
     assert ".composer-input-row" in css
     assert "#mediaMenu button" in css
+
+
+def test_anna_falls_back_to_gemini_when_private_provider_rejects_multimodal_schema(monkeypatch):
+    import asyncio
+
+    monkeypatch.setattr(main, "MOAI_MODEL_BASE_URL", "https://private-moai.example/v1")
+    monkeypatch.setattr(main, "MOAI_MODEL_API_KEY", "private-test-key")
+    monkeypatch.setattr(main, "MOAI_MODEL_NAME", "moai-anna")
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.setattr(main, "ANNA_GEMINI_MODEL", "gemini-3.8-flash")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "")
+
+    class FakeResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self.payload = payload
+            self.headers = {}
+
+        def json(self):
+            return self.payload
+
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise AssertionError(f"Unexpected final HTTP status: {self.status_code}")
+
+    class FakeClient:
+        def __init__(self):
+            self.calls = []
+
+        async def post(self, url, headers, json):
+            self.calls.append((url, headers, json))
+            if "private-moai.example" in url:
+                return FakeResponse(400, {"error": {"message": "messages[3].content must be a string"}})
+            return FakeResponse(200, {"choices": [{"message": {"content": "На фото изображён кот."}}]})
+
+    fake = FakeClient()
+    image = "data:image/jpeg;base64,/9j/test"
+    messages = [
+        {"role": "system", "content": "Ты Анна."},
+        {"role": "user", "content": "Привет"},
+        {"role": "assistant", "content": "Привет!"},
+        {"role": "user", "content": [
+            {"type": "text", "text": "Что на фото?"},
+            {"type": "image_url", "image_url": {"url": image}},
+        ]},
+    ]
+
+    payload, used_model = asyncio.run(
+        main.request_model_completion(fake, messages, "unused", "anna")
+    )
+
+    assert len(fake.calls) == 2
+    assert "private-moai.example" in fake.calls[0][0]
+    assert fake.calls[1][0] == main.ANNA_GEMINI_BASE_URL + "/chat/completions"
+    assert fake.calls[1][2]["model"] == "gemini-3.8-flash"
+    assert fake.calls[1][2]["messages"][3]["content"][1]["image_url"]["url"] == image
+    assert used_model == "gemini-3.8-flash"
+    assert payload["choices"][0]["message"]["content"] == "На фото изображён кот."
