@@ -67,10 +67,19 @@ async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}rese
 function toggleHistory(open){
  const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');
  if(!app||!sidebar)return;
+ if(open){
+  const gallery=$('moaiGalleryScreen');
+  gallery?.classList.add('experience-hidden');
+  $('messages')?.classList.remove('experience-hidden');
+  $('chatForm')?.classList.remove('experience-hidden');
+  $('imagePreview')?.classList.remove('experience-hidden');
+  if(window.moAIExperience?.Router)window.moAIExperience.Router.current='history';
+ }else if(window.moAIExperience?.Router?.current==='history'){
+  window.moAIExperience.Router.current='chat';
+ }
  app.classList.toggle('archive-view',!!open);
  sidebar.classList.toggle('mobile-open',!!open);
  if(scrim)scrim.classList.toggle('visible',false);
- if(!open&&window.moAIExperience?.Router?.current==='history')window.moAIExperience.Router.current='chat';
  const dock=document.getElementById('liquidGlassDock');
  dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view==='archive')button.setAttribute('aria-current',open?'page':'false');else if(open)button.removeAttribute('aria-current');else if(button.dataset.view==='chat')button.setAttribute('aria-current','page')});
 }
@@ -178,8 +187,10 @@ async function selectAgent(agent){
  const buttons=[...document.querySelectorAll('#agentMenu button[data-agent]')];
  buttons.forEach(button=>button.disabled=true);
  const badge=$('agentBadge');if(badge)badge.disabled=true;
+ let persisted=false;
  try{
   const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent})});
+  persisted=true;
   userSettings={...userSettings,...(result.settings||{}),agent};
   $('settingAgent').value=agent;
   await activateAgentChat(agent);
@@ -187,6 +198,10 @@ async function selectAgent(agent){
   applyAgentUI();
  }catch(error){
   userSettings.agent=previous;$('settingAgent').value=previous;applyAgentUI();
+  if(persisted){
+   try{const rollback=await api('/api/settings',{method:'PATCH',body:JSON.stringify({agent:previous})});if(rollback.settings)userSettings={...userSettings,...rollback.settings,agent:previous}}
+   catch(rollbackError){console.error('Agent preference rollback failed',rollbackError)}
+  }
   notify('Не удалось переключить агента: '+error.message);
  }finally{
   agentSwitchBusy=false;
