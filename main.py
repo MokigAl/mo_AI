@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import io
+import math
 import zipfile
 import xml.etree.ElementTree as ET
 import json
@@ -56,6 +57,9 @@ ANNA_GEMINI_MODEL = os.getenv("ANNA_GEMINI_MODEL", "gemini-3.8-flash").strip()
 ANNA_ZAI_API_KEY = os.getenv("ANNA_ZAI_API_KEY", "").strip()
 ANNA_ZAI_BASE_URL = "https://api.z.ai/api/paas/v4"
 ANNA_ZAI_MODEL = os.getenv("ANNA_ZAI_MODEL", "glm-4.6v-flash").strip()
+DOCUMENT_EMBEDDING_BASE_URL = os.getenv("DOCUMENT_EMBEDDING_BASE_URL", "").strip().rstrip("/")
+DOCUMENT_EMBEDDING_API_KEY = os.getenv("DOCUMENT_EMBEDDING_API_KEY", "").strip()
+DOCUMENT_EMBEDDING_MODEL = os.getenv("DOCUMENT_EMBEDDING_MODEL", "").strip()
 
 def anna_provider_config():
     """Prefer private moAI, then Gemini, then the separately configured Z.AI backup."""
@@ -1099,6 +1103,7 @@ def init_db():
             con.execute("CREATE INDEX IF NOT EXISTS idx_documents_owner_created ON documents(user_id, created_at DESC)")
             con.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_owner_doc ON document_chunks(user_id, document_id, chunk_index)")
             con.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_search ON document_chunks USING GIN (to_tsvector('simple', content))")
+            con.execute("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_json TEXT")
             con.execute("""CREATE TABLE IF NOT EXISTS chat_documents (
                 chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
                 document_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -1133,6 +1138,9 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_chat_documents_owner ON chat_documents(user_id, chat_id);
             """)
+            chunk_columns = {row["name"] for row in con.execute("PRAGMA table_info(document_chunks)").fetchall()}
+            if "embedding_json" not in chunk_columns:
+                con.execute("ALTER TABLE document_chunks ADD COLUMN embedding_json TEXT")
             try:
                 con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(user_id UNINDEXED, document_id UNINDEXED, chunk_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')")
                 con.execute("""CREATE TRIGGER IF NOT EXISTS document_chunks_ai AFTER INSERT ON document_chunks BEGIN
@@ -1938,6 +1946,75 @@ def document_fts_query(query):
     return " OR ".join(term + "*" for term in terms)
 
 
+def document_embedding_ready():
+    return bool(DOCUMENT_EMBEDDING_BASE_URL and DOCUMENT_EMBEDDING_MODEL)
+
+
+async def create_document_embeddings(texts):
+    """Use only a separately configured OpenAI-compatible embedding endpoint."""
+    if not document_embedding_ready() or not texts:
+        return None
+    endpoint = DOCUMENT_EMBEDDING_BASE_URL + "/embeddings"
+    headers = {"Authorization": f"Bearer {DOCUMENT_EMBEDDING_API_KEY}"} if DOCUMENT_EMBEDDING_API_KEY else {}
+    vectors = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=10.0)) as client:
+        for offset in range(0, len(texts), 32):
+            batch = [str(value)[:6000] for value in texts[offset:offset + 32]]
+            response = await client.post(endpoint, headers=headers, json={"model": DOCUMENT_EMBEDDING_MODEL, "input": batch})
+            response.raise_for_status()
+            payload = response.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(data, list) or len(data) != len(batch):
+                raise ValueError("Invalid embedding response")
+            for item in sorted(data, key=lambda value: int(value.get("index", 0))):
+                vector = item.get("embedding") if isinstance(item, dict) else None
+                if not isinstance(vector, list) or not vector or len(vector) > 8192:
+                    raise ValueError("Invalid embedding vector")
+                numeric = [float(value) for value in vector]
+                if not all(math.isfinite(value) for value in numeric):
+                    raise ValueError("Non-finite embedding value")
+                vectors.append(numeric)
+    if len(vectors) != len(texts) or len({len(v) for v in vectors}) != 1:
+        raise ValueError("Inconsistent embedding dimensions")
+    return vectors
+
+
+def cosine_similarity(left, right):
+    if not left or not right or len(left) != len(right):
+        return 0.0
+    dot = sum(a * b for a, b in zip(left, right))
+    ln = math.sqrt(sum(a * a for a in left))
+    rn = math.sqrt(sum(b * b for b in right))
+    return dot / (ln * rn) if ln and rn else 0.0
+
+
+def search_document_chunks_semantic(user_id, vector, document_ids=None, limit=30):
+    ids = list(dict.fromkeys(int(item) for item in (document_ids or []) if str(item).isdigit()))[:20]
+    with db() as con:
+        sql = """SELECT c.id AS chunk_id, c.document_id, c.location, c.content, c.embedding_json, d.filename
+                 FROM document_chunks c JOIN documents d ON d.id = c.document_id
+                 WHERE c.user_id = ? AND c.embedding_json IS NOT NULL"""
+        params = [user_id]
+        if ids:
+            sql += " AND c.document_id IN (" + ",".join("?" for _ in ids) + ")"
+            params.extend(ids)
+        rows = con.execute(sql, params).fetchall()
+    ranked = []
+    for row in rows:
+        try:
+            candidate = json.loads(row["embedding_json"])
+            score = cosine_similarity(vector, candidate)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if score > 0.12:
+            item = dict(row)
+            item.pop("embedding_json", None)
+            item["semantic_score"] = score
+            ranked.append(item)
+    ranked.sort(key=lambda item: item["semantic_score"], reverse=True)
+    return ranked[:limit]
+
+
 def search_document_chunks(user_id, query, document_ids=None, limit=30):
     fts_query = document_fts_query(query)
     if not fts_query:
@@ -2028,7 +2105,7 @@ def list_documents(user=Depends(current_user)):
 
 
 @app.post("/api/documents")
-def upload_document(data: DocumentUpload, request: Request, user=Depends(current_user)):
+async def upload_document(data: DocumentUpload, request: Request, user=Depends(current_user)):
     check_same_origin(request)
     enforce_rate_limit(f"document-upload:{user['id']}", window_seconds=3600, max_attempts=30)
     filename = safe_document_name(data.name)
@@ -2058,6 +2135,12 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
         raise HTTPException(status_code=422, detail=str(exc))
     if not chunks:
         raise HTTPException(status_code=422, detail="В документе не найдено текста для индексации.")
+    embeddings = None
+    if document_embedding_ready():
+        try:
+            embeddings = await create_document_embeddings([str(item["content"]) for item in chunks])
+        except Exception as exc:
+            print(f"Document embeddings unavailable during upload: {type(exc).__name__}")
     with db() as con:
         usage = con.execute(
             "SELECT COUNT(*) AS n, COALESCE(SUM(file_size), 0) AS bytes FROM documents WHERE user_id = ?",
@@ -2075,11 +2158,12 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
              sum(len(str(item["content"])) for item in chunks), now),
         )
         document_id = cursor.fetchone()["id"]
-        for chunk in chunks:
+        for index, chunk in enumerate(chunks):
             row = con.execute(
-                """INSERT INTO document_chunks(document_id, user_id, chunk_index, location, content, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
-                (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now),
+                """INSERT INTO document_chunks(document_id, user_id, chunk_index, location, content, created_at, embedding_json)
+                   VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now,
+                 json.dumps(embeddings[index], separators=(",", ":")) if embeddings else None),
             ).fetchone()
     return {"ok": True, "id": document_id, "filename": filename, "page_count": page_count if suffix == ".pdf" else None, "chunk_count": len(chunks), "extracted_chars": sum(len(str(item["content"])) for item in chunks)}
 
@@ -2127,17 +2211,36 @@ async def search_documents(data: DocumentSearch, request: Request, user=Depends(
             ).fetchall()
         if len(owned) != len(selected_ids):
             raise HTTPException(status_code=404, detail="Один или несколько документов не найдены.")
-    expansions, semantic_used = await expand_document_search_query(data.query) if data.semantic else ([], False)
-    combined_query = " ".join([data.query, *expansions])
-    results = search_document_chunks(user["id"], combined_query, selected_ids, limit=40)
+    query_vector = None
+    if data.semantic and document_embedding_ready():
+        try:
+            vectors = await create_document_embeddings([data.query])
+            query_vector = vectors[0] if vectors else None
+        except Exception as exc:
+            print(f"Document query embedding unavailable: {type(exc).__name__}")
+    lexical = search_document_chunks(user["id"], data.query, selected_ids, limit=40)
+    semantic = search_document_chunks_semantic(user["id"], query_vector, selected_ids, limit=40) if query_vector else []
+    merged = {}
+    for item in lexical:
+        item["lexical_score"] = 1.0 / (1.0 + abs(float(item.get("rank") or 0)))
+        merged[item["chunk_id"]] = item
+    for item in semantic:
+        if item["chunk_id"] in merged:
+            merged[item["chunk_id"]]["semantic_score"] = item["semantic_score"]
+        else:
+            item["lexical_score"] = 0.0
+            merged[item["chunk_id"]] = item
+    results = list(merged.values())
     query_terms = set(re.findall(r"[a-zа-яё0-9]{2,}", data.query.lower()))
     for item in results:
         words = set(re.findall(r"[a-zа-яё0-9]{2,}", item["content"].lower()))
         item["overlap"] = len(query_terms & words)
+        item["semantic_score"] = float(item.get("semantic_score") or 0.0)
+        item["combined_score"] = (0.68 * item["semantic_score"] + 0.32 * item["lexical_score"]) if query_vector else item["lexical_score"]
         item["snippet"] = item["content"][:520]
-    results.sort(key=lambda item: item["overlap"], reverse=True)
-    return {"items": results[:30], "semantic_used": semantic_used, "expanded_terms": expansions,
-            "search_mode": "hybrid" if semantic_used else "full_text"}
+    results.sort(key=lambda item: (item["combined_score"], item["overlap"]), reverse=True)
+    return {"items": results[:30], "semantic_used": bool(query_vector), "expanded_terms": [],
+            "search_mode": "hybrid" if query_vector else "full_text"}
 
 
 
