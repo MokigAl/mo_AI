@@ -672,6 +672,28 @@ def extract_message_urls(message):
     found = re.findall(r"https?://[^\s<>]+", message or "", re.IGNORECASE)
     return list(dict.fromkeys(url.rstrip(".,!?;:)]}") for url in found))[:5]
 
+def extract_context_urls(message, history):
+    """Reuse the most recent linked user message for explicit follow-up questions."""
+    urls = extract_message_urls(message)
+    if urls:
+        return urls
+    follow_up = re.search(
+        r"(?:эту|этой|этот|этой же|по ссылке|по странице|в статье|на странице|из материала|содержание|там написано|в тексте)",
+        message or "", re.IGNORECASE
+    )
+    if not follow_up:
+        return []
+    for item in reversed((history or [])[-12:]):
+        if item.get("role") != "user":
+            continue
+        previous = item.get("content")
+        if isinstance(previous, str):
+            urls = extract_message_urls(previous)
+            if urls:
+                return urls
+    return []
+
+
 
 async def search_public_web(query):
     if not WEB_SEARCH_ENABLED:
@@ -2190,7 +2212,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         {"role": item["role"], "content": item["content"]} for item in history
     )
     web_sources = []
-    message_urls = extract_message_urls(message)
+    message_urls = extract_context_urls(message, history)
     if message_urls and preferences["web_search_enabled"]:
         timeout = httpx.Timeout(15.0, connect=6.0)
         async with httpx.AsyncClient(timeout=timeout, headers={"User-Agent": "moAI/1.1 link reader"}, follow_redirects=False) as link_client:
