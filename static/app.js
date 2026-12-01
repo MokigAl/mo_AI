@@ -418,7 +418,48 @@ async function saveMessageToMemory(content,button){
   else{button.disabled=false;notify(error.message)}
  }
 }function startVoiceInput(){const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;if(!SpeechRecognition){notify('Голосовой ввод пока не поддерживается этим браузером. Попробуй Chrome или используй диктовку клавиатуры.');return}if(voiceRecognition){voiceRecognition.stop();return}const recognition=new SpeechRecognition();voiceRecognition=recognition;recognition.lang='ru-RU';recognition.interimResults=false;recognition.maxAlternatives=1;$('voiceBtn').classList.add('listening');$('voiceBtn').innerHTML='●';recognition.onresult=e=>{const transcript=e.results[0][0].transcript;$('prompt').value=($('prompt').value.trim()+' '+transcript).trim()};recognition.onerror=()=>{};recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')};try{recognition.start()}catch(e){voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').innerHTML=iconSvg('mic')}}
-function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages'),messageAgent=null){
+
+function memoryCategoryForMessage(value){
+ const text=String(value||'').toLowerCase();
+ if(/проект|разрабатываю|создаю|делаю игру|приложени|сайт/.test(text))return 'project';
+ if(/хочу|цель|планирую|мечтаю|стремлюсь/.test(text))return 'goal';
+ if(/люблю|нравится|предпочитаю|не люблю|мой любим|мне важно/.test(text))return 'preference';
+ if(/интересуюсь|увлекаюсь|фанат|интерес/.test(text))return 'interest';
+ return 'context';
+}
+function followupSuggestionsFor(question,answer){
+ const q=String(question||'').toLowerCase(),a=String(answer||'').toLowerCase();
+ if(/нарисуй|сгенерируй изображение|сделай картинку|изобрази/.test(q)||/\[\[MOAI_GENERATED_IMAGE:\d+\]\]/.test(answer||''))return ['Сделай ещё вариант в другом стиле','Измени цветовую палитру','Подготовь версию 16:9'];
+ if(/код|программ|ошибк|рефактор|функци[яи]|api\b/.test(q+' '+a)||/\\x60\\x60\\x60/.test(q+' '+a))return ['Покажи исправленный вариант целиком','Добавь тесты и обработку ошибок','Объясни изменения как для новичка'];
+ if(/сравн|лучше выбрать|плюсы|минусы|вариант/.test(q))return ['Сделай итоговую таблицу сравнения','Подбери лучший вариант под мои условия','Проверь слабые места каждого варианта'];
+ if(/https?:\/\/|ссылк|стать|документ|pdf|файл/.test(q))return ['Сделай краткое резюме материала','Проверь спорные утверждения и источники','Составь список главных выводов'];
+ if(/пошаг|инструкц|как сделать|настроить|установить/.test(q))return ['Разбей первый шаг подробнее','Составь чек-лист выполнения','Добавь типичные ошибки и способы их исправить'];
+ if(/объясни|почему|что такое|как работает/.test(q))return ['Объясни ещё проще на примере','Покажи практический пример','Расскажи, что важно запомнить'];
+ return ['Объясни это проще','Приведи конкретный пример','Предложи следующий шаг'];
+}
+function appendFollowupSuggestions(wrap,question,answer){
+ const suggestions=followupSuggestionsFor(question,answer);
+ const row=document.createElement('div');row.className='followup-suggestions';row.setAttribute('aria-label','Быстрые уточняющие вопросы');
+ suggestions.forEach(value=>{
+  const button=document.createElement('button');button.type='button';button.className='suggestion-chip';button.textContent=value;
+  button.onclick=()=>{$('prompt').value=value;resizeComposer();$('prompt').focus();$('chatForm').requestSubmit()};
+  row.append(button);
+ });
+ wrap.append(row);
+}
+function appendGeneratedImage(d,content){
+ const matches=[...String(content||'').matchAll(/\[\[MOAI_GENERATED_IMAGE:(\d+)\]\]/g)];
+ if(!matches.length)return;
+ matches.forEach((match,index)=>{
+  const id=match[1],figure=document.createElement('figure');figure.className='generated-image-card';
+  const image=document.createElement('img');image.src='/api/generated-images/'+encodeURIComponent(id);image.alt='Изображение, созданное Анной';image.loading='lazy';image.decoding='async';
+  image.onerror=()=>{figure.classList.add('image-load-error');image.remove();const note=document.createElement('p');note.textContent='Не удалось загрузить изображение. Обнови чат и попробуй открыть его снова.';figure.append(note)};
+  const link=document.createElement('a');link.href=image.src;link.download='moai-generated-image-'+(index+1)+'.png';link.className='generated-image-download';link.textContent='Скачать изображение';
+  figure.append(image,link);d.append(figure);
+ });
+}
+
+function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=true,target=$('messages'),messageAgent=null,relatedUserMessage=null){
   const welcome=$('messages').querySelector('.welcome');
   if(welcome)welcome.remove();
   const wrap=document.createElement('div');
@@ -432,7 +473,8 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     const avatar=document.createElement('span');avatar.className='assistant-avatar';avatar.textContent=identity[0];
     const label=document.createElement('span');label.textContent=identity[1];
     meta.append(avatar,label);wrap.append(meta);
-    d.innerHTML=renderMarkdown(content);enhanceCodeBlocks(d);
+    const cleanContent=String(content||'').replace(/\[\[MOAI_GENERATED_IMAGE:\d+\]\]/g,'').trim();
+    d.innerHTML=renderMarkdown(cleanContent);appendGeneratedImage(d,content);enhanceCodeBlocks(d);
   }else if(role==='user'){
     const displayContent=String(content||'').replace(/\n\nСОДЕРЖИМОЕ ДОКУМЕНТА «([^»]+)»[^\n]*:\n[\s\S]*?(?=\n\nСОДЕРЖИМОЕ ДОКУМЕНТА|$)/g,'\n\n📄 Документ: $1 · текст передан Анне для анализа');
     d.textContent=displayContent;
@@ -442,6 +484,12 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     const edit=document.createElement('button');edit.type='button';edit.className='secondary icon-btn user-edit-action';edit.title='Изменить запрос и перегенерировать ответ';edit.setAttribute('aria-label',edit.title);edit.innerHTML=iconSvg('pencil');
     edit.onclick=()=>setMessageEdit(messageId,content);
     wrap.append(edit);
+    const memoryText=String(content||'').split(/\n\nСОДЕРЖИМОЕ ДОКУМЕНТА/)[0].replace(/\s+📎\s+.*$/,'').trim();
+    if(memoryText.length>=3&&memoryText.length<=500){
+      const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn user-memory-action';remember.title='Сохранить это сообщение в персональной памяти';remember.setAttribute('aria-label',remember.title);remember.textContent='В память';
+      remember.onclick=async()=>{remember.disabled=true;try{await api('/api/memory',{method:'POST',body:JSON.stringify({content:memoryText,category:memoryCategoryForMessage(memoryText)})});remember.textContent='Сохранено';remember.classList.add('selected');notify('Сообщение добавлено в память.')}catch(error){remember.disabled=false;notify(error.message)}};
+      wrap.append(remember);
+    }
   }
   if(role==='assistant'){
     const tools=document.createElement('div');
@@ -474,6 +522,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     }
     wrap.append(tools);
   }
+  if(role==='assistant'&&relatedUserMessage)appendFollowupSuggestions(wrap,relatedUserMessage,content);
   target.append(wrap);
   if(shouldScroll&&target===$('messages'))$('messages').scrollTo({top:$('messages').scrollHeight,behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
   return wrap;
@@ -486,7 +535,7 @@ async function openChat(id,options={}){
   currentChat=id;chatHasMore=!!d.has_more;chatBefore=d.next_before;
   if(changedAgent){userSettings.agent=chatAgent;$('settingAgent').value=chatAgent;applyAgentUI();api('/api/settings',{method:'PATCH',body:JSON.stringify({agent:chatAgent})}).catch(e=>console.warn('Could not persist active agent',e))}
   $('chatTitle').textContent=d.chat.title;$('messages').replaceChildren();
-  const fragment=document.createDocumentFragment();d.messages.forEach(m=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent));
+  const fragment=document.createDocumentFragment();d.messages.forEach((m,index)=>addMsg(m.role,m.content,m.id,m.feedback_rating,false,fragment,m.agent,index>0?d.messages[index-1].content:null));
   $('messages').replaceChildren(fragment);$('messages').scrollTop=$('messages').scrollHeight;toggleHistory(false);
   if(options.refreshList!==false){if($('chatSearch').value.trim().length>=2)await searchChats();else await loadChats()}
  }catch(e){if(token===chatOpenToken)notify(e.message)}
@@ -741,7 +790,7 @@ async function send(e){
    if(editingId){editingMessageId=null;$('prompt').placeholder='Спроси что-нибудь…';const editNotice=$('editNotice');if(editNotice)editNotice.hidden=true;await openChat(data.chat_id)}
    else{
     if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
-    addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
+    addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent,finalMessage);
    }
    clearSelectedImages();
   }else waitWrap.remove();
