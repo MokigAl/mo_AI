@@ -76,7 +76,7 @@ TRANSCRIPTION_API_KEY = os.getenv("TRANSCRIPTION_API_KEY", "").strip()
 TRANSCRIPTION_MODEL = os.getenv("TRANSCRIPTION_MODEL", "").strip()
 VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
-VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "mailto:admin@moai.example").strip()
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "").strip()
 
 def anna_provider_config():
     """Prefer private moAI, then Gemini, then the separately configured Z.AI backup."""
@@ -954,7 +954,8 @@ async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name=
 
 
 def emergency_vapid_ready():
-    return bool(webpush and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY)
+    valid_subject = VAPID_SUBJECT.startswith("mailto:") or VAPID_SUBJECT.startswith("https://")
+    return bool(webpush and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY and valid_subject)
 
 
 async def send_emergency_push(subscription, payload):
@@ -995,7 +996,6 @@ async def notify_emergency_event(event_id):
         "tag": "moai-emergency-" + str(event_id),
         "region": event["region"],
         "source": event["source_name"],
-        "published_at": int(event["published_at"]),
         "published_at": int(event["published_at"]),
     }
     for account in accounts:
