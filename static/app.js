@@ -376,7 +376,7 @@ function renderChats(){
 }
 async function renameChat(id,title){const next=await uiPrompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){notify(e.message)}}
 async function removeChat(id){if(!await uiConfirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){notify(e.message)}}
-function newChat(skipRefresh=false){clearSelectedImages();currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);if(!skipRefresh)loadChats()}
+function newChat(skipRefresh=false){clearSelectedImages();editingMessageId=null;const editNotice=$('editNotice');if(editNotice)editNotice.hidden=true;$('prompt').placeholder='Напиши сообщение...';currentChat=null;chatOpenToken++;chatHasMore=false;chatBefore=null;chatLoadingOlder=false;$('chatTitle').textContent='Новый чат';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><div class="welcome-eyebrow">ТВОЙ AI-ПОМОЩНИК</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p><div class="welcome-prompts" aria-label="Примеры запросов"><button type="button" data-prompt="Помоги придумать интересную идею для проекта">Придумать идею <span>↗</span></button><button type="button" data-prompt="Объясни мне сложную тему простыми словами">Объяснить тему <span>↗</span></button><button type="button" data-prompt="Помоги составить план и начать работу">Составить план <span>↗</span></button></div></div>';applyAgentUI();$('messages').scrollTop=0;toggleHistory(false);if(!skipRefresh)loadChats()}
 async function copyMessage(content,button){
  try{
   if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(String(content));
@@ -432,7 +432,7 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     const avatar=document.createElement('span');avatar.className='assistant-avatar';avatar.textContent=identity[0];
     const label=document.createElement('span');label.textContent=identity[1];
     meta.append(avatar,label);wrap.append(meta);
-    d.innerHTML=renderMarkdown(content);
+    d.innerHTML=renderMarkdown(content);enhanceCodeBlocks(d);
   }else d.textContent=content;
   wrap.append(d);
   if(role==='user'&&messageId){
@@ -714,7 +714,7 @@ async function send(e){
   });
   if(stillShowingRequest()){
    waitWrap.remove();currentChat=data.chat_id;
-   if(editingId){editingMessageId=null;$('prompt').placeholder='Спроси что-нибудь…';await openChat(data.chat_id)}
+   if(editingId){editingMessageId=null;$('prompt').placeholder='Спроси что-нибудь…';const editNotice=$('editNotice');if(editNotice)editNotice.hidden=true;await openChat(data.chat_id)}
    else{
     if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
     addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
