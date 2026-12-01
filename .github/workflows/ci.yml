@@ -59,9 +59,9 @@ jobs:
           if 'galleryMediaInput' not in html or 'galleryMediaInput' not in Path('static/app-experience.js').read_text(encoding='utf-8'):
               raise SystemExit('Unified photo/video gallery input is missing')
           experience = Path('static/app-experience.js').read_text(encoding='utf-8')
-          if 'data-archive-tab="media"' not in html or 'sidebar.insertBefore(screen,$(\'sideFooter\'))' not in experience:
+          if 'data-archive-tab="media"' not in html or "sidebar.insertBefore(screen,$('sideFooter'))" not in experience:
               raise SystemExit('The mixed media gallery must live inside the archive')
-          if 'Router.go(\'gallery\')' in experience or 'addDockItem' in experience:
+          if "Router.go('gallery')" in experience or 'addDockItem' in experience:
               raise SystemExit('The gallery must not be a separate dock destination')
           if 'id="fileInput"' not in html or 'id="composerAgentCaption"' not in html:
               raise SystemExit('The unified composer is missing its attachment or agent controls')
@@ -72,3 +72,17 @@ jobs:
           PY
       - name: Run regression tests
         run: pytest -q
+
+  ui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install browser test dependencies
+        run: npm install --no-package-lock
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Run responsive UI regression suite
+        run: npm run test:ui
