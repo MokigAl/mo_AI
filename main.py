@@ -2540,7 +2540,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         if not valid_signature or not image_bytes or len(image_bytes) > 8 * 1024 * 1024:
             raise HTTPException(status_code=422, detail="Файл не является поддерживаемым изображением или превышает 8 МБ.")
         validated_images.append(image_data)
-    if agent == "anna" and not anna_provider_config()[0]:
+    if agent == "anna" and not anna_provider_config()[0] and not image_generation_requested:
         raise HTTPException(
             status_code=503,
             detail="Анна пока не подключена. Добавь ANNA_GEMINI_API_KEY (или резервный ANNA_ZAI_API_KEY) в переменные окружения Render либо настрой собственный сервер moAI.",
