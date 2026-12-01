@@ -1213,10 +1213,11 @@ def extract_document_text(filename: str, content: bytes) -> str:
             raise ValueError("Файл не похож на корректный PDF.")
         reader = PdfReader(io.BytesIO(content), strict=False)
         pages = []
-        for page in reader.pages[:40]:
+        for page_number, page in enumerate(reader.pages[:40], start=1):
             text = (page.extract_text() or "").strip()
             if text:
-                pages.append(text[:12000 - sum(len(part) for part in pages)])
+                remaining = max(0, 12000 - sum(len(part) for part in pages))
+                pages.append(("[Страница " + str(page_number) + "]\n" + text)[:remaining])
             if sum(len(part) for part in pages) >= 12000:
                 break
         extracted = "\n\n".join(pages)
