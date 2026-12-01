@@ -1346,3 +1346,13 @@ def test_agent_usage_endpoint_tracks_daily_requests(client):
     assert payload["agents"]["anna"]["used"] == 7
     assert payload["agents"]["anna"]["remaining"] == max(0, main.AGENT_DAILY_LIMITS["anna"] - 7)
     assert payload["reset_at"] > int(time.time())
+
+
+def test_registration_rejects_repetitive_password(client):
+    response = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": "repeat_pass", "password": "aaaaaaaaaaaa", "turnstile_token": "test-token"},
+    )
+    assert response.status_code == 400
+    assert "предсказуем" in response.json()["detail"]
