@@ -34,21 +34,26 @@ def test_right_to_left_languages_set_document_direction():
 
 
 def test_all_supported_locales_have_core_interface_translation_packs():
+    import json
+
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
-    required = (
-        "login", "register", "username", "password", "authDescription",
-        "language", "newChat", "documents", "emergency", "settings",
-        "send", "messagePlaceholder", "languageSettings", "responseLanguage",
-        "save", "cancel", "refresh", "subscribe",
-    )
-    for locale in (
+    keys_match = re.search(r"const extendedKeys=(\\[.*?\\]);", source)
+    packs_match = re.search(r"const extendedPacks=(\\{.*?\\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    expected = {
         "es", "fr", "de", "pt", "ja", "ko", "ar", "hi", "tr", "it",
         "pl", "uk", "kk", "uz", "az", "nl", "sv", "da", "fi", "no",
         "cs", "ro", "el", "he", "id", "th", "vi",
-    ):
-        assert f'"{locale}":[' in source
-    for key in required:
-        assert f'"{key}"' in source
+    }
+    assert set(packs) == expected
+    assert len(keys) == 22
+    assert len(set(keys)) == len(keys)
+    for locale, values in packs.items():
+        assert len(values) == len(keys), locale
+        assert all(isinstance(value, str) and value.strip() for value in values), locale
+        assert len(set(values)) > 1, locale
 
 
 def test_auto_response_language_is_detected_from_message_not_ui_locale():
