@@ -484,6 +484,8 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     const edit=document.createElement('button');edit.type='button';edit.className='secondary icon-btn user-edit-action';edit.title='Изменить запрос и перегенерировать ответ';edit.setAttribute('aria-label',edit.title);edit.innerHTML=iconSvg('pencil');
     edit.onclick=()=>setMessageEdit(messageId,content);
     wrap.append(edit);
+  }
+  if(role==='user'){
     const memoryText=String(content||'').split(/\n\nСОДЕРЖИМОЕ ДОКУМЕНТА/)[0].replace(/\s+📎\s+.*$/,'').trim();
     if(memoryText.length>=3&&memoryText.length<=500){
       const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn user-memory-action';remember.title='Сохранить это сообщение в персональной памяти';remember.setAttribute('aria-label',remember.title);remember.textContent='В память';
