@@ -1192,10 +1192,10 @@ class Registration(BaseModel):
 
 
 class ChatInput(BaseModel):
-    message: str = Field(min_length=1, max_length=8000)
+    message: str = Field(min_length=1, max_length=16000)
     chat_id: Optional[int] = None
     agent: Optional[str] = Field(default=None, max_length=16)
-    images: list[str] = Field(default_factory=list, max_length=3)
+    images: list[str] = Field(default_factory=list, max_length=6)
     edit_message_id: Optional[int] = Field(default=None, gt=0)
 
 class ChatTitle(BaseModel):
@@ -2179,6 +2179,8 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     agent = data.agent or stored_agent
     if agent not in {"mark", "anna"}:
         raise HTTPException(status_code=422, detail="Этот ИИ-агент больше не доступен. Выбери Анну или Марка.")
+    if len(data.images) > 6:
+        raise HTTPException(status_code=422, detail="За один запрос можно добавить не больше 6 изображений или кадров видео.")
     validated_images = []
     for image_data in data.images:
         match = re.fullmatch(r"data:image/(jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})", image_data or "")
