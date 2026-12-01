@@ -43,11 +43,10 @@ async function authSubmit(e){
 }
 async function start(){
  try{
-  const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();$('who').textContent='Аккаунт: '+me.username;rememberAccount(me.username);renderAccountControls(me);
+  const me=await api('/api/me');$('auth').classList.add('hidden');$('app').classList.remove('hidden');restoreSidebarState();const identity=$('accountIdentity');if(identity)identity.textContent='Текущий аккаунт · '+me.username;rememberAccount(me.username);renderAccountControls(me);
   const results=await Promise.allSettled([loadSettings(),loadChats()]);
   const failed=results.find(x=>x.status==='rejected');if(failed)console.error('App initialization failed',failed.reason);
   if(userSettings.onboarding_completed===false)showOnboarding();
-  else if(window.moAISocial?.open)await window.moAISocial.open();
  }catch(error){$('auth').classList.remove('hidden');$('app').classList.add('hidden');$('authError').textContent=error.message||'Не удалось открыть аккаунт.'}
 }
 function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};allChats=[];baseChats=[];$('chatList').innerHTML='';$('messages').innerHTML='<div class="welcome"><div class="welcome-mark">✦</div><h1>Привет! Я Анна.</h1><p>Главный ИИ-агент moAI. С чего начнём?</p></div>'}
@@ -63,6 +62,7 @@ function toggleSidebarCollapsed(force){
  if(button){button.setAttribute('aria-label',collapsed?'Развернуть боковую панель':'Свернуть боковую панель');button.title=collapsed?'Развернуть панель':'Свернуть панель'}
 }
 function restoreSidebarState(){
+ if(window.matchMedia('(max-width:760px)').matches)return;
  let collapsed=false;try{collapsed=localStorage.getItem('moai_sidebar_collapsed')==='1'}catch{}
  toggleSidebarCollapsed(collapsed);
 }
@@ -170,37 +170,11 @@ $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.5.0';
 const onboardingSteps=[
- ['Добро пожаловать в moAI Social','Твоя площадка для публикаций, общения и новых знакомств.'],
- ['Главная лента','Смотри публикации людей, на которых подписан, и делись своими новостями.'],
- ['Твои чаты','В мессенджере можно общаться с Анной и Марком. Личные и групповые чаты с людьми будут добавляться отдельно.'],
- ['Твой профиль','Настрой страницу, выбери открытый или закрытый профиль и управляй подписками.'],
- ['Настройки и приватность','Управляй оформлением, персонализацией и памятью в настройках профиля.']
-];
-function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
-function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
-async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings;$('onboardingOverlay').classList.add('hidden');if(window.moAISocial?.open)await window.moAISocial.open()}catch(e){alert('Не удалось сохранить обучение: '+e.message)}}
-function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
-function skipOnboarding(){finishOnboarding()}
-function closeSettings(){$('settingsOverlay').classList.add('hidden')}
-async function saveSettings(event){
- event.preventDefault();
- const previousAgent=userSettings.agent||'anna';
- const values={theme:$('settingTheme').value,agent:$('settingAgent').value,response_tone:$('settingTone').value,explanation_level:$('settingExplanation').value,nickname:$('settingNickname').value.trim(),about:$('settingAbout').value.trim(),custom_instructions:$('settingInstructions').value.trim(),response_style:$('settingStyle').value,response_length:$('settingLength').value,use_emojis:$('settingEmojis').checked,proactive:$('settingProactive').checked,web_search_enabled:$('settingWeb').checked};
- const button=$('settingsOverlay').querySelector('button[type="submit"]');button.disabled=true;$('settingsStatus').textContent='Сохраняю…';
- try{
-  const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify(values)});userSettings=result.settings;applyTheme(userSettings.theme);
-  if(previousAgent!==userSettings.agent)await activateAgentChat(userSettings.agent);else applyAgentUI();
-  $('settingsStatus').textContent='Сохранено в аккаунте ✓';setTimeout(closeSettings,550)
- }catch(e){$('settingsStatus').textContent='Не удалось сохранить: '+e.message}
- finally{button.disabled=false}
-}
-function renderChats(){
- const q=($('chatSearch')?.value||'').trim().toLowerCase();
- const visible=allChats.filter(c=>c.search_match||!q||(c.title||'').toLowerCase().includes(q));
- const fragment=document.createDocumentFragment();
- const groups=[
-  {id:'anna',name:'Анна',kind:'Главный агент'},
-  {id:'mark',name:'Марк',kind:'Обычный'}
+  ['Добро пожаловать в moAI','Твоя AI-платформа с Анной и Марком.'],
+  ['Твои чаты','Общайся с ИИ-агентами и продолжай диалоги в любое время.'],
+  ['Архив','Сохранённые чаты и поиск по истории собраны в одном месте.'],
+  ['Твой аккаунт','Управляй профилем и безопасностью в настройках.'],
+  ['Персонализация','Настрой внешний вид и поведение moAI под себя.']
  ];
  groups.forEach(group=>{
   const chats=visible.filter(c=>(c.agent||'mark')===group.id);
@@ -605,7 +579,7 @@ $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListen
 $('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches)toggleHistory(true);else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
 
-// The AI conversation engine is available only through the Social messenger.
+// moAI AI chat engine.
 window.moAIMessenger={
  async open(agent,chatId=null){
   if(!['anna','mark'].includes(agent))throw Error('Неизвестный собеседник.');

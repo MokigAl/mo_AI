@@ -17,7 +17,7 @@ const Store={
   remove(id){const index=this.attachments.findIndex(item=>item.id===id);if(index<0)return;const [item]=this.attachments.splice(index,1);try{URL.revokeObjectURL(item.url)}catch{}UI.renderGallery()},
   clear(){this.attachments.forEach(item=>{try{URL.revokeObjectURL(item.url)}catch{}});this.attachments=[];UI.renderGallery()},
   loadPreferences(){
-    try{this.glass=Math.max(35,Math.min(90,Number(localStorage.getItem('moai_glass_strength')||68)));this.reduceMotion=localStorage.getItem('moai_reduce_motion')==='1'}catch{}
+    try{this.glass=Math.max(0,Math.min(90,Number(localStorage.getItem('moai_glass_strength')||55)));this.reduceMotion=localStorage.getItem('moai_reduce_motion')==='1'}catch{}
     this.applyPreferences();
   },
   applyPreferences(){
@@ -99,16 +99,21 @@ const UI={
   injectAppearanceControls(){
     const panel=document.querySelector('[data-settings-panel=personalization]');if(!panel||$('experienceAppearance'))return;
     const card=document.createElement('div');card.id='experienceAppearance';card.className='experience-appearance-card';
-    const title=document.createElement('div');title.className='experience-appearance-title';title.textContent='Внешний вид и анимации';
-    const row=document.createElement('div');row.className='experience-appearance-row';const label=document.createElement('label');label.htmlFor='experienceGlassStrength';label.textContent='Интенсивность стекла';
-    const range=document.createElement('input');range.id='experienceGlassStrength';range.type='range';range.min='35';range.max='90';range.step='1';range.value=String(Store.glass);
+    const title=document.createElement('div');title.className='experience-appearance-title';title.textContent='Внешний вид приложения';
+    const row=document.createElement('div');row.className='experience-appearance-row';const label=document.createElement('label');label.htmlFor='experienceGlassStrength';label.textContent='Эффект стекла';
+    const range=document.createElement('input');range.id='experienceGlassStrength';range.type='range';range.min='0';range.max='90';range.step='5';range.value=String(Store.glass);
     range.addEventListener('input',()=>{Store.glass=Number(range.value);Store.applyPreferences()});
+    const colorWrap=document.createElement('div');colorWrap.className='experience-setting-row';const colorLabel=document.createElement('label');colorLabel.htmlFor='experienceAccent';colorLabel.textContent='Цвет акцента';
+    const color=document.createElement('select');color.id='experienceAccent';[['blue','Синий'],['purple','Фиолетовый'],['cyan','Бирюзовый'],['pink','Розовый'],['green','Зелёный']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;color.append(o)});
+    let savedAccent='blue';try{savedAccent=localStorage.getItem('moai_accent')||'blue'}catch{}color.value=savedAccent;document.documentElement.dataset.accent=savedAccent;color.addEventListener('change',()=>{document.documentElement.dataset.accent=color.value;try{localStorage.setItem('moai_accent',color.value)}catch{}});
+    const densityWrap=document.createElement('div');densityWrap.className='experience-setting-row';const densityLabel=document.createElement('label');densityLabel.htmlFor='experienceDensity';densityLabel.textContent='Плотность интерфейса';
+    const density=document.createElement('select');density.id='experienceDensity';[['comfortable','Комфортная'],['compact','Компактная']].forEach(([v,t])=>{const o=document.createElement('option');o.value=v;o.textContent=t;density.append(o)});
+    let savedDensity='comfortable';try{savedDensity=localStorage.getItem('moai_density')||'comfortable'}catch{}density.value=savedDensity;document.documentElement.dataset.density=savedDensity;density.addEventListener('change',()=>{document.documentElement.dataset.density=density.value;try{localStorage.setItem('moai_density',density.value)}catch{}});
     const toggle=document.createElement('label');toggle.className='experience-toggle';const check=document.createElement('input');check.type='checkbox';check.checked=Store.reduceMotion;check.addEventListener('change',()=>{Store.reduceMotion=check.checked;Store.applyPreferences();try{localStorage.setItem('moai_reduce_motion',check.checked?'1':'0')}catch{}});
-    const caption=document.createElement('span');caption.textContent='Уменьшить анимации';toggle.append(check,caption);row.append(label,range);card.append(title,row,toggle);
+    const caption=document.createElement('span');caption.textContent='Уменьшить анимации';toggle.append(check,caption);row.append(label,range);colorWrap.append(colorLabel,color);densityWrap.append(densityLabel,density);card.append(title,row,colorWrap,densityWrap,toggle);
     range.addEventListener('change',()=>{try{localStorage.setItem('moai_glass_strength',String(Store.glass))}catch{};this.toast('Внешний вид обновлён')});
     panel.append(card);
-  }
-};
+  }};
 const Router={
   current:'chat',
   setActive(id){const dock=$('liquidGlassDock');dock?.querySelectorAll('button[data-view]').forEach(button=>{if(button.dataset.view===id)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current')})},
@@ -138,14 +143,10 @@ const App={
   init(){
     if(!$('app')||!$('messages'))return;
     removeWhatsNew();
-    const releaseObserver=new MutationObserver(removeWhatsNew);releaseObserver.observe(document.body,{childList:true,subtree:true});
     Store.loadPreferences();UI.injectAppearanceControls();
     document.addEventListener('change',event=>{if(['cameraInput','galleryInput','videoInput'].includes(event.target?.id))Store.addFiles(event.target.files)},true);
     const originalOpen=window.openChat;if(typeof originalOpen==='function')window.openChat=function(...args){Router.go('chat');return originalOpen.apply(this,args)};
     const originalNew=window.newChat;if(typeof originalNew==='function')window.newChat=function(...args){Router.go('chat');return originalNew.apply(this,args)};
-    const root=document.documentElement;
-    const themeObserver=new MutationObserver(()=>{root.classList.add('theme-transition');clearTimeout(App.themeTimer);App.themeTimer=setTimeout(()=>root.classList.remove('theme-transition'),300)});
-    themeObserver.observe(root,{attributes:true,attributeFilter:['data-theme']});
     const overlayObserver=new MutationObserver(()=>{
       if($('settingsOverlay')&&!$('settingsOverlay').classList.contains('hidden'))Router.setActive('settings');
       else if($('memoryOverlay')&&!$('memoryOverlay').classList.contains('hidden'))Router.setActive('memory');
@@ -158,16 +159,7 @@ const App={
       if(editing)return;
       if((event.ctrlKey||event.metaKey)&&event.key.toLowerCase()==='e'){event.preventDefault();UI.exportChat()}
       if(event.altKey&&event.key==='1'){event.preventDefault();Router.go('chat')}
-      if(event.altKey&&event.key==='2'){event.preventDefault();Router.go('gallery')}
     });
-    let startX=0,startY=0;
-    document.querySelector('.main')?.addEventListener('touchstart',event=>{const touch=event.touches[0];startX=touch.clientX;startY=touch.clientY},{passive:true});
-    document.querySelector('.main')?.addEventListener('touchend',event=>{
-      const touch=event.changedTouches[0],dx=touch.clientX-startX,dy=touch.clientY-startY;
-      if(Math.abs(dx)<100||Math.abs(dx)<Math.abs(dy)*1.35)return;
-      if(dx<0&&Router.current==='gallery')Router.go('chat');
-      else if(dx>0&&Router.current==='chat'&&startX>70)Router.go('gallery');
-    },{passive:true});
     window.moAIExperience={UI,Router,Store,App};
   },
   themeTimer:0
