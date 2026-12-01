@@ -46,7 +46,8 @@ def test_official_region_registry_has_mordovia_and_national_channel():
     assert region["channel"] == "https://max.ru/id1326192116_gos"
     sources = get_region_sources("Республика Мордовия")
     assert sources[0]["region"] == "Россия"
-    assert sources[1]["url"] == "https://13.mchs.gov.ru/deyatelnost/press-sluzhba/vse-novosti"
+    assert sources[1]["url"] == "https://13.mchs.gov.ru/deyatelnost/stranicy-s-glavnoy/operativnaya-informaciya/shtormovye-i-ekstrennye-preduprezhdeniya"
+    assert sources[2]["url"].endswith("/operativnye-sobytiya")
 
 
 def test_alert_classification_distinguishes_warning_urgent_and_all_clear():
