@@ -610,7 +610,7 @@ function parseTimerCommand(text){
  if(!match)return null;
  const amount=Math.max(1,Number(match[1])),unit=match[2].toLowerCase();
  const multiplier=/^(сек|секунд)/.test(unit)?1000:/^(мин|минут)/.test(unit)?60000:3600000;
- const label=(match[3]||(/помодоро/i.test(raw)?'Помодоро':'Таймер')).replace(/^[\\s—–,:-]+/,'').trim().slice(0,120);
+ const label=(match[3]||(/помодоро/i.test(raw)?'Помодоро':'Таймер')).replace(/^[\s—–,:-]+/,'').trim().slice(0,120);
  return {duration:Math.min(7*24*60*60*1000,amount*multiplier),label};
 }
 async function handleTimerCommand(text){
