@@ -3102,6 +3102,8 @@ def update_memory_settings(data: MemorySettings, request: Request, user=Depends(
 @app.post("/api/memory")
 def create_memory(data: MemoryCreate, request: Request, user=Depends(current_user)):
     check_same_origin(request)
+    if not user.get("memory_enabled"):
+        raise HTTPException(status_code=403, detail="Персональная память выключена. Включи её в настройках, чтобы сохранять факты.")
     content = re.sub(r"\s+", " ", data.content).strip()
     category = data.category.strip().lower()
     if not content:
