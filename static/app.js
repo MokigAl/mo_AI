@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 
 function showAppDialog(message,{prompt=false,defaultValue='',inputType='text',autocomplete='off'}={}){
@@ -395,6 +395,11 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
     d.innerHTML=renderMarkdown(content);
   }else d.textContent=content;
   wrap.append(d);
+  if(role==='user'&&messageId){
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary icon-btn user-edit-action';edit.title='Изменить запрос и перегенерировать ответ';edit.setAttribute('aria-label',edit.title);edit.innerHTML=iconSvg('pencil');
+    edit.onclick=()=>{if(busy)return;editingMessageId=messageId;$('prompt').value=content;$('prompt').focus();resizeComposer();$('prompt').placeholder='Измени запрос и отправь для перегенерации';notify('Измени запрос — последующие сообщения в этой ветке будут заменены новым ответом.')};
+    wrap.append(edit);
+  }
   if(role==='assistant'){
     const tools=document.createElement('div');
     tools.className='msg-tools';
@@ -425,6 +430,13 @@ function addMsg(role,content,messageId=null,existingRating=null,shouldScroll=tru
       tools.append(b);
     }
     const remember=document.createElement('button');remember.type='button';remember.className='secondary icon-btn';remember.title='Сохранить ответ в память';remember.setAttribute('aria-label','Сохранить ответ в память');remember.innerHTML=iconSvg('bookmark');remember.onclick=async()=>{remember.disabled=true;try{await api('/api/memory',{method:'POST',body:JSON.stringify({content:String(content).replace(/\\s+/g,' ').trim().slice(0,500),category:'context'})});remember.innerHTML=iconSvg('check');remember.title='Сохранено в память';notify('Ответ сохранён в память')}catch(error){remember.disabled=false;notify(error.message)}};tools.append(remember);
+    for(const [label,value] of [['Кратко','concise'],['Подробно','detailed']]){
+      const modeButton=document.createElement('button');modeButton.type='button';modeButton.className='secondary response-mode-action';modeButton.textContent=label;modeButton.title='Изменить длину будущих ответов';
+      if(userSettings.response_length===value)modeButton.classList.add('selected');
+      modeButton.onclick=async()=>{try{await api('/api/settings',{method:'PATCH',body:JSON.stringify({response_length:value})});userSettings.response_length=value;tools.querySelectorAll('.response-mode-action').forEach(b=>b.classList.toggle('selected',b===modeButton));notify('Режим ответов: '+label.toLowerCase())}catch(error){notify(error.message)}};
+      tools.append(modeButton);
+    }
+    const suggestions=document.createElement('button');suggestions.type='button';suggestions.className='secondary quick-suggestion';suggestions.textContent='Уточнить';suggestions.title='Попросить дополнить ответ';suggestions.onclick=()=>{$('prompt').value='Уточни и дополни свой предыдущий ответ.';$('prompt').focus();resizeComposer()};tools.append(suggestions);
     wrap.append(tools);
   }
   target.append(wrap);
@@ -613,14 +625,15 @@ async function handleTimerCommand(text){
 async function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
+ const editingId=editingMessageId;
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length)return;
- if(message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
+ if(!editingId&&message&&!selectedImages.length&&await handleTimerCommand(message)){$('prompt').value='';resizeComposer();return}
  const hasVideoFrames=selectedImages.some(item=>item.fromVideo);const finalMessage=(message||(requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))+(hasVideoFrames?'\\n\\nЭто последовательные кадры из одного видео. Проанализируй происходящее и изменения между кадрами; звук видео не передан.':'');
  const requestImages=selectedImages.map(item=>item.data);
  const requestChatId=currentChat,requestOpenToken=chatOpenToken;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- const userWrap=addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
+ const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:''));
  if(requestImages.length&&userWrap){
   const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
   requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
@@ -636,7 +649,7 @@ async function send(e){
  const stillShowingRequest=()=>chatOpenToken===requestOpenToken&&currentChat===requestChatId;
  let streamedText='';
  try{
-  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages})},token=>{
+  const data=await apiStream('/api/chat/stream',{method:'POST',timeoutMs:180000,body:JSON.stringify({message:finalMessage,chat_id:requestChatId,agent:requestAgent,images:requestImages,...(editingId?{edit_message_id:editingId}:{})})},token=>{
    streamedText+=token;
    if(stillShowingRequest()){
     wait.textContent=streamedText;
@@ -647,8 +660,11 @@ async function send(e){
   });
   if(stillShowingRequest()){
    waitWrap.remove();currentChat=data.chat_id;
-   if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
-   addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
+   if(editingId){editingMessageId=null;$('prompt').placeholder='Спроси что-нибудь…';await openChat(data.chat_id)}
+   else{
+    if(!requestChatId)$('chatTitle').textContent=finalMessage.replace(/\\s+/g,' ').trim().slice(0,48)||'Новый чат';
+    addMsg('assistant',data.answer,data.message_id,null,true,$('messages'),data.agent);
+   }
    clearSelectedImages();
   }else waitWrap.remove();
   await loadAgentUsage();updateAgentDescription();
