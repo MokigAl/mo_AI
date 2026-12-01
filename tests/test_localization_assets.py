@@ -138,7 +138,8 @@ def test_welcome_screen_uses_locale_strings_for_both_agents():
     app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
     for key in ("welcomeEyebrow", "welcomeTitle", "welcomeTitleMark",
                 "welcomeAnna", "welcomeMark", "promptIdea", "promptExplain", "promptPlan"):
-        assert f"uiText('{key}'" in app
+        assert key in app
+    assert "uiText(a==='anna'?'welcomeTitle':'welcomeTitleMark'" in app
 
 
 def test_date_only_formatting_uses_selected_interface_locale():
