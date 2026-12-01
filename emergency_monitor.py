@@ -238,6 +238,7 @@ RUSSIAN_MONTHS = {
 
 def parse_publication_time(value, timezone_name=None):
     """Parse ISO timestamps, or an explicit local Russian date/time with a known source timezone."""
+    timezone_name = REGION_TIMEZONES.get(str(timezone_name or ""), timezone_name)
     raw = str(value or "").strip()
     if not raw:
         return None
