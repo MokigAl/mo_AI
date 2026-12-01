@@ -2135,7 +2135,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         search_query = message
         if re.search(r"(сирен|тревог|мчс|оповещен|воздушн|эвакуац)", message, re.IGNORECASE):
             location = "координаты " + str(preferences.get("location_lat")) + ", " + str(preferences.get("location_lon")) if preferences.get("location_enabled") and preferences.get("location_lat") is not None else "регион пользователя не указан"
-            search_query += " официальные источники МЧС России региональные оповещения " + location + " site:mchs.gov.ru"
+            search_query += " официальные источники МЧС России региональные управления МЧС региональные оповещения " + location
         web_sources = await search_public_web(search_query)
         if web_sources:
             source_context = []
