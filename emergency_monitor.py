@@ -3,7 +3,7 @@
 Only public pages under verified government/MChS domains are configured here.
 Missing publication timestamps or coordinates remain missing; never synthesize them.
 """
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from email.utils import parsedate_to_datetime
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
@@ -230,6 +230,23 @@ REGION_TIMEZONES = {
     "Еврейская автономная область": "Asia/Vladivostok",
     "Чукотский автономный округ": "Asia/Anadyr",
 }
+TIMEZONE_FALLBACK_OFFSETS = {
+    "Europe/Moscow": 3, "Europe/Samara": 4, "Europe/Saratov": 4, "Europe/Kirov": 3,
+    "Europe/Kaliningrad": 2, "Asia/Yekaterinburg": 5, "Asia/Barnaul": 7,
+    "Asia/Krasnoyarsk": 7, "Asia/Novokuznetsk": 7, "Asia/Novosibirsk": 7,
+    "Asia/Omsk": 6, "Asia/Tomsk": 7, "Asia/Irkutsk": 8, "Asia/Yakutsk": 9,
+    "Asia/Vladivostok": 10, "Asia/Kamchatka": 12, "Asia/Magadan": 11,
+    "Asia/Sakhalin": 11, "Asia/Chita": 9, "Asia/Anadyr": 12,
+}
+
+
+def source_timezone(timezone_name):
+    try:
+        return source_timezone(timezone_name)
+    except (KeyError, ValueError):
+        return timezone(timedelta(hours=TIMEZONE_FALLBACK_OFFSETS.get(timezone_name, 3)))
+
+
 RUSSIAN_MONTHS = {
     "января": 1, "февраля": 2, "марта": 3, "апреля": 4, "мая": 5, "июня": 6,
     "июля": 7, "августа": 8, "сентября": 9, "октября": 10, "ноября": 11, "декабря": 12,
@@ -400,7 +417,7 @@ def parse_rss_feed(xml_text, source_url, region=""):
             try:
                 parsed = parsedate_to_datetime(date_value)
                 if parsed.tzinfo is None:
-                    parsed = parsed.replace(tzinfo=ZoneInfo(REGION_TIMEZONES.get(region, "Europe/Moscow")))
+                    parsed = parsed.replace(tzinfo=source_timezone(REGION_TIMEZONES.get(region, "Europe/Moscow")))
                 published_at = int(parsed.astimezone(timezone.utc).timestamp())
             except (TypeError, ValueError, OverflowError, KeyError):
                 published_at = parse_publication_time(date_value, REGION_TIMEZONES.get(region, "Europe/Moscow"))
