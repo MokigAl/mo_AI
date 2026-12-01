@@ -29,6 +29,7 @@
   current=resolve(value);
   document.documentElement.lang=current==='zh-CN'?'zh-CN':current;
   document.documentElement.dir=['ar','he'].includes(current)?'rtl':'ltr';
+  ['registrationLanguage','settingInterfaceLanguage','settingResponseLanguage'].forEach(id=>{const option=document.querySelector('#'+id+' option[value="auto"]');if(option)option.textContent=translate('automatic','Automatic')});
   document.querySelectorAll('[data-i18n]').forEach(node=>{node.textContent=translate(node.dataset.i18n,node.textContent)});
   document.querySelectorAll('[data-i18n-placeholder]').forEach(node=>{node.placeholder=translate(node.dataset.i18nPlaceholder,node.placeholder)});
   document.dispatchEvent(new CustomEvent('moai:locale-changed',{detail:{locale:current}}));
