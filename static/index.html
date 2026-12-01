@@ -10,17 +10,17 @@
   <div class="composer-toolbar">
     <div class="agent-picker">
       <button id="agentBadge" class="agent-picker-button" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Выбрать агента" onclick="toggleAgentMenu()"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/></svg><span class="agent-picker-name">Анна</span><span class="agent-picker-dot"></span><span class="agent-picker-chevron" aria-hidden="true">⌄</span></button>
-      <div id="agentMenu" class="agent-menu hidden" role="radiogroup" aria-label="Выбери ИИ-агента"><button type="button" role="radio" aria-checked="true" data-agent="anna" onclick="selectAgent('anna')"><span class="agent-option-title">Анна</span><small>Главный агент · сложные задачи, фото и видео</small><span class="agent-option-status">Выбрана</span></button><button type="button" role="radio" aria-checked="false" data-agent="mark" onclick="selectAgent('mark')"><span class="agent-option-title">Марк</span><small>Повседневные задачи и быстрые ответы</small><span class="agent-option-status">Выбрать</span></button></div>
+      <div id="agentMenu" class="agent-menu hidden" role="radiogroup" aria-label="Выбери ИИ-агента"><button type="button" role="radio" aria-checked="true" data-agent="anna" onclick="selectAgent('anna')"><span class="agent-option-title">Анна</span><small>Главный агент · сложные задачи, фото и видео</small><span class="agent-option-status">Выбрана</span></button><button type="button" role="radio" aria-checked="false" data-agent="mark" onclick="selectAgent('mark')"><span class="agent-option-title">Марк</span><small>Повседневные задачи, быстрые ответы и анализ фото</small><span class="agent-option-status">Выбрать</span></button></div>
     </div>
     <span id="composerAgentCaption" class="composer-agent-caption" aria-live="polite">Анна · фото и видео</span>
   </div>
   <div class="composer-input-row">
     <div class="media-picker">
-      <button id="photoAttachBtn" class="photo-action" type="button" title="Добавить вложение" aria-label="Добавить вложение" aria-haspopup="true" aria-expanded="false" aria-controls="mediaMenu" onclick="toggleMediaMenu()"></button>
+      <button id="photoAttachBtn" class="photo-action" type="button" title="Добавить фото или файл" aria-label="Добавить фото или файл" aria-haspopup="true" aria-expanded="false" aria-controls="mediaMenu"></button>
       <div id="mediaMenu" class="media-menu hidden" role="menu" aria-label="Добавить вложение">
-        <button type="button" role="menuitem" onclick="openMediaPicker('cameraInput')"><span class="media-menu-icon">⌾</span><span>Камера</span></button>
-        <button type="button" role="menuitem" onclick="openMediaPicker('galleryInput')"><span class="media-menu-icon">▧</span><span>Фотографии</span></button>
-        <button type="button" role="menuitem" onclick="openMediaPicker('fileInput')"><span class="media-menu-icon">↥</span><span>Файлы</span></button>
+        <button type="button" role="menuitem" data-media-action="camera"><span class="media-menu-icon">⌾</span><span>Камера</span></button>
+        <button type="button" role="menuitem" data-media-action="photos"><span class="media-menu-icon">▧</span><span>Фотографии</span></button>
+        <button type="button" role="menuitem" data-media-action="files"><span class="media-menu-icon">↥</span><span>Файлы</span></button>
       </div>
     </div>
     <textarea id="prompt" placeholder="Напиши сообщение..." rows="1" maxlength="8000"></textarea>
@@ -95,7 +95,7 @@
           <div class="settings-field full"><label for="settingAgent">Агент по умолчанию</label><select id="settingAgent"><option value="anna">Анна</option><option value="mark">Марк</option></select></div>
           <div class="agent-capability-list">
             <article class="agent-capability" data-agent-capability="anna"><span class="agent-capability-avatar">А</span><div><strong>Анна</strong><p>Главный универсальный агент. Глубокий анализ, программирование, исследования, сложные задачи, фото и видео.</p><span class="agent-capability-tag">Фото и видео доступны</span></div></article>
-            <article class="agent-capability" data-agent-capability="mark"><span class="agent-capability-avatar agent-mark-avatar">М</span><div><strong>Марк</strong><p>Помощник для повседневных задач, быстрых ответов и обычных вопросов. Работает в текстовом режиме.</p><span class="agent-capability-tag">Текстовый режим</span></div></article>
+            <article class="agent-capability" data-agent-capability="mark"><span class="agent-capability-avatar agent-mark-avatar">М</span><div><strong>Марк</strong><p>Помощник для повседневных задач, быстрых ответов и анализа фотографий. Видео и документы не поддерживаются.</p><span class="agent-capability-tag">Фото доступны · видео и файлы недоступны</span></div></article>
           </div>
           <div id="agentDescription" class="agent-choice-note" aria-live="polite"></div>
         </section>
