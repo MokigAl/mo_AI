@@ -283,3 +283,20 @@ test('archive and settings expose the refreshed premium grouping', async ({ page
   await expect(page.locator('.settings-behavior-card')).toBeVisible();
   await expect(page.locator('#settingInstructions')).toBeVisible();
 });
+
+test('browser geolocation is opt-in and saved only after permission', async ({ page }) => {
+  await page.context().grantPermissions(['geolocation']);
+  await page.setGeolocation({ latitude: 55.7522, longitude: 37.6156 });
+  let saved = null;
+  page.on('request', request => {
+    if (request.url().endsWith('/api/settings') && request.method() === 'PATCH') saved = request.postDataJSON();
+  });
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await page.locator('#settingLocationEnabled').check();
+  await expect(page.locator('#locationStatus')).toContainText('Доступ разрешён');
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect.poll(() => saved).not.toBeNull();
+  expect(saved.location_enabled).toBe(true);
+  expect(saved.location_lat).toBe(55.752);
+  expect(saved.location_lon).toBe(37.616);
+});
