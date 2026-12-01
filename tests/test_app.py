@@ -1200,7 +1200,7 @@ def test_account_password_change_requires_current_password_and_revokes_old_crede
     assert wrong.status_code == 401
     weak = client.patch(
         "/api/account/password", headers=headers,
-        json={"current_password": "strong-password-123", "new_password": "password123456"},
+        json={"current_password": "strong-password-123", "new_password": "qwerty123456"},
     )
     assert weak.status_code == 400
     changed = client.patch(
