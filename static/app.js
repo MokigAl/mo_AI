@@ -66,8 +66,9 @@ function resetAccountView(){chatOpenToken++;currentChat=null;userSettings={};all
 async function logout(){try{await api('/api/logout',{method:'POST'})}catch{}resetAccountView();$('app').classList.add('hidden');$('auth').classList.remove('hidden');$('password').value=''}
 function toggleHistory(open){
  const app=$('app'),sidebar=$('sidebar'),scrim=$('scrim');if(!app||!sidebar)return;
- app.classList.toggle('archive-view',!!open);sidebar.classList.toggle('mobile-open',!!open);
+ const isOpen=!!open;app.classList.toggle('archive-view',isOpen);sidebar.classList.toggle('mobile-open',isOpen);
  if(scrim)scrim.classList.toggle('visible',false);
+ window.dispatchEvent(new CustomEvent('moai:history-toggle',{detail:{open:isOpen}}));
  }
 function toggleSidebarCollapsed(force){
  if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true);return}
