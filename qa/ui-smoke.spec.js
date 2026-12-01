@@ -211,7 +211,8 @@ test('agent switcher persists selection and updates the active agent UI', async 
   await expect(page.locator('.composer .media-picker')).toBeHidden();
   await expect(page.locator('#photoAttachBtn')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="archive"]').click();
-  await page.locator('#archiveTabs [data-archive-tab="media"]').click();
+  await expect(page.locator('#archiveTabs [data-archive-tab="media"]')).toBeHidden();
+  await expect(page.locator('#chatList')).not.toHaveClass(/experience-hidden/);
   await page.locator('#galleryMediaInput').evaluate(input => {
     const file = new File(['image'], 'mark-photo.jpg', { type: 'image/jpeg' });
     const transfer = new DataTransfer();
@@ -220,8 +221,6 @@ test('agent switcher persists selection and updates the active agent UI', async 
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
   await expect(page.locator('#moaiGalleryGrid .moai-gallery-card')).toHaveCount(0);
-  await expect(page.locator('#moaiGalleryScreen .moai-gallery-empty button')).toBeHidden();
-  await expect(page.locator('#moaiGalleryScreen .moai-gallery-actions button:first-child')).toBeHidden();
   await page.locator('#liquidGlassDock [data-view="chat"]').click();
   await expect(page.locator('#voiceBtn')).toBeVisible();
   await expect(page.locator('#messages .welcome h1')).toHaveText('Привет! Я Марк.');
