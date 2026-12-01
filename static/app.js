@@ -846,6 +846,7 @@ async function deleteStylePreset(){
 
 let librarySearchResults=[];
 let emergencyOverviewData=null;
+const emergencyText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback;
 function showEmergencyCenter(){closeSettings();closeMemory();toggleHistory(false);$('emergencyOverlay').classList.remove('hidden');loadEmergencyCenter()}
 function closeEmergencyCenter(){$('emergencyOverlay').classList.add('hidden')}
 function base64UrlToBytes(value){
@@ -853,7 +854,7 @@ function base64UrlToBytes(value){
  return Uint8Array.from(atob(base64),char=>char.charCodeAt(0));
 }
 async function loadEmergencyCenter(){
- $('emergencyStatus').textContent='Загружаем региональные источники…';
+ $('emergencyStatus').textContent=emergencyText('loadingSources','Загружаем региональные источники…');
  try{
   const [regions,config]=await Promise.all([api('/api/emergency/regions'),api('/api/public-config')]);
   emergencyPublicConfig=config;
@@ -874,18 +875,18 @@ async function saveEmergencyRegion(){
  }catch(error){notify(error.message);$('emergencyRegion').value=userSettings.emergency_region||''}
 }
 async function refreshEmergencyCenter(){
- $('emergencyStatus').textContent='Проверяем официальные публикации…';
+ $('emergencyStatus').textContent=emergencyText('checkingOfficial','Проверяем официальные публикации…');
  try{
   const data=await api('/api/emergency/refresh',{method:'POST',body:JSON.stringify({})});
   emergencyOverviewData=data;
   const checked=data.last_checked_at?window.moAIi18n?.formatDate(data.last_checked_at*1000):'неизвестно';
-  $('emergencyStatus').textContent='Последняя проверка: '+(checked||'время пока недоступно')+' · '+(data.region||'Россия · общие сообщения');
+  $('emergencyStatus').textContent=emergencyText('lastChecked','Последняя проверка')+': '+(checked||emergencyText('unknownTime','время пока недоступно'))+' · '+(data.region||emergencyText('generalMessages','Россия · общие сообщения'));
   $('emergencyMapNote').textContent=data.map_note||'';
   renderEmergencyEvents(data.items||[]);renderEmergencySources(data.sources||[]);renderEmergencyMap(data.items||[]);
   const pushEnabled=!!data.notifications_enabled&&!!data.push_subscribed;
-  $('emergencyPushButton').textContent=pushEnabled?'Отключить push-уведомления':(data.push_ready?'Включить push-уведомления':'Push-уведомления не настроены');
+  $('emergencyPushButton').textContent=pushEnabled?emergencyText('pushDisable','Отключить push-уведомления'):(data.push_ready?emergencyText('pushEnable','Включить push-уведомления'):emergencyText('pushNotReady','Push-уведомления не настроены'));
   $('emergencyPushButton').disabled=!data.push_ready&&!pushEnabled;
- }catch(error){$('emergencyStatus').textContent='Не удалось обновить: '+error.message}
+ }catch(error){$('emergencyStatus').textContent=emergencyText('refreshFailed','Не удалось обновить: ')+error.message}
 }
 function renderEmergencyEvents(items){
  const host=$('emergencyEvents');host.replaceChildren();
@@ -893,11 +894,11 @@ function renderEmergencyEvents(items){
  items.forEach(item=>{
   const card=document.createElement('article');card.className='emergency-event';card.dataset.severity=item.severity||'warning';
   const top=document.createElement('div');top.className='emergency-event-top';
-  const severity=document.createElement('span');severity.className='emergency-severity';severity.textContent=item.severity==='urgent'?'Срочное сообщение':item.severity==='ended'?'Отбой / отмена':'Предупреждение';
+  const severity=document.createElement('span');severity.className='emergency-severity';severity.textContent=item.severity==='urgent'?emergencyText('urgentMessage','Срочное сообщение'):item.severity==='ended'?emergencyText('allClear','Отбой / отмена'):emergencyText('warningMessage','Предупреждение');
   const time=document.createElement('time');time.className='small';time.dateTime=new Date(item.published_at*1000).toISOString();time.textContent=window.moAIi18n?.formatDate(item.published_at*1000)||new Date(item.published_at*1000).toLocaleString();top.append(severity,time);
   const title=document.createElement('h4');title.textContent=item.title;
-  const meta=document.createElement('p');meta.className='small';meta.textContent=item.region+' · '+item.source_name+' · статус: '+(item.status==='ended'?'отмена/отбой указаны источником':'публикация найдена; текущий статус нужно проверить в источнике');
-  const link=document.createElement('a');link.href=item.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Открыть первоисточник ↗';
+  const meta=document.createElement('p');meta.className='small';meta.textContent=item.region+' · '+item.source_name+' · статус: '+(item.status==='ended'?emergencyText('statusEnded','отмена/отбой указаны источником'):emergencyText('statusReported','публикация найдена; текущий статус нужно проверить в источнике'));
+  const link=document.createElement('a');link.href=item.source_url;link.target='_blank';link.rel='noopener noreferrer';link.textContent=emergencyText('sourceLink','Открыть первоисточник ↗');
   card.append(top,title,meta,link);host.append(card);
  });
 }
@@ -907,7 +908,7 @@ function renderEmergencySources(sources){
   const row=document.createElement('div');row.className='emergency-source';
   const title=document.createElement('strong');title.textContent=source.name;
   const links=document.createElement('div');
-  const site=document.createElement('a');site.href=source.url;site.target='_blank';site.rel='noopener noreferrer';site.textContent='Официальный сайт';
+  const site=document.createElement('a');site.href=source.url;site.target='_blank';site.rel='noopener noreferrer';site.textContent=emergencyText('officialSite','Официальный сайт');
   links.append(site);if(source.channel){const channel=document.createElement('a');channel.href=source.channel;channel.target='_blank';channel.rel='noopener noreferrer';channel.textContent=(source.channel_name||'Официальный канал')+' · MAX';links.append(channel)}row.append(title,links);host.append(row);
  });
 }
@@ -931,37 +932,37 @@ async function renderEmergencyMap(items){
   items.forEach(item=>{
    if(item.latitude!==null&&item.longitude!==null&&Number.isFinite(Number(item.latitude))&&Number.isFinite(Number(item.longitude))){
     const marker=L.marker([Number(item.latitude),Number(item.longitude)]);
-    const popup=document.createElement('div'),heading=document.createElement('strong'),source=document.createElement('a');heading.textContent=String(item.title||'Официальное сообщение');source.href=item.source_url;source.target='_blank';source.rel='noopener noreferrer';source.textContent='Официальный источник';popup.append(heading,document.createElement('br'),source);marker.bindPopup(popup);
+    const popup=document.createElement('div'),heading=document.createElement('strong'),source=document.createElement('a');heading.textContent=String(item.title||'Официальное сообщение');source.href=item.source_url;source.target='_blank';source.rel='noopener noreferrer';source.textContent=emergencyText('officialSite','Официальный источник');popup.append(heading,document.createElement('br'),source);marker.bindPopup(popup);
     emergencyMapLayer.addLayer(marker);points++;
    }
    if(item.geometry&&typeof item.geometry==='object')L.geoJSON(item.geometry,{style:{weight:2,fillOpacity:.12}}).addTo(emergencyMapLayer);
   });
   if(points){emergencyMapInstance.fitBounds(emergencyMapLayer.getBounds().pad(.18),{maxZoom:10})}
-  else if(!items.some(item=>item.geometry))$('emergencyMapNote').textContent='Официальные публикации найдены, но в них нет подтверждённых географических координат или границ зон. Поэтому карта не показывает вымышленные точки и зоны.';
+  else if(!items.some(item=>item.geometry))$('emergencyMapNote').textContent=emergencyText('mapNoCoords','Официальные публикации найдены, но в них нет подтверждённых географических координат или границ зон. Поэтому карта не показывает вымышленные точки и зоны.');
   setTimeout(()=>emergencyMapInstance?.invalidateSize(),120);
- }catch(error){host.textContent='Карта временно недоступна. Список официальных сообщений и ссылки на источники остаются доступными.'}
+ }catch(error){host.textContent=emergencyText('mapUnavailable','Карта временно недоступна. Список официальных сообщений и ссылки на источники остаются доступными.')}
 }
 async function enableEmergencyPush(){
  const data=emergencyOverviewData||{};
  if(data.notifications_enabled&&data.push_subscribed){
-  try{await api('/api/emergency/settings',{method:'PATCH',body:JSON.stringify({region:$('emergencyRegion').value,notifications_enabled:false})});userSettings.emergency_notifications_enabled=false;await refreshEmergencyCenter();notify('Региональные push-уведомления отключены.')}catch(error){notify(error.message)}
+  try{await api('/api/emergency/settings',{method:'PATCH',body:JSON.stringify({region:$('emergencyRegion').value,notifications_enabled:false})});userSettings.emergency_notifications_enabled=false;await refreshEmergencyCenter();notify(emergencyText('pushDisabledToast','Региональные push-уведомления отключены.'))}catch(error){notify(error.message)}
   return;
  }
  const region=$('emergencyRegion').value;
- if(!region){notify('Сначала выбери регион.');return}
- if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){notify('Этот браузер не поддерживает Web Push.');return}
+ if(!region){notify(emergencyText('regionFirst','Сначала выбери регион.'));return}
+ if(!('serviceWorker'in navigator)||!('PushManager'in window)||!('Notification'in window)){notify(emergencyText('pushUnsupported','Этот браузер не поддерживает Web Push.'));return}
  try{
   const config=emergencyPublicConfig||await api('/api/public-config');
   if(!config.vapid_public_key)throw Error('На сервере не настроены VAPID-ключи для push-уведомлений.');
   const permission=await Notification.requestPermission();
-  if(permission!=='granted')throw Error('Разрешение на уведомления не выдано.');
+  if(permission!=='granted')throw Error(emergencyText('permissionDenied','Разрешение на уведомления не выдано.'));
   const registration=await navigator.serviceWorker.ready;
   let subscription=await registration.pushManager.getSubscription();
   if(!subscription)subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:base64UrlToBytes(config.vapid_public_key)});
   await api('/api/emergency/push-subscription',{method:'POST',body:JSON.stringify(subscription.toJSON())});
   await api('/api/emergency/settings',{method:'PATCH',body:JSON.stringify({region,notifications_enabled:true})});
   userSettings.emergency_region=region;userSettings.emergency_notifications_enabled=true;
-  await refreshEmergencyCenter();notify('Push-уведомления включены для выбранного региона.');
+  await refreshEmergencyCenter();notify(emergencyText('pushEnabledToast','Push-уведомления включены для выбранного региона.'));
  }catch(error){notify(error.message)}
 }
 document.addEventListener('moai:locale-changed',()=>{if(emergencyOverviewData&&$('emergencyOverlay')&&!$('emergencyOverlay').classList.contains('hidden'))renderEmergencyEvents(emergencyOverviewData.items||[])});
