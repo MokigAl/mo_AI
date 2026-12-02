@@ -3015,3 +3015,17 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @keyframes moaiVoicePulse{50%{opacity:.55;transform:scale(.94)}}
 @keyframes moaiVoiceWave{to{height:17px;opacity:1}}
 @media(prefers-reduced-motion:reduce){#voiceBtn.listening,.voice-pulse,.voice-wave i{animation:none!important}}
+
+
+/* Stage 3.2 — live audio recording and message preview */
+.voice-meter{display:block;width:min(240px,36vw);height:34px;flex:0 1 240px;border-radius:8px;opacity:.95}
+.voice-record-actions{display:inline-flex;align-items:center;gap:6px;margin-left:6px}
+.voice-action-stop,.voice-action-cancel{border:1px solid var(--line);border-radius:999px;padding:6px 11px;background:color-mix(in srgb,var(--surface) 88%,transparent);color:var(--fg);font:inherit;font-size:11px;font-weight:650;cursor:pointer}
+.voice-action-stop{background:var(--accent);border-color:transparent;color:white}
+.voice-action-cancel{color:var(--muted)}
+.audio-message-preview{display:grid;grid-template-columns:1fr;gap:8px;min-width:0;max-width:min(420px,100%);padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surface) 86%,transparent);backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px)}
+.audio-preview-header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--fg);font-size:13px}
+.audio-message-preview audio{display:block;width:100%;height:38px;max-width:100%}
+.audio-message-preview small{color:var(--muted);font-size:11px}
+@media(max-width:600px){.voice-status{flex-wrap:wrap}.voice-meter{order:3;width:100%;flex-basis:100%}.voice-record-actions{margin-left:auto}.audio-message-preview{width:100%}}
+@media(prefers-reduced-motion:reduce){.voice-meter{animation:none}}
