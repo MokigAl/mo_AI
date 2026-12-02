@@ -28,3 +28,8 @@ assert.ok(css.includes('.voice-status')&&css.includes('.voice-wave'),'Voice UI m
 console.log('Voice system separation and fallback tests passed');
 
 assert.ok(!html.includes('onclick="startVoiceInput()"'),'Voice button must not trigger duplicate inline and registered click handlers');
+
+assert.ok(app.includes("service-not-allowed")&&app.includes("fallbackAfterEnd"),'Unavailable browser speech services must switch to server transcription after recognition ends');
+assert.ok(app.includes("microphoneErrorMessage")&&app.includes("NotReadableError"),'Microphone failures must expose actionable device and permission diagnostics');
+assert.ok(app.includes("window.isSecureContext"),'Microphone access must require a secure browser context');
+console.log('Mobile microphone fallback and diagnostics tests passed');
