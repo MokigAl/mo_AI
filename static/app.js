@@ -638,7 +638,7 @@ async function handleAudioSelection(event){
 function normalizeSpokenNumerals(value){
  const ru={ноль:'0',нуль:'0',один:'1',одна:'1',одно:'1',одну:'1',два:'2',две:'2',три:'3',четыре:'4',пять:'5',шесть:'6',семь:'7',восемь:'8',девять:'9',десять:'10',одиннадцать:'11',двенадцать:'12',тринадцать:'13',четырнадцать:'14',пятнадцать:'15',шестнадцать:'16',семнадцать:'17',восемнадцать:'18',девятнадцать:'19',двадцать:'20',первый:'1',первая:'1',первое:'1',второй:'2',вторая:'2',второе:'2',третий:'3',третья:'3',третье:'3',четвертый:'4',четвёртый:'4',четвертая:'4',четвёртая:'4',пятый:'5',пятая:'5',шестой:'6',шестая:'6',седьмой:'7',седьмая:'7',восьмой:'8',восьмая:'8',девятый:'9',девятая:'9',десятый:'10',десятая:'10'};
  const en={zero:'0',one:'1',two:'2',three:'3',four:'4',five:'5',six:'6',seven:'7',eight:'8',nine:'9',ten:'10',eleven:'11',twelve:'12',thirteen:'13',fourteen:'14',fifteen:'15',sixteen:'16',seventeen:'17',eighteen:'18',nineteen:'19',twenty:'20'};
- return String(value??'').replace(/[\\p{L}]+/gu,word=>ru[word.toLowerCase()]??en[word.toLowerCase()]??word);
+ return String(value??'').replace(/[\p{L}]+/gu,word=>ru[word.toLowerCase()]??en[word.toLowerCase()]??word);
 }
 function getSpeechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
 function resetVoiceInputUi(){const button=$('voiceBtn');if(!button)return;button.classList.remove('listening');button.setAttribute('aria-label','Голосовой ввод');button.title='Голосовой ввод';button.innerHTML=iconSvg('mic')}
