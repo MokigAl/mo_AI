@@ -929,12 +929,13 @@ async function send(e){
  const reusingDocuments=!selectedDocuments.length&&previousDocuments.length>0;
  const hasVideoFrames=mediaForRequest.some(item=>item.fromVideo);
  const frameTimes=mediaForRequest.filter(item=>item.fromVideo).map(item=>Number(item.at||0).toFixed(1)+' с');
- const finalMessage=(message||(selectedAudio?'Расшифруй и проанализируй приложенное голосовое сообщение.':requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))
+ const baseFinalMessage=(message||(selectedAudio?'Расшифруй и проанализируй приложенное голосовое сообщение.':requestAgent==='anna'?'Подробно проанализируй приложенные материалы.':'Подробно проанализируй приложенное изображение.'))
   +(reusingMedia?'\n\nУчитывай также фото или кадры видео, которые пользователь отправлял ранее в этом чате.':'')+(reusingDocuments?'\n\nПродолжи анализ документов, приложенных ранее в этом чате.':'')
   +(hasVideoFrames?'\n\nЭто последовательные кадры из одного видео, временные отметки: '+frameTimes.join(', ')+'. Сопоставь кадры по порядку, опиши последовательность событий, изменения объектов и важные детали. Не делай выводов о звуке: аудиодорожка не передана. Учитывай, что между кадрами могут быть пропущенные события.':'');
+ const finalMessage=baseFinalMessage+(window.moAIStudyMode?'\n\n[РЕЖИМ ОБУЧЕНИЯ ВКЛЮЧЁН: объясняй последовательно и понятно, как преподаватель студенту; раскрывай ключевые понятия, добавляй короткие примеры и проверяй понимание, если это уместно.]':'');
  const requestImages=mediaForRequest.map(item=>item.data),requestDocuments=documentsForRequest.map(item=>({...item})),requestLibraryDocumentIds=activeLibraryDocumentIds.slice(),requestAudio=selectedAudio?{...selectedAudio}:null;
  busy=true;$('sendBtn').disabled=true;$('prompt').value='';resizeComposer();
- const userWrap=editingId?null:addMsg('user',finalMessage+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):'')+(requestAudio?'  🎙️ '+requestAudio.name:''));
+ const userWrap=editingId?null:addMsg('user',(message||finalMessage)+(requestImages.length?'  📎 '+(hasVideoFrames?'кадры видео: ':'фото: ')+requestImages.length:'')+(requestDocuments.length?'  📄 '+requestDocuments.map(item=>item.name).join(', '):'')+(requestAudio?'  🎙️ '+requestAudio.name:''));
  if(requestImages.length&&userWrap){
   const bubble=userWrap.querySelector('.msg.user'),media=document.createElement('div');media.className='sent-media';
   requestImages.forEach((src,index)=>{const image=document.createElement('img');image.src=src;image.alt=hasVideoFrames?'Кадр видео '+(index+1):'Прикреплённое фото '+(index+1);image.loading='lazy';media.append(image)});
