@@ -405,9 +405,10 @@ def test_localization_asset_and_service_worker_cache_versions_are_current():
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     worker = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "/static/i18n.js?v=16" in html
-    assert "moai-static-v50" in worker
-    assert "moai-static-v50" in workflow
+    assert "/static/i18n.js?v=17" in html
+    assert "/static/app.js?v=90" in html
+    assert "moai-static-v51" in worker
+    assert "moai-static-v51" in workflow
 
 
 def test_auto_response_language_detects_more_supported_languages():
