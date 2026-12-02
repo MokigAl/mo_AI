@@ -144,7 +144,7 @@ async function boot(){
   if(!p.data)saveProfile();
   S.chats=(c.data||[]).map(x=>({id:x.id,title:x.title,msgs:null}));S.cur=fresh();
   $("#acc").textContent=U.email;$("#em").value="";$("#pw").value="";say("");
-  $("#auth").classList.remove("show");render();
+  $("#auth").classList.remove("show");renderAttachments();render();
 }
 /* чат */
 inp.addEventListener("input",upd);
@@ -197,7 +197,7 @@ function renderAttachments(){
     b.append(x,y);b.onclick=()=>{am.classList.remove("open");$(s).click()};am.appendChild(b);
   });
 }
-$("#plus").onclick=e=>{e.stopPropagation();ag.classList.remove("open");am.classList.toggle("open")};
+$("#plus").onclick=e=>{e.stopPropagation();ag.classList.remove("open");renderAttachments();am.classList.toggle("open")};
 function showAtt(){const a=$("#att");a.replaceChildren();if(!att){a.style.display="none";upd();return}a.style.display="flex";const n=document.createElement("span");n.textContent=att.name;const x=document.createElement("button");x.textContent="✕";x.setAttribute("aria-label","Убрать вложение");x.onclick=()=>{att=null;showAtt()};a.append(n,x);upd()}
 function pick(e){const f=e.target.files[0];e.target.value="";if(!f)return;if(S.agent==="mark"&&!f.type.startsWith("image/")){toast("Марк не работает с документами");return}if(f.size>4e6){toast("Файл больше 4 МБ");return}
   if(f.type.startsWith("image/")){att={name:f.name||"Фото",blob:f,img:true};showAtt();return}
