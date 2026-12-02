@@ -83,3 +83,14 @@ button:focus-visible{outline:2px solid #0788f9!important;outline-offset:3px}
  #agentBadge.agent-picker-button{width:76px!important;height:76px!important;min-width:76px!important;max-width:76px!important;min-height:76px!important}
  #agentBadge .icon-svg{width:42px!important;height:42px!important}
 }
+
+/* Keep every pre-existing moAI screen reachable from the compact brand menu */
+.minimal-brand-menu{max-height:min(72vh,620px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#555 transparent}
+.minimal-menu-divider{height:1px;margin:6px 7px;background:rgba(255,255,255,.09)}
+.minimal-brand-menu .minimal-menu-logout{color:#ff7777!important}
+.minimal-brand-menu button{min-height:42px}
+.messages .welcome{display:none!important}
+#sidebar{display:none!important}
+#minimalBrandButton{cursor:pointer}
+#minimalBrandMenu button:focus-visible{outline:2px solid #0788f9;outline-offset:-2px}
+@media(max-width:700px){.minimal-brand-menu{max-height:calc(100dvh - 145px);width:min(250px,calc(100vw - 44px))}}
