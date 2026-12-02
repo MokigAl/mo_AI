@@ -21,7 +21,23 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 #chat{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:14px}
 .m{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:16px}
 .u{align-self:flex-end;background:var(--bar);padding:10px 16px;border-radius:20px}
-.a{align-self:flex-start}
+.a{align-self:flex-start;max-width:94%;line-height:1.62}
+.a .md-p{margin:0 0 10px}
+.a .md-p:last-child{margin-bottom:0}
+.a .md-h{font-weight:750;line-height:1.3;margin:15px 0 8px;letter-spacing:-.02em}
+.a h1.md-h{font-size:1.28em}.a h2.md-h{font-size:1.16em}.a h3.md-h{font-size:1.06em}
+.a .md-list{margin:5px 0 11px;padding-left:23px}
+.a .md-list li{padding-left:3px;margin:4px 0}
+.a .md-quote{margin:9px 0;padding:9px 13px;border-left:3px solid var(--ac);background:var(--bar);border-radius:0 12px 12px 0;color:var(--mut)}
+.a .md-inline-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.88em;background:var(--bar);border:1px solid rgba(255,255,255,.07);padding:2px 6px;border-radius:6px;color:var(--tx)}
+.a .md-code{position:relative;margin:10px 0 13px;padding:13px 14px;background:var(--in);border:1px solid rgba(255,255,255,.08);border-radius:13px;overflow:auto}
+.a .md-code code{font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;color:var(--tx)}
+.a .md-link{color:var(--ac);text-decoration:none;border-bottom:1px solid color-mix(in srgb,var(--ac) 38%,transparent);overflow-wrap:anywhere;transition:opacity .15s}
+.a .md-link:active{opacity:.65}
+.a .md-link:after{content:" ↗";font-size:.78em;opacity:.7;white-space:nowrap}
+.a .md-hr{border:0;border-top:1px solid rgba(255,255,255,.12);margin:13px 0}
+.a strong{font-weight:750;color:var(--tx)}
+.a em{color:var(--tx)}
 .answer-tools{display:flex;align-items:center;gap:10px;margin-top:5px;padding:0;border:0}
 .answer-tools button{width:30px;height:30px;border-radius:50%;padding:0;background:transparent;color:var(--mut);display:grid;place-items:center;opacity:.78;transition:color .15s,opacity .15s,background .15s}
 .answer-tools button:active{background:rgba(255,255,255,.07);opacity:1}
@@ -159,7 +175,44 @@ function addAnswerTools(d,m,index){
   make("down","Неполезный ответ",'<path d="M7 14V3H3v11z"/><path d="M7 14l5 7a2 2 0 0 0 2-2l-1-5h6a2 2 0 0 0 2-2l-1-7a2 2 0 0 0-2-2H7"/>');
   d.appendChild(tools);
 }
-function bubble(m,index){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.textContent=m.content;addAnswerTools(d,m,index);chatEl.appendChild(d)}
+function inlineFormat(text,parent){
+  const re=/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|`([^`]+)`/g;
+  let last=0,match;
+  while((match=re.exec(text))){
+    if(match.index>last)parent.appendChild(document.createTextNode(text.slice(last,match.index)));
+    if(match[1]&&match[2]){const a=document.createElement("a");a.className="md-link";a.href=match[2];a.target="_blank";a.rel="noopener noreferrer";a.textContent=match[1];parent.appendChild(a)}
+    else if(match[3]){const a=document.createElement("a");a.className="md-link";a.href=match[3].replace(/[.,!?;:]+$/,"");a.target="_blank";a.rel="noopener noreferrer";a.textContent=match[3].replace(/[.,!?;:]+$/,"");parent.appendChild(a);const tail=match[3].slice(a.textContent.length);if(tail)parent.appendChild(document.createTextNode(tail))}
+    else if(match[4]||match[5]){const el=document.createElement("strong");el.textContent=match[4]||match[5];parent.appendChild(el)}
+    else if(match[6]||match[7]){const el=document.createElement("em");el.textContent=match[6]||match[7];parent.appendChild(el)}
+    else if(match[8]){const el=document.createElement("code");el.className="md-inline-code";el.textContent=match[8];parent.appendChild(el)}
+    last=re.lastIndex;
+  }
+  if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));
+}
+function formatAnswer(content,root){
+  const lines=String(content||"").replace(/\r/g,"").split("\n");let paragraph=[],list=null,quote=[];
+  const flushP=()=>{if(paragraph.length){const p=document.createElement("p");p.className="md-p";inlineFormat(paragraph.join(" "),p);root.appendChild(p);paragraph=[]}};
+  const flushList=()=>{if(list){root.appendChild(list);list=null}};
+  const flushQ=()=>{if(quote.length){const q=document.createElement("blockquote");q.className="md-quote";inlineFormat(quote.join(" "),q);root.appendChild(q);quote=[]}};
+  for(let i=0;i<lines.length;i++){
+    const line=lines[i],trim=line.trim();
+    if(trim.startsWith("```")){
+      flushP();flushList();flushQ();const code=[];i++;
+      while(i<lines.length&&!lines[i].trim().startsWith("```")){code.push(lines[i]);i++}
+      const pre=document.createElement("pre");pre.className="md-code";const c=document.createElement("code");c.textContent=code.join("\n");pre.appendChild(c);root.appendChild(pre);continue;
+    }
+    if(!trim){flushP();flushList();flushQ();continue}
+    if(/^---+$/.test(trim)){flushP();flushList();flushQ();const hr=document.createElement("hr");hr.className="md-hr";root.appendChild(hr);continue}
+    const h=trim.match(/^(#{1,3})\s+(.+)$/);
+    if(h){flushP();flushList();flushQ();const el=document.createElement("div");el.className="md-h";el.style.fontSize=h[1].length===1?"1.28em":h[1].length===2?"1.16em":"1.06em";inlineFormat(h[2],el);root.appendChild(el);continue}
+    if(/^>\s?/.test(trim)){flushP();flushList();quote.push(trim.replace(/^>\s?/,""));continue}else flushQ();
+    const li=trim.match(/^[-*+]\s+(.+)$/)||trim.match(/^\d+[.)]\s+(.+)$/);
+    if(li){flushP();if(!list){list=document.createElement(trim.match(/^\d/)? "ol":"ul");list.className="md-list"}const item=document.createElement("li");inlineFormat(li[1],item);list.appendChild(item);continue}
+    flushList();paragraph.push(trim);
+  }
+  flushP();flushList();flushQ();
+}
+function bubble(m,index){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");if(m.role==="assistant")formatAnswer(m.content,d);else d.textContent=m.content;addAnswerTools(d,m,index);chatEl.appendChild(d)}
 function render(){chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
@@ -207,7 +260,7 @@ async function go(){
     const r=await sb.functions.invoke("chat",{body:{messages:hist,agent:S.agent,character:S.char,image}});
     if(r.error||!r.data||!r.data.text)throw 0;text=r.data.text;
   }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast("Не получилось получить ответ. Попробуй ещё раз.");busy=false;return}
-  a.content=text;node.textContent=text;addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;
+  a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||(A&&A.name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;S.chats.unshift(c)}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]);if(r2.error)throw 0;
