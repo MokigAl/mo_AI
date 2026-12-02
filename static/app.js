@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderPurpose='message',mediaRecorderChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 const uiText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback;
 
@@ -635,18 +635,78 @@ async function handleAudioSelection(event){
  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
  try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
-function startVoiceInput(){return toggleAudioRecording()}
-async function toggleAudioRecording(){
- if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
- if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается этим браузером. Можно прикрепить готовый аудиофайл.');return}
+function getSpeechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
+function startVoiceInput(){
+ if(voiceRecognition){voiceRecognition.stop();return}
+ const SpeechRecognition=getSpeechRecognitionConstructor();
+ if(!SpeechRecognition){notify('В этом браузере нет Web Speech API. Запускаю безопасную запись для серверной расшифровки.');return toggleAudioRecording('dictation')}
+ if(!navigator.mediaDevices?.getUserMedia&&location.protocol!=='https:'&&location.hostname!=='localhost'){notify('Для доступа к микрофону нужен защищённый HTTPS-сайт.');return}
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:true});mediaRecorderChunks=[];mediaRecorder=new MediaRecorder(stream);
-  mediaRecorder.ondataavailable=event=>{if(event.data?.size)mediaRecorderChunks.push(event.data)};
-  mediaRecorder.onerror=()=>{stream.getTracks().forEach(track=>track.stop());mediaRecorder=null;notify('Не удалось записать голосовое сообщение.')};
-  mediaRecorder.onstop=async()=>{stream.getTracks().forEach(track=>track.stop());const type=mediaRecorder?.mimeType||'audio/webm';const blob=new Blob(mediaRecorderChunks,{type});mediaRecorder=null;mediaRecorderChunks=[];if(blob.size>18*1024*1024){notify('Запись больше 18 МБ. Запиши короче.');return}try{const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось подготовить запись.'));reader.readAsDataURL(blob)});selectedAudio={data,mime:type.split(';')[0],name:'voice-message.'+(type.includes('mp4')?'m4a':'webm')};renderSelectedImages();$('voiceBtn').classList.remove('is-recording');$('voiceBtn').innerHTML=iconSvg('mic');notify('Голосовое сообщение добавлено.')}catch(error){notify(error.message)}};
-  mediaRecorder.start(1000);$('voiceBtn').classList.add('is-recording');$('voiceBtn').innerHTML=iconSvg('square');notify('Идёт запись. Нажми кнопку ещё раз, чтобы завершить.');
- }catch(error){notify(error.name==='NotAllowedError'?'Разреши доступ к микрофону в браузере.':'Не удалось включить микрофон: '+error.message)}
+  const recognition=new SpeechRecognition();voiceRecognition=recognition;
+  recognition.lang=(userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:userSettings.interface_language||'ru').replace('_','-');
+  if(recognition.lang.length===2)recognition.lang+='-'+recognition.lang.toUpperCase();
+  recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  const prompt=$('prompt'),baseText=prompt.value.trim(),separator=baseText?' ':'';
+  let finalText='';
+  recognition.onstart=()=>{$('voiceBtn').classList.add('listening');$('voiceBtn').setAttribute('aria-label','Остановить распознавание');$('voiceBtn').innerHTML=iconSvg('square');showVoiceStatus('Слушаю… говори');};
+  recognition.onresult=event=>{
+   let interim='';
+   for(let i=event.resultIndex;i<event.results.length;i++){const text=event.results[i][0]?.transcript||'';if(event.results[i].isFinal)finalText+=text+' ';else interim+=text}
+   prompt.value=baseText+(baseText&& (finalText||interim)?separator:'')+finalText+interim;resizeComposer();prompt.setSelectionRange(prompt.value.length,prompt.value.length);
+   showVoiceStatus(interim?'Распознаю речь…':'Слушаю…');
+  };
+  recognition.onerror=event=>{
+   const messages={not-allowed:'Нет доступа к микрофону. Разреши его в настройках браузера.',service-not-allowed:'Браузер запретил распознавание речи.',network:'Нет соединения с сервисом распознавания. Проверь интернет.',no-speech:'Речь не обнаружена. Попробуй ещё раз.',audio-capture:'Микрофон не найден или занят другим приложением.',aborted:'Распознавание остановлено.'};
+   if(event.error!=='aborted')notify(messages[event.error]||'Ошибка распознавания речи: '+event.error);
+  };
+  recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').setAttribute('aria-label','Голосовой ввод');$('voiceBtn').innerHTML=iconSvg('mic');hideVoiceStatus();resizeComposer()};
+  recognition.start();
+ }catch(error){voiceRecognition=null;notify('Не удалось запустить распознавание. '+error.message)}
 }
+function showVoiceStatus(message){
+ let status=$('voiceStatus');if(!status){status=document.createElement('div');status.id='voiceStatus';status.className='voice-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');$('chatForm').insertBefore(status,$('composerInputRow')||$('prompt').parentElement)}
+ status.innerHTML='<span class="voice-pulse"></span><span class="voice-status-text"></span><span class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';status.querySelector('.voice-status-text').textContent=message;
+}
+function hideVoiceStatus(){$('voiceStatus')?.remove()}
+async function toggleAudioRecording(purpose='message'){
+ if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается. Проверь разрешение микрофона и браузер.');return}
+ let stream;
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const candidates=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+  const mimeType=candidates.find(type=>MediaRecorder.isTypeSupported?.(type));
+  mediaRecorderChunks=[];mediaRecorderPurpose=purpose;mediaRecorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);
+  const recorder=mediaRecorder;
+  recorder.ondataavailable=event=>{if(event.data?.size)mediaRecorderChunks.push(event.data)};
+  recorder.onerror=()=>{stream.getTracks().forEach(track=>track.stop());mediaRecorder=null;mediaRecorderChunks=[];hideVoiceStatus();notify('Запись прервалась из-за ошибки микрофона.')};
+  recorder.onstop=async()=>{
+   stream.getTracks().forEach(track=>track.stop());const type=recorder.mimeType||'audio/webm';const blob=new Blob(mediaRecorderChunks,{type});mediaRecorder=null;mediaRecorderChunks=[];
+   $('mediaMenu')?.querySelector('[data-media-action="record-audio"] span:last-child')?.replaceChildren(document.createTextNode('Записать аудио'));
+   hideVoiceStatus();
+   if(!blob.size){notify('Запись пустая. Попробуй ещё раз.');return}
+   if(blob.size>18*1024*1024){notify('Запись больше 18 МБ. Запиши короче.');return}
+   try{
+    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось подготовить запись.'));reader.readAsDataURL(blob)});
+    if(purpose==='dictation'){
+     notify('Расшифровываю запись…');
+     const result=await api('/api/transcribe',{method:'POST',timeoutMs:150000,body:JSON.stringify({audio_data:data,audio_mime:type.split(';')[0],audio_name:'dictation.'+(type.includes('mp4')?'m4a':'webm')})});
+     const prompt=$('prompt'),prefix=prompt.value.trim();prompt.value=(prefix?prefix+' ':'')+(result.text||'');resizeComposer();prompt.focus();notify(result.text?'Речь добавлена в поле сообщения.':'Речь не распознана.');
+    }else{
+     selectedAudio={data,mime:type.split(';')[0],name:'voice-message.'+(type.includes('mp4')?'m4a':'webm')};renderSelectedImages();notify('Голосовое сообщение добавлено к сообщению.');
+    }
+   }catch(error){notify(error.message||'Не удалось обработать запись.')}
+  };
+  recorder.start(500);showVoiceStatus(purpose==='dictation'?'Записываю речь для расшифровки…':'Записываю аудиосообщение…');
+  if(purpose==='message'){const label=$('mediaMenu')?.querySelector('[data-media-action="record-audio"] span:last-child');if(label)label.textContent='Остановить запись'}
+ }catch(error){
+  stream?.getTracks().forEach(track=>track.stop());
+  const message=error.name==='NotAllowedError'?'Разреши доступ к микрофону в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':error.name==='NotReadableError'?'Микрофон занят другим приложением.':'Не удалось включить микрофон: '+error.message;
+  notify(message);
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceRecognition)voiceRecognition.stop()});
+window.addEventListener('pagehide',()=>{if(voiceRecognition)voiceRecognition.abort();if(mediaRecorder?.state==='recording')mediaRecorder.stop()});
 async function handleFileSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if(userSettings.agent==='mark'){notify('Марк может работать только с фотографиями.');return}
@@ -1230,13 +1290,13 @@ $('photoAttachBtn').innerHTML=iconSvg('plus');
 $('photoAttachBtn').addEventListener('click',event=>{event.preventDefault();event.stopPropagation();toggleMediaMenu()});
 $('mediaMenu')?.querySelectorAll('[data-media-action]').forEach(item=>item.addEventListener('click',event=>{
  event.preventDefault();event.stopPropagation();
- const inputId={camera:'cameraInput',photos:'galleryInput',video:'videoInput',files:'fileInput',audio:'audioInput'}[item.dataset.mediaAction];
- if(inputId)openMediaPicker(inputId);
+ const action=item.dataset.mediaAction;const inputId={camera:'cameraInput',photos:'galleryInput',video:'videoInput',files:'fileInput',audio:'audioInput'}[action];
+ if(inputId)openMediaPicker(inputId);else if(action==='record-audio')toggleAudioRecording('message');
 }));
 $('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('messages').addEventListener('click',event=>{const action=event.target.closest('[data-prompt]');if(!action)return;const prompt=$('prompt');prompt.value=action.dataset.prompt||'';resizeComposer();prompt.focus()});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').addEventListener('click',toggleAudioRecording);$('sendBtn').innerHTML=iconSvg('send');
+$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').addEventListener('click',startVoiceInput);$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
 
 // moAI AI chat engine.
