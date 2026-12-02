@@ -16,9 +16,9 @@
    ['settings','navSettings','Настроить',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('settings');else if(typeof openSettings==='function')openSettings();dockActive('settings')}],
    ['profile','navProfile','Профиль',()=>{if(window.moAIExperience?.Router)window.moAIExperience.Router.go('profile');else if(typeof openProfile==='function')openProfile();dockActive('profile')}]
   ];
-  items.forEach(([id,key,fallback,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.dataset.i18n=key;b.innerHTML=icons[id]+'<span>'+translate(key,fallback)+'</span>';b.addEventListener('click',action);dock.append(b)});
+  items.forEach(([id,key,fallback,action])=>{const b=document.createElement('button');b.type='button';b.dataset.view=id;b.dataset.navKey=key;b.innerHTML=icons[id]+'<span>'+translate(key,fallback)+'</span>';b.addEventListener('click',action);dock.append(b)});
   document.body.append(dock);dockActive('chat');
-  document.addEventListener('moai:locale-changed',()=>{dock.setAttribute('aria-label',translate('navLabel','Навигация moAI'));dock.querySelectorAll('button[data-i18n]').forEach(button=>{const span=button.querySelector('span');if(span)span.textContent=translate(button.dataset.i18n,span.textContent)})});
+  document.addEventListener('moai:locale-changed',()=>{dock.setAttribute('aria-label',translate('navLabel','Навигация moAI'));dock.querySelectorAll('button[data-nav-key]').forEach(button=>{const span=button.querySelector('span');if(span)span.textContent=translate(button.dataset.navKey,span.textContent)})});
   main.querySelector('.top')?.classList.remove('lg-compact');
 
  }

@@ -487,3 +487,73 @@ test('attachment inputs remain programmatically clickable on iOS Safari', async 
   await expect(page.locator('#mediaMenu [data-media-action="photos"]')).toBeVisible();
   await expect(page.locator('#mediaMenu [data-media-action="files"]')).toBeVisible();
 });
+
+test('iOS 26 glass layer preserves the three visible navigation icons and theme settings', async ({ page }) => {
+  const sheet = page.locator('link[href*="moai-premium.css"]');
+  await expect(sheet).toHaveCount(1);
+  await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
+  await expect(page.locator('link[href*="ios26-glass.css"]')).toHaveCount(0);
+  await expect(sheet).toHaveAttribute('href', /v=36/);
+  const dock = page.locator('#liquidGlassDock');
+  const data = await dock.evaluate(el => ({
+    display: getComputedStyle(el).display,
+    radius: getComputedStyle(el).borderRadius,
+    blur: getComputedStyle(el).backdropFilter,
+    icons: [...el.querySelectorAll('button svg')].map(svg => {
+      const box = svg.getBoundingClientRect();
+      const style = getComputedStyle(svg);
+      return { width: box.width, height: box.height, display: style.display, visibility: style.visibility, opacity: style.opacity };
+    })
+  }));
+  expect(data.display).toBe('flex');
+  expect(data.radius).not.toBe('0px');
+  expect(data.blur).toContain('blur(');
+  expect(data.icons).toHaveLength(3);
+  for (const icon of data.icons) {
+    expect(icon.width).toBeGreaterThanOrEqual(16);
+    expect(icon.height).toBeGreaterThanOrEqual(16);
+    expect(icon.display).not.toBe('none');
+    expect(icon.visibility).toBe('visible');
+    expect(Number(icon.opacity)).toBeGreaterThan(0);
+  }
+  await expect(page.locator('#themeToggle')).toHaveCount(0);
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  await expect(page.locator('#settingTheme')).toBeVisible();
+  await page.locator('#settingTheme').selectOption('light');
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.locator('#settingTheme').selectOption('dark');
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('iPhone attachment popover stays on-screen above the composer', async ({ page }) => {
+  await page.locator('#photoAttachBtn').click();
+  const menu = page.locator('#mediaMenu');
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  const z = await menu.evaluate(el => Number(getComputedStyle(el).zIndex));
+  expect(box).not.toBeNull();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  expect(z).toBeGreaterThanOrEqual(100);
+});
+
+test('Configure and Profile full-screen panels use translucent Liquid Glass materials', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  const settings = await page.locator('#settingsOverlay .settings-panel').evaluate(el => ({
+    blur: getComputedStyle(el).backdropFilter,
+    background: getComputedStyle(el).backgroundColor,
+    border: getComputedStyle(el).borderTopWidth,
+    radius: getComputedStyle(el).borderTopLeftRadius
+  }));
+  expect(settings.blur).toContain('blur(');
+  expect(settings.background).not.toBe('rgb(9, 10, 15)');
+  expect(settings.border).toBe('1px');
+  expect(settings.radius).not.toBe('0px');
+  await page.locator('#liquidGlassDock [data-view="profile"]').click();
+  const profileBlur = await page.locator('#profileOverlay .profile-panel').evaluate(el => getComputedStyle(el).backdropFilter);
+  expect(profileBlur).toContain('blur(');
+});

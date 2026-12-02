@@ -48,7 +48,7 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v49' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v50' not in service_worker:
               raise SystemExit('Current app assets are not included in the static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
@@ -68,6 +68,10 @@ jobs:
               raise SystemExit('A retired stylesheet is still linked from the app shell')
           if 'prefers-reduced-motion:reduce' not in css:
               raise SystemExit('Reduced-motion support is missing')
+          if '--ios-glass-material' not in css or '#liquidGlassDock' not in css or 'ios26-glass.css' in html:
+              raise SystemExit('Unified iOS 26 Liquid Glass layer is missing or not consolidated')
+          if 'id="themeToggle"' in html or 'id="settingTheme"' not in html:
+              raise SystemExit('Theme control must remain in Configure, not the top bar')
           if 'galleryMediaInput' not in html or 'galleryMediaInput' not in Path('static/app-experience.js').read_text(encoding='utf-8'):
               raise SystemExit('Unified photo/video gallery input is missing')
           experience = Path('static/app-experience.js').read_text(encoding='utf-8')
