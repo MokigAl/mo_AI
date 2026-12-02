@@ -103,6 +103,7 @@
   ['registrationLanguage','settingInterfaceLanguage','settingResponseLanguage'].forEach(id=>{const option=document.querySelector('#'+id+' option[value="auto"]');if(option)option.textContent=translate('automatic','Automatic')});
   document.querySelectorAll('[data-i18n]').forEach(node=>{node.textContent=translate(node.dataset.i18n,node.textContent)});
   document.querySelectorAll('[data-i18n-placeholder]').forEach(node=>{node.placeholder=translate(node.dataset.i18nPlaceholder,node.placeholder)});
+  document.querySelectorAll('[data-i18n-aria-label]').forEach(node=>{node.setAttribute('aria-label',translate(node.dataset.i18nAriaLabel,node.getAttribute('aria-label')||''))});
   document.dispatchEvent(new CustomEvent('moai:locale-changed',{detail:{locale:current}}));
   return current;
  }
