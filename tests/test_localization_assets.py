@@ -198,3 +198,20 @@ def test_navigation_dock_is_localized_for_all_supported_languages():
     assert all(len(values) == len(keys) for values in packs.values())
     assert "moai:locale-changed" in dock
     assert "translate(key,fallback)" in dock
+
+
+def test_settings_sections_are_localized_in_all_31_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    keys_match = re.search(r"const settingsKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const settingsPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert len(keys) == 16
+    assert all(len(values) == len(keys) for values in packs.values())
+    for key in keys:
+        assert f'data-i18n="{key}"' in html
