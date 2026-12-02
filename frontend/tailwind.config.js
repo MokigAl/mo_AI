@@ -1,0 +1,1 @@
+export default {content:['./index.html','./src/**/*.{ts,tsx}'],theme:{extend:{colors:{ink:'#09090b',panel:'#202024',muted:'#a1a1aa',accent:'#5596ff'},fontFamily:{sans:['-apple-system','BlinkMacSystemFont','Inter','SF Pro Display','sans-serif']}}},plugins:[]};
