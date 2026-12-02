@@ -883,14 +883,24 @@ def detect_message_language(message, fallback="ru"):
             return "be"
         if re.search(r"[ґҐєЄїЇіІ]", value):
             return "uk"
-        if detect_language and len(value) >= 14:
+        if re.search(r"[әғқңөұүһ]", value, re.I):
+            return "kk"
+        if re.search(r"[қғҳ]", value, re.I) and re.search(r"\b(бу|учун|яхши|бугун|керак)\b", value, re.I):
+            return "uz"
+        if detect_language and len(value) >= 4:
             try:
                 script_language = detect_language(value)
-                if script_language in {"be", "uk"}:
+                aliases = {"zh": "zh-CN", "zh-cn": "zh-CN", "zh-tw": "zh-CN", "nb": "no", "nn": "no", "iw": "he"}
+                script_language = aliases.get(script_language, script_language)
+                if script_language in SUPPORTED_LANGUAGE_CODES:
                     return script_language
             except Exception:
                 pass
         return "ru"
+    if re.search(r"[əƏ]", value):
+        return "az"
+    if re.search(r"\b(salom|rahmat|iltimos|bugun|qanday|yaxshi|assalomu alaykum)\b", value, re.I):
+        return "uz"
     if detect_language and len(value) >= 4:
         try:
             detected = detect_language(value)
