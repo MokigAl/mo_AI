@@ -38,7 +38,8 @@ except ImportError:
     webpush = None
     WebPushException = Exception
 try:
-    from langdetect import detect as detect_language
+    from langdetect import detect as detect_language, DetectorFactory
+    DetectorFactory.seed = 0
 except ImportError:
     detect_language = None
 
