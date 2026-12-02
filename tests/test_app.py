@@ -1944,3 +1944,29 @@ def test_agent_chat_history_is_scoped_to_the_selected_chat_and_agent(client, mon
         json={"message": "Не переключай чат", "chat_id": anna_chat, "agent": "mark"},
     )
     assert rejected.status_code == 409
+
+
+def test_transcribe_endpoint_uses_authenticated_configured_provider(client, monkeypatch):
+    register_account(client, "dictation_user")
+    async def fake_transcribe(audio_data, audio_mime, audio_name, language=None):
+        assert audio_mime == "audio/webm"
+        assert language == "ru"
+        return "Проверка голосового ввода"
+    monkeypatch.setattr(main, "transcribe_audio_data", fake_transcribe)
+    response = client.post(
+        "/api/transcribe",
+        headers=same_origin(),
+        json={"audio_data": "data:audio/webm;base64,QUJDRA==", "audio_mime": "audio/webm", "audio_name": "dictation.webm", "language": "ru"},
+    )
+    assert response.status_code == 200
+    assert response.json() == {"text": "Проверка голосового ввода"}
+
+
+def test_transcribe_endpoint_rejects_cross_origin(client):
+    register_account(client, "dictation_csrf")
+    response = client.post(
+        "/api/transcribe",
+        headers={"Origin": "https://attacker.example"},
+        json={"audio_data": "data:audio/webm;base64,QUJDRA=="},
+    )
+    assert response.status_code == 403
