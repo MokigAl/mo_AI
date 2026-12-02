@@ -191,6 +191,7 @@ document.addEventListener("click",e=>{if(!ag.contains(e.target)){ag.classList.re
 const attachmentOptions=[["Фото","Выбрать из галереи","#fImg"],["Камера","Сделать снимок","#fCam"],["Файл","Текст: txt, md, csv, json","#fDoc"]];
 function renderAttachments(){
   am.replaceChildren();
+  $("#plus").style.display="";
   attachmentOptions.filter(([name])=>S.agent!=="mark"||name!=="Файл").forEach(([n,d,s])=>{
     const b=document.createElement("button");b.className="ag";b.setAttribute("role","menuitem");
     const x=document.createElement("b");x.textContent=n;const y=document.createElement("span");y.textContent=d;
