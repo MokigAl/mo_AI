@@ -192,6 +192,9 @@
  const copyResponseLabels={"ru":"Скопировать ответ","en":"Copy response","zh-CN":"复制回复","be":"Скапіяваць адказ","es":"Copiar respuesta","fr":"Copier la réponse","de":"Antwort kopieren","pt":"Copiar resposta","ja":"回答をコピー","ko":"답변 복사","ar":"نسخ الرد","hi":"जवाब कॉपी करें","tr":"Yanıtı kopyala","it":"Copia risposta","pl":"Kopiuj odpowiedź","uk":"Копіювати відповідь","kk":"Жауапты көшіру","uz":"Javobni nusxalash","az":"Cavabı kopyala","nl":"Antwoord kopiëren","sv":"Kopiera svar","da":"Kopiér svar","fi":"Kopioi vastaus","no":"Kopier svar","cs":"Kopírovat odpověď","ro":"Copiază răspunsul","el":"Αντιγραφή απάντησης","he":"העתקת התשובה","id":"Salin jawaban","th":"คัดลอกคำตอบ","vi":"Sao chép câu trả lời"};
  Object.entries(copyResponseLabels).forEach(([locale,value])=>{const target=dictionaries[locale]||(dictionaries[locale]={...dictionaries.en});target.copyResponse=value});
 
+ const locationOnLabels={"ru":"Местоположение включено","en":"Location enabled","zh-CN":"已启用位置","be":"Месцазнаходжанне ўключана","es":"Ubicación activada","fr":"Localisation activée","de":"Standort aktiviert","pt":"Localização ativada","ja":"位置情報が有効です","ko":"위치 사용 설정됨","ar":"تم تفعيل الموقع","hi":"लोकेशन चालू है","tr":"Konum etkin","it":"Posizione attivata","pl":"Lokalizacja włączona","uk":"Місцезнаходження ввімкнено","kk":"Орналасқан жер қосулы","uz":"Joylashuv yoqilgan","az":"Məkan aktivdir","nl":"Locatie ingeschakeld","sv":"Plats aktiverad","da":"Placering aktiveret","fi":"Sijainti käytössä","no":"Posisjon aktivert","cs":"Poloha zapnuta","ro":"Locație activată","el":"Η τοποθεσία ενεργοποιήθηκε","he":"המיקום הופעל","id":"Lokasi aktif","th":"เปิดใช้ตำแหน่งแล้ว","vi":"Đã bật vị trí"};
+ Object.entries(locationOnLabels).forEach(([locale,value])=>{const target=dictionaries[locale]||(dictionaries[locale]={...dictionaries.en});target.locationOn=value});
+
  let current='ru';
  function detect(){
   const raw=(navigator.language||'ru').toLowerCase();
