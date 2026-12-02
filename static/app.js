@@ -1,4 +1,4 @@
-let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderPurpose='message',mediaRecorderChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
+let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderPurpose='message',mediaRecorderChunks=[],mediaRecorderStream=null,mediaRecorderStartedAt=0,mediaRecorderMaxTimer=null,mediaRecorderClock=null,mediaRecorderDiscard=false,voiceMeterContext=null,voiceMeterFrame=0,dictationRecorder=null,dictationStream=null,dictationChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 const uiText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback;
 
@@ -541,7 +541,7 @@ function renderSelectedImages(){
   remove.onclick=()=>{selectedDocuments.splice(index,1);renderSelectedImages()};
   tile.append(label,name,remove);preview.append(tile);
  });
- if(selectedAudio){const tile=document.createElement('div');tile.className='document-preview-item audio-preview-item';const label=document.createElement('span');label.className='document-preview-icon';label.textContent='AUDIO';const name=document.createElement('span');name.className='document-preview-name';name.textContent=selectedAudio.name||'Голосовое сообщение';const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить аудио');remove.onclick=()=>{selectedAudio=null;renderSelectedImages()};tile.append(label,name,remove);preview.append(tile)}
+ if(selectedAudio){const tile=document.createElement('div');tile.className='audio-message-preview';const header=document.createElement('div');header.className='audio-preview-header';const label=document.createElement('strong');label.textContent='Голосовое сообщение';const remove=document.createElement('button');remove.type='button';remove.className='image-remove';remove.textContent='×';remove.setAttribute('aria-label','Удалить аудиосообщение');remove.onclick=()=>{selectedAudio=null;renderSelectedImages()};header.append(label,remove);const player=document.createElement('audio');player.controls=true;player.preload='metadata';player.src=selectedAudio.data;player.setAttribute('aria-label','Прослушать голосовое сообщение');const meta=document.createElement('small');const size=(selectedAudio.size/1024/1024).toFixed(2)+' МБ';const duration=Number(selectedAudio.duration||0);meta.textContent=(duration?Math.floor(duration/60)+':'+String(Math.floor(duration%60)).padStart(2,'0')+' · ':'')+size+' · '+(selectedAudio.mime||'audio');player.addEventListener('loadedmetadata',()=>{if(!selectedAudio.duration&&Number.isFinite(player.duration)){selectedAudio.duration=player.duration;meta.textContent=Math.floor(player.duration/60)+':'+String(Math.floor(player.duration%60)).padStart(2,'0')+' · '+size+' · '+(selectedAudio.mime||'audio')}});tile.append(header,player,meta);preview.append(tile)}
 }
 function compressImage(file){
  return new Promise((resolve,reject)=>{
@@ -640,7 +640,7 @@ async function startVoiceInput(){
  if(voiceRecognition){voiceRecognition.stop();return}
  if(mediaRecorder?.state==='recording'&&mediaRecorderPurpose==='dictation'){mediaRecorder.stop();return}
  const SpeechRecognition=getSpeechRecognitionConstructor();
- if(!SpeechRecognition){notify('Web Speech API недоступен. Использую запись с последующей расшифровкой moAI.');return toggleAudioRecording('dictation')}
+ if(!SpeechRecognition){notify('Web Speech API недоступен. Использую запись с последующей расшифровкой moAI.');return toggleDictationFallback()}
  if(!navigator.mediaDevices?.getUserMedia){notify('Браузер не предоставляет безопасный доступ к микрофону. Проверь HTTPS и настройки сайта.');return}
  if(location.protocol!=='https:'&&location.hostname!=='localhost'){notify('Для доступа к микрофону нужен защищённый HTTPS-сайт.');return}
  let permissionStream;
@@ -678,62 +678,158 @@ function showVoiceStatus(message){
  status.innerHTML='<span class="voice-pulse"></span><span class="voice-status-text"></span><span class="voice-wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>';status.querySelector('.voice-status-text').textContent=message;
 }
 function hideVoiceStatus(){$('voiceStatus')?.remove()}
-async function toggleAudioRecording(purpose='message'){
- if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
- if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается. Проверь разрешение микрофона и браузер.');return}
+function stopVoiceMeter(){
+ if(voiceMeterFrame)cancelAnimationFrame(voiceMeterFrame);
+ voiceMeterFrame=0;
+ if(voiceMeterContext){voiceMeterContext.close().catch(()=>{});voiceMeterContext=null}
+}
+function startVoiceMeter(stream,canvas){
+ if(!canvas)return;
+ const AudioCtx=window.AudioContext||window.webkitAudioContext;
+ if(!AudioCtx)return;
+ try{
+  voiceMeterContext=new AudioCtx();
+  const source=voiceMeterContext.createMediaStreamSource(stream),analyser=voiceMeterContext.createAnalyser();
+  analyser.fftSize=128;source.connect(analyser);
+  const ctx=canvas.getContext('2d'),data=new Uint8Array(analyser.frequencyBinCount);
+  const draw=()=>{
+   if(!voiceMeterContext||!canvas.isConnected)return;
+   analyser.getByteTimeDomainData(data);
+   const width=canvas.width,height=canvas.height,mid=height/2;
+   ctx.clearRect(0,0,width,height);ctx.beginPath();
+   for(let x=0;x<width;x++){
+    const index=Math.min(data.length-1,Math.floor(x/width*data.length));
+    const y=mid+(data[index]-128)/128*mid*.88;
+    if(x===0)ctx.moveTo(x,y);else ctx.lineTo(x,y);
+   }
+   ctx.lineWidth=2;ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()||'#8b7cff';ctx.stroke();
+   voiceMeterFrame=requestAnimationFrame(draw);
+  };
+  voiceMeterContext.resume().catch(()=>{});draw();
+ }catch(error){console.warn('Voice meter unavailable',error)}
+}
+function updateRecordingClock(){
+ if(!mediaRecorderStartedAt)return;
+ const seconds=Math.max(0,Math.floor((Date.now()-mediaRecorderStartedAt)/1000));
+ const node=$('voiceStatus')?.querySelector('.voice-status-text');
+ if(node)node.textContent='Запись аудио · '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+}
+function releaseMessageRecorder(){
+ clearTimeout(mediaRecorderMaxTimer);clearInterval(mediaRecorderClock);
+ mediaRecorderMaxTimer=null;mediaRecorderClock=null;mediaRecorderStartedAt=0;
+ stopVoiceMeter();
+ if(mediaRecorderStream){mediaRecorderStream.getTracks().forEach(track=>track.stop());mediaRecorderStream=null}
+}
+function resetMessageRecorderUi(){
+ $('voiceBtn')?.classList.remove('listening');
+ if($('voiceBtn')){$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').setAttribute('aria-label','Голосовой ввод');$('voiceBtn').title='Голосовой ввод'}
+ const label=$('mediaMenu')?.querySelector('[data-media-action="record-audio"] span:last-child');if(label)label.textContent='Записать аудио';
+}
+function cancelAudioRecording(reason='Запись отменена.'){
+ if(mediaRecorder?.state==='recording'){
+  mediaRecorderDiscard=true;
+  try{mediaRecorder.stop()}catch{}
+ }
+ if(dictationRecorder?.state==='recording'){
+  try{dictationRecorder.stop()}catch{}
+  dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationChunks=[];
+ }
+ releaseMessageRecorder();resetMessageRecorderUi();hideVoiceStatus();
+ if(reason)notify(reason);
+}
+async function toggleDictationFallback(){
+ if(dictationRecorder?.state==='recording'){dictationRecorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Этот браузер не поддерживает голосовой ввод и запись для распознавания.');return}
  let stream;
- const resetRecordingUi=()=>{
-  $('voiceBtn')?.classList.remove('listening');
-  if($('voiceBtn')){$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').setAttribute('aria-label','Голосовой ввод');$('voiceBtn').title='Голосовой ввод'}
-  const label=$('mediaMenu')?.querySelector('[data-media-action="record-audio"] span:last-child');if(label)label.textContent='Записать аудио';
- };
+ try{
+  stream=await navigator.mediaDevices.getUserMedia({audio:true});dictationStream=stream;dictationChunks=[];
+  const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+  const mime=types.find(type=>MediaRecorder.isTypeSupported?.(type));
+  const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);dictationRecorder=recorder;
+  recorder.ondataavailable=e=>{if(e.data?.size)dictationChunks.push(e.data)};
+  recorder.onerror=()=>{stream.getTracks().forEach(t=>t.stop());dictationStream=null;dictationRecorder=null;dictationChunks=[];hideVoiceStatus();notify('Не удалось записать речь для распознавания.')};
+  recorder.onstop=async()=>{
+   stream.getTracks().forEach(t=>t.stop());dictationStream=null;dictationRecorder=null;
+   const blob=new Blob(dictationChunks,{type:recorder.mimeType||'audio/webm'});dictationChunks=[];hideVoiceStatus();
+   if(!blob.size)return;
+   try{
+    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать запись'));reader.readAsDataURL(blob)});
+    const mimeType=blob.type.split(';')[0],ext=mimeType.includes('mp4')?'m4a':'webm';
+    notify('Распознаю речь…');
+    const result=await api('/api/transcribe',{method:'POST',timeoutMs:150000,body:JSON.stringify({audio_data:data,audio_mime:mimeType,audio_name:'dictation.'+ext})});
+    const prompt=$('prompt'),prefix=prompt.value.trim();prompt.value=(prefix?prefix+' ':'')+(result.text||'');resizeComposer();prompt.focus();
+    notify(result.text?'Речь добавлена в поле сообщения.':'Речь не распознана.');
+   }catch(error){notify(error.message||'Не удалось распознать речь.')}
+  };
+  recorder.start(500);showVoiceStatus('Записываю речь для распознавания…');
+  const stop=document.createElement('button');stop.type='button';stop.className='voice-action-stop';stop.textContent='Готово';stop.onclick=()=>recorder.stop();$('voiceStatus').append(stop);
+ }catch(error){
+  stream?.getTracks().forEach(t=>t.stop());dictationStream=null;
+  notify(error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':'Не удалось включить микрофон: '+error.message);
+ }
+}
+async function toggleAudioRecording(){
+ if(voiceRecognition){voiceRecognition.stop();return}
+ if(dictationRecorder?.state==='recording'){notify('Сначала заверши голосовой ввод текста.');return}
+ if(mediaRecorder?.state==='recording'){mediaRecorder.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается этим браузером.');return}
+ if(!navigator.onLine){notify('Нет подключения к интернету. Запись можно сделать, но отправить её сейчас не получится.');}
+ let stream;
  try{
   stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  const candidates=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
-  const mimeType=candidates.find(type=>MediaRecorder.isTypeSupported?.(type));
-  mediaRecorderChunks=[];mediaRecorderPurpose=purpose;
-  const recorder=new MediaRecorder(stream,mimeType?{mimeType}:undefined);mediaRecorder=recorder;
+  const preferred=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+  const mime=preferred.find(type=>MediaRecorder.isTypeSupported?.(type));
+  const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);
+  mediaRecorder=recorder;mediaRecorderPurpose='message';mediaRecorderStream=stream;mediaRecorderChunks=[];mediaRecorderDiscard=false;mediaRecorderStartedAt=Date.now();
+  const tracks=stream.getAudioTracks();
+  tracks.forEach(track=>{
+   track.addEventListener('ended',()=>{if(mediaRecorder===recorder&&recorder.state==='recording')cancelAudioRecording('Микрофон отключился. Запись отменена.')},{once:true});
+   track.addEventListener('mute',()=>{if(mediaRecorder===recorder&&recorder.state==='recording')cancelAudioRecording('Запись прервана системой или входящим звонком.')},{once:true});
+  });
   recorder.ondataavailable=event=>{if(event.data?.size)mediaRecorderChunks.push(event.data)};
   recorder.onerror=()=>{
-   stream.getTracks().forEach(track=>track.stop());if(mediaRecorder===recorder)mediaRecorder=null;
-   mediaRecorderChunks=[];resetRecordingUi();hideVoiceStatus();notify('Запись прервалась из-за ошибки микрофона.');
+   mediaRecorderDiscard=true;releaseMessageRecorder();if(mediaRecorder===recorder)mediaRecorder=null;
+   mediaRecorderChunks=[];resetMessageRecorderUi();hideVoiceStatus();notify('Ошибка MediaRecorder. Запись не сохранена.');
   };
   recorder.onstop=async()=>{
-   stream.getTracks().forEach(track=>track.stop());
-   const type=recorder.mimeType||'audio/webm',blob=new Blob(mediaRecorderChunks,{type});
-   if(mediaRecorder===recorder)mediaRecorder=null;mediaRecorderChunks=[];resetRecordingUi();hideVoiceStatus();
-   if(!blob.size){notify('Запись пустая. Попробуй ещё раз.');return}
-   if(blob.size>18*1024*1024){notify('Запись больше 18 МБ. Запиши короче.');return}
-   try{
-    const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось подготовить запись.'));reader.readAsDataURL(blob)});
-    if(purpose==='dictation'){
-     notify('Расшифровываю запись…');
-     const result=await api('/api/transcribe',{method:'POST',timeoutMs:150000,body:JSON.stringify({audio_data:data,audio_mime:type.split(';')[0],audio_name:'dictation.'+(type.includes('mp4')?'m4a':'webm')})});
-     const prompt=$('prompt'),prefix=prompt.value.trim();prompt.value=(prefix?prefix+' ':'')+(result.text||'');resizeComposer();prompt.focus();
-     notify(result.text?'Речь добавлена в поле сообщения.':'Речь не распознана.');
-    }else{
-     selectedAudio={data,mime:type.split(';')[0],name:'voice-message.'+(type.includes('mp4')?'m4a':'webm')};renderSelectedImages();notify('Голосовое сообщение добавлено к сообщению.');
-    }
-   }catch(error){notify(error.message||'Не удалось обработать запись.')}
+   const discarded=mediaRecorderDiscard;const mimeType=recorder.mimeType||'audio/webm';
+   const blob=new Blob(mediaRecorderChunks,{type:mimeType});
+   const duration=Math.max(0,(Date.now()-mediaRecorderStartedAt)/1000);
+   releaseMessageRecorder();if(mediaRecorder===recorder)mediaRecorder=null;mediaRecorderChunks=[];mediaRecorderDiscard=false;
+   resetMessageRecorderUi();hideVoiceStatus();
+   if(discarded){notify('Запись отменена без сохранения.');return}
+   if(!blob.size){notify('Аудиозапись пустая. Попробуй ещё раз.');return}
+   if(blob.size>18*1024*1024){notify('Аудиозапись превышает лимит 18 МБ. Запиши короче.');return}
+   if(duration<0.5){notify('Запись слишком короткая.');return}
+   const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось подготовить аудиофайл.'));reader.readAsDataURL(blob)}).catch(error=>{notify(error.message);return null});
+   if(!data)return;
+   const cleanMime=mimeType.split(';')[0].toLowerCase();
+   const ext=cleanMime.includes('mp4')||cleanMime.includes('m4a')?'m4a':cleanMime.includes('ogg')?'ogg':cleanMime.includes('mpeg')?'mp3':'webm';
+   selectedAudio={data,mime:cleanMime,name:'voice-message.'+ext,size:blob.size,duration,recordedAt:new Date().toISOString()};
+   renderSelectedImages();notify('Голосовое сообщение готово. Прослушай запись перед отправкой.');
   };
   recorder.start(500);
-  if(purpose==='dictation'){
-   $('voiceBtn')?.classList.add('listening');
-   if($('voiceBtn')){$('voiceBtn').innerHTML=iconSvg('square');$('voiceBtn').setAttribute('aria-label','Остановить запись');$('voiceBtn').title='Остановить запись'}
-   showVoiceStatus('Записываю речь для расшифровки…');
-  }else{
-   showVoiceStatus('Записываю аудиосообщение…');
-   const label=$('mediaMenu')?.querySelector('[data-media-action="record-audio"] span:last-child');if(label)label.textContent='Остановить запись';
-  }
+  showVoiceStatus('Запись аудио · 0:00');
+  const status=$('voiceStatus');
+  const canvas=document.createElement('canvas');canvas.className='voice-meter';canvas.width=240;canvas.height=34;canvas.setAttribute('aria-label','Визуализация уровня звука');
+  status.insertBefore(canvas,status.querySelector('.voice-wave'));
+  const actions=document.createElement('span');actions.className='voice-record-actions';
+  const stop=document.createElement('button');stop.type='button';stop.className='voice-action-stop';stop.textContent='Готово';stop.onclick=()=>{if(recorder.state==='recording')recorder.stop()};
+  const cancel=document.createElement('button');cancel.type='button';cancel.className='voice-action-cancel';cancel.textContent='Отмена';cancel.onclick=()=>cancelAudioRecording('Запись отменена без сохранения.');
+  actions.append(stop,cancel);status.append(actions);
+  startVoiceMeter(stream,canvas);
+  mediaRecorderClock=setInterval(updateRecordingClock,250);
+  mediaRecorderMaxTimer=setTimeout(()=>{if(recorder.state==='recording'){notify('Достигнут лимит записи — завершаю аудиосообщение.');recorder.stop()}},180000);
+  $('voiceBtn')?.classList.add('listening');
  }catch(error){
-  stream?.getTracks().forEach(track=>track.stop());if(mediaRecorder?.state!=='recording')mediaRecorder=null;
-  resetRecordingUi();
-  const message=error.name==='NotAllowedError'?'Разреши доступ к микрофону в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':error.name==='NotReadableError'?'Микрофон занят другим приложением.':'Не удалось включить микрофон: '+error.message;
+  stream?.getTracks().forEach(track=>track.stop());releaseMessageRecorder();if(mediaRecorder?.state!=='recording')mediaRecorder=null;
+  resetMessageRecorderUi();hideVoiceStatus();
+  const message=error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':error.name==='NotReadableError'?'Микрофон занят другим приложением.':'Не удалось включить запись: '+error.message;
   notify(message);
  }
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&voiceRecognition)voiceRecognition.stop()});
-window.addEventListener('pagehide',()=>{if(voiceRecognition)voiceRecognition.abort();if(mediaRecorder?.state==='recording')mediaRecorder.stop()});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){if(voiceRecognition)voiceRecognition.stop();if(mediaRecorder?.state==='recording')cancelAudioRecording('Запись остановлена при сворачивании приложения.');if(dictationRecorder?.state==='recording'){dictationRecorder.stop();dictationStream?.getTracks().forEach(t=>t.stop());dictationStream=null;dictationChunks=[]}}});
+window.addEventListener('pagehide',()=>{if(voiceRecognition)voiceRecognition.abort();if(mediaRecorder?.state==='recording')cancelAudioRecording('');if(dictationRecorder?.state==='recording'){dictationRecorder.stop();dictationStream?.getTracks().forEach(t=>t.stop());dictationStream=null;dictationChunks=[]}});
 async function handleFileSelection(event){
  const file=event.target.files?.[0];event.target.value='';if(!file)return;
  if(userSettings.agent==='mark'){notify('Марк может работать только с фотографиями.');return}
