@@ -320,3 +320,43 @@ def test_required_locales_translate_all_static_interface_keys():
         assert f"'{locale}':{{" in source or f"{locale}:{{" in source
     for key in keys:
         assert key in source, key
+
+
+def test_all_31_locales_have_complete_settings_memory_and_emergency_catalogs():
+    import json
+    import re
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    ui_keys = json.loads(re.search(r"const completedUiKeys=(\\[.*?\\]);", source, re.S).group(1))
+    emergency_keys = json.loads(re.search(r"const emergencyKeys=(\\[.*?\\]);", source, re.S).group(1))
+    ui_packs = {}
+    for match in re.finditer(r"const completedUiPacks\\d*=(\\{.*?\\});", source, re.S):
+        ui_packs.update(json.loads(match.group(1)))
+    emergency_packs = {}
+    for match in re.finditer(r"const emergencyLocalePacks\\d*=(\\{.*?\\});", source, re.S):
+        emergency_packs.update(json.loads(match.group(1)))
+    expected = {
+        "es", "fr", "de", "pt", "ja", "ko", "ar", "hi", "tr", "it",
+        "pl", "uk", "kk", "uz", "az", "nl", "sv", "da", "fi", "no",
+        "cs", "ro", "el", "he", "id", "th", "vi",
+    }
+    assert set(ui_packs) == expected
+    assert set(emergency_packs) == expected
+    for locale in expected:
+        assert len(ui_packs[locale]) == len(ui_keys) == 68
+        assert len(emergency_packs[locale]) == len(emergency_keys) == 39
+        assert all(isinstance(value, str) and value.strip() for value in ui_packs[locale])
+        assert all(isinstance(value, str) and value.strip() for value in emergency_packs[locale])
+
+
+def test_common_server_errors_have_translations_for_all_additional_locales():
+    import json
+    import re
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    packs = {}
+    for match in re.finditer(r"const localizedErrorPacks=(\\{.*?\\});", source, re.S):
+        packs.update(json.loads(match.group(1)))
+    assert len(packs) == 27
+    assert all(len(values) == 7 for values in packs.values())
+    assert all(all(isinstance(value, str) and value.strip() for value in values) for values in packs.values())
