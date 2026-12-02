@@ -327,13 +327,13 @@ def test_all_31_locales_have_complete_settings_memory_and_emergency_catalogs():
     import re
 
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
-    ui_keys = json.loads(re.search(r"const completedUiKeys=(\[.*?\\]);", source, re.S).group(1))
-    emergency_keys = json.loads(re.search(r"const emergencyKeys=(\[.*?\\]);", source, re.S).group(1))
+    ui_keys = json.loads(re.search(r"const completedUiKeys=(\[.*?\]);", source, re.S).group(1))
+    emergency_keys = json.loads(re.search(r"const emergencyKeys=(\[.*?\]);", source, re.S).group(1))
     ui_packs = {}
-    for match in re.finditer(r"const completedUiPacks\\d*=(\{.*?\\});", source, re.S):
+    for match in re.finditer(r"const completedUiPacks\d*=(\{.*?\});", source, re.S):
         ui_packs.update(json.loads(match.group(1)))
     emergency_packs = {}
-    for match in re.finditer(r"const emergencyLocalePacks\\d*=(\{.*?\\});", source, re.S):
+    for match in re.finditer(r"const emergencyLocalePacks\d*=(\{.*?\});", source, re.S):
         emergency_packs.update(json.loads(match.group(1)))
     expected = {
         "es", "fr", "de", "pt", "ja", "ko", "ar", "hi", "tr", "it",
@@ -355,7 +355,7 @@ def test_common_server_errors_have_translations_for_all_additional_locales():
 
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
     packs = {}
-    for match in re.finditer(r"const localizedErrorPacks=(\{.*?\\});", source, re.S):
+    for match in re.finditer(r"const localizedErrorPacks=(\{.*?\});", source, re.S):
         packs.update(json.loads(match.group(1)))
     assert len(packs) == 27
     assert all(len(values) == 7 for values in packs.values())
