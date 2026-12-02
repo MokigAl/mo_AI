@@ -1737,3 +1737,130 @@ def test_transcription_is_disabled_when_no_compatible_provider_is_configured(mon
     monkeypatch.setattr(main, "MODEL_BASE_URL", "https://models.example/v1")
     monkeypatch.setattr(main, "MODEL_API_KEY", "model-key")
     assert main.transcription_provider_config() == ("", "", "")
+
+
+def test_stream_model_completion_retries_transient_provider_errors_without_duplicate_tokens(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, status_code):
+            self.status_code = status_code
+            self.headers = {"Retry-After": "0"}
+
+        async def aread(self):
+            return b""
+
+        def raise_for_status(self):
+            request = main.httpx.Request("POST", "https://provider.test/v1/chat/completions")
+            response = main.httpx.Response(self.status_code, request=request, headers=self.headers)
+            raise main.httpx.HTTPStatusError("temporary provider overload", request=request, response=response)
+
+        async def aiter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"Ответ"}}]}'
+            yield "data: [DONE]"
+
+    class FakeStream:
+        def __init__(self, response):
+            self.response = response
+
+        async def __aenter__(self):
+            return self.response
+
+        async def __aexit__(self, *args):
+            return False
+
+    class FakeClient:
+        def __init__(self, timeout=None):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def stream(self, method, url, headers, json):
+            calls.append({"method": method, "url": url, "headers": headers, "body": json})
+            return FakeStream(FakeResponse(429 if len(calls) == 1 else 200))
+
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://provider.test/v1")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "mark-key")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+
+    async def collect():
+        return [token async for token in main.stream_model_completion(
+            [{"role": "user", "content": "Привет"}], "mark-model", "mark"
+        )]
+
+    assert asyncio.run(collect()) == ["Ответ"]
+    assert len(calls) == 2
+    assert calls[0]["body"]["model"] == "mark-model"
+    assert calls[1]["headers"]["Authorization"] == "Bearer mark-key"
+
+
+def test_stream_model_completion_routes_anna_and_mark_to_separate_providers(monkeypatch):
+    calls = []
+
+    class FakeResponse:
+        status_code = 200
+
+        async def aread(self):
+            return b""
+
+        def raise_for_status(self):
+            raise AssertionError("Unexpected provider error")
+
+        async def aiter_lines(self):
+            yield 'data: {"choices":[{"delta":{"content":"OK"}}]}'
+            yield "data: [DONE]"
+
+    class FakeStream:
+        async def __aenter__(self):
+            return FakeResponse()
+
+        async def __aexit__(self, *args):
+            return False
+
+    class FakeClient:
+        def __init__(self, timeout=None):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        def stream(self, method, url, headers, json):
+            calls.append((url, headers.get("Authorization"), json["model"]))
+            return FakeStream()
+
+    monkeypatch.setattr(main, "anna_provider_config", lambda: (
+        "https://anna-provider.test/v1", "anna-secret", "anna-model"
+    ))
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://mark-provider.test/v1")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "mark-secret")
+    monkeypatch.setattr(main.httpx, "AsyncClient", FakeClient)
+
+    async def collect(agent):
+        return [token async for token in main.stream_model_completion(
+            [{"role": "user", "content": "Проверка"}], "ignored-model", agent
+        )]
+
+    assert asyncio.run(collect("anna")) == ["OK"]
+    assert asyncio.run(collect("mark")) == ["OK"]
+    assert calls == [
+        ("https://anna-provider.test/v1/chat/completions", "Bearer anna-secret", "anna-model"),
+        ("https://mark-provider.test/v1/chat/completions", "Bearer mark-secret", "ignored-model"),
+    ]
+
+
+def test_agent_response_guidance_keeps_roles_distinct_and_shared_context_rules():
+    anna = main.build_response_depth_prompt("detailed", "anna")
+    mark = main.build_response_depth_prompt("concise", "mark")
+    assert "ПРИОРИТЕТ АННЫ" in anna
+    assert "ПРИОРИТЕТ МАРКА" in mark
+    assert "сохраняй ранее заданные ограничения" in anna
+    assert "сохраняй ранее заданные ограничения" in mark
+    assert "точность и полнота решения важнее скорости" in anna
+    assert "быстрое и понятное решение" in mark
