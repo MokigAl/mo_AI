@@ -322,3 +322,33 @@ label,.small,.muted,.side-subtitle{color:var(--muted)}
 .ios-advanced-settings[open] summary{border-bottom:1px solid #333}
 .ios-advanced-settings .settings-tab-panel{padding:18px 0}
 @media(max-width:760px){.ios-sidebar{width:min(82vw,320px)!important;max-width:320px!important;padding-top:calc(20px + env(safe-area-inset-top,0px))!important}.ios-sidebar-head{padding-bottom:22px}.ios-nav-item{height:46px;font-size:16px}.ios-chat-section h3{font-size:16px}.ios-chat-item{font-size:14px}.ios-settings-row{min-height:64px;padding:0 16px;gap:12px}.ios-settings-label{font-size:16px}.ios-settings-value{font-size:15px}}
+
+/* Full-screen iOS-like Settings */
+.full-settings-overlay{z-index:130!important;background:#000!important;backdrop-filter:none!important}
+.full-settings-panel{width:min(100%,760px)!important;height:100dvh!important;max-height:100dvh!important;overflow-y:auto!important;margin:0 auto!important;padding:calc(18px + env(safe-area-inset-top,0px)) 20px calc(28px + env(safe-area-inset-bottom,0px))!important;border:0!important;border-radius:0!important;background:#000!important;box-shadow:none!important}
+.full-settings-head{height:58px;display:grid;grid-template-columns:48px 1fr 48px;align-items:center;margin-bottom:26px}
+.full-settings-head h2{margin:0;text-align:center;font-size:22px;font-weight:650;color:#f5f5f7}
+.full-back,.full-info{width:44px;height:44px;min-width:44px;border-radius:50%!important;background:#202022!important;border:1px solid #38383a!important;color:#f5f5f7!important;font-size:24px;display:grid;place-items:center}
+.full-info{justify-self:end;font-size:21px}
+.full-settings-content{display:flex;flex-direction:column;gap:26px}
+.full-account-card,.full-settings-group{background:#202022;border:1px solid #39393b;border-radius:28px;overflow:hidden}
+.full-account-main,.full-account-switch{width:100%;min-height:88px;padding:14px 18px;display:flex;align-items:center;gap:14px;text-align:left;background:transparent;color:#f5f5f7;border:0}
+.full-account-switch{min-height:72px;border-top:1px solid #38383a;padding-left:22px}
+.full-account-avatar{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;background:#9659ad;color:white;font-size:14px;border:3px solid #39333e}
+.full-account-copy{display:flex;flex:1;min-width:0;flex-direction:column;gap:5px}
+.full-account-copy strong{font-size:18px;font-weight:550}.full-account-copy small{font-size:14px;color:#a6a6aa}
+.full-account-switch>span:nth-child(1){font-size:23px;color:#b8b8bc}.full-account-switch>span:nth-child(2){font-size:16px;flex:1}
+.full-account-current{font-size:14px;color:#a6a6aa;max-width:145px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.full-chevron{font-size:27px;color:#8e8e93;line-height:1;padding-left:3px}
+.full-settings-feature{min-height:104px;width:100%;padding:16px 18px;display:flex;align-items:center;gap:16px;text-align:left;background:#202022;color:#f5f5f7;border:1px solid #39393b;border-radius:27px}
+.full-feature-icon{width:34px;height:34px;display:grid;place-items:center;color:#fff;font-size:25px}
+.full-settings-feature>span:nth-child(2){display:flex;flex:1;flex-direction:column;gap:7px}.full-settings-feature strong{font-size:18px;font-weight:550}.full-settings-feature small{font-size:14px;line-height:1.35;color:#a6a6aa}
+.full-settings-row{width:100%;min-height:69px;padding:0 20px;display:flex;align-items:center;gap:16px;text-align:left;background:transparent;color:#f5f5f7;border:0;border-bottom:1px solid #38383a;font-size:17px}
+.full-settings-row:last-child{border-bottom:0}.full-row-icon{width:28px;text-align:center;color:#f0f0f2;font-size:22px}
+.plugin-manager-intro,.plugin-manager-state{padding:22px;border-radius:24px;background:#202022;border:1px solid #39393b}
+.plugin-manager-symbol{display:block;color:#4b9eff;font-size:30px;margin-bottom:12px}
+.plugin-manager-intro strong,.plugin-manager-state strong{font-size:18px}
+.plugin-manager-intro p,.plugin-manager-state p{color:#a6a6aa;font-size:14px;line-height:1.5;margin:8px 0 0}
+.plugin-manager-state{text-align:center;padding:24px}.plugin-state-icon{width:54px;height:54px;margin:0 auto 15px;border-radius:50%;display:grid;place-items:center;background:#303034;color:#aaa;font-size:28px}
+@media(min-width:761px){.full-settings-panel{border-left:1px solid #202022!important;border-right:1px solid #202022!important}.full-settings-content,.full-settings-head{max-width:600px;margin-left:auto;margin-right:auto}}
+@media(max-width:600px){.full-settings-panel{padding-left:18px!important;padding-right:18px!important}.full-settings-content{gap:24px}.full-settings-row{min-height:68px;font-size:16px}}
