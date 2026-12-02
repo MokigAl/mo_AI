@@ -5,7 +5,7 @@
  const safeUrl=value=>{try{const url=new URL(value);return /^https?:$/.test(url.protocol)?url.href:null}catch{return null}};
  function inlineMarkdown(value){
   const mathTokens=[];
-  let protectedSource=String(value??'').replace(/\\\\\\(([\\s\\S]+?)\\\\\\)|\\$([^$\\n]+)\\$/g,(match,latexParen,latexDollar)=>{const latex=latexParen??latexDollar;const token='MOAIMATHINLINE'+mathTokens.length+'TOKEN';mathTokens.push('<span class="math-inline">\\\\('+escapeHtml(latex.trim())+'\\\\)</span>');return token});
+  let protectedSource=String(value??'').replace(/\\\(([\s\S]+?)\\\)|\$([^$\n]+)\$/g,(match,latexParen,latexDollar)=>{const latex=latexParen??latexDollar;const token='MOAIMATHINLINE'+mathTokens.length+'TOKEN';mathTokens.push('<span class="math-inline">\\('+escapeHtml(latex.trim())+'\\)</span>');return token});
   let text=escapeHtml(protectedSource);
   text=text.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g,(match,alt,url)=>{const safe=safeUrl(url);return safe?'<img src="'+escapeHtml(safe)+'" alt="'+alt+'" loading="lazy">':alt});
   text=text.replace(/\[(?:video|видео)\]\((https?:\/\/[^)\s]+)\)/gi,(match,url)=>{const safe=safeUrl(url);if(!safe)return match;return /\.(mp4|webm|mov|m4v|ogv)(?:$|[?#])/i.test(safe)?'<video class="shared-video" controls playsinline preload="metadata"><source src="'+escapeHtml(safe)+'"></video>':'<a href="'+escapeHtml(safe)+'" target="_blank" rel="noopener noreferrer">Открыть видео</a>'});
@@ -29,8 +29,8 @@
   const lines=String(source??'').replace(/\r\n?/g,'\n').split('\n'),out=[];let i=0;
   while(i<lines.length){
    const line=lines[i];
-   const displayStart=line.trim()==='\\\\['||line.trim()==='$';
-   if(displayStart){const closing=line.trim()==='\\\\['?'\\\\]':'$',formula=[];i++;while(i<lines.length&&lines[i].trim()!==closing)formula.push(lines[i++]);if(i<lines.length)i++;out.push('<div class="math-display"><span>\\\\['+escapeHtml(formula.join('\\n'))+'\\\\]</span></div>');continue}
+   const displayStart=line.trim()==='\\['||line.trim()==='$$';
+   if(displayStart){const closing=line.trim()==='\\['?'\\]':'$$',formula=[];i++;while(i<lines.length&&lines[i].trim()!==closing)formula.push(lines[i++]);if(i<lines.length)i++;out.push('<div class="math-display"><span>\\['+escapeHtml(formula.join('\n'))+'\\]</span></div>');continue}
    if(!line.trim()){i++;continue}
    const fence=line.match(/^\s*```\s*([\w.+-]*)\s*$/);
    if(fence){const lang=fence[1],code=[];i++;while(i<lines.length&&!/^\s*```\s*$/.test(lines[i]))code.push(lines[i++]);if(i<lines.length)i++;out.push('<pre><code'+(lang?' class="language-'+escapeHtml(lang)+'"':'')+'>'+escapeHtml(code.join('\n'))+'</code></pre>');continue}
