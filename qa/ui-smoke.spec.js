@@ -534,3 +534,20 @@ test('iPhone attachment popover stays on-screen above the composer', async ({ pa
   expect(box.y + box.height).toBeLessThanOrEqual(844);
   expect(z).toBeGreaterThanOrEqual(100);
 });
+
+test('Configure and Profile full-screen panels use translucent Liquid Glass materials', async ({ page }) => {
+  await page.locator('#liquidGlassDock [data-view="settings"]').click();
+  const settings = await page.locator('#settingsOverlay .settings-panel').evaluate(el => ({
+    blur: getComputedStyle(el).backdropFilter,
+    background: getComputedStyle(el).backgroundColor,
+    border: getComputedStyle(el).borderTopWidth,
+    radius: getComputedStyle(el).borderTopLeftRadius
+  }));
+  expect(settings.blur).toContain('blur(');
+  expect(settings.background).not.toBe('rgb(9, 10, 15)');
+  expect(settings.border).toBe('1px');
+  expect(settings.radius).not.toBe('0px');
+  await page.locator('#liquidGlassDock [data-view="profile"]').click();
+  const profileBlur = await page.locator('#profileOverlay .profile-panel').evaluate(el => getComputedStyle(el).backdropFilter);
+  expect(profileBlur).toContain('blur(');
+});
