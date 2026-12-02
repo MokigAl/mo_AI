@@ -232,3 +232,19 @@ def test_memory_and_document_library_labels_are_localized_for_all_languages():
     assert all(len(values) == len(keys) for values in packs.values())
     for key in keys:
         assert f'data-i18n="{key}"' in html or f'data-i18n-placeholder="{key}"' in html
+
+
+def test_profile_page_labels_are_localized_in_all_31_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    keys_match = re.search(r"const profileKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const profilePacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert all(f'data-i18n="{key}"' in html or f'data-i18n-aria-label="{key}"' in html for key in keys)
+    assert "data-i18n-aria-label" in source
