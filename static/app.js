@@ -635,7 +635,7 @@ async function handleAudioSelection(event){
  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
  try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
-let dictationActive=false,dictationFinalText='',dictationBaseText='',dictationRestartTimer=null,dictationFailure=null,dictationRecorder=null,dictationStream=null,dictationChunks=[];
+let dictationActive=false,dictationFinalText='',dictationBaseText='',dictationRestartTimer=null,dictationFailure=null,dictationRecorder=null,dictationStream=null,dictationChunks=[],dictationDiscardOnStop=false;
 function speechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
 function dictationLanguage(){
  const preferred=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:(userSettings.interface_language&&userSettings.interface_language!=='auto'?userSettings.interface_language:(navigator.language||'ru-RU'));
@@ -717,7 +717,7 @@ async function startDictationFallback(userInitiated=false){
  const approved=await uiConfirm('Резервная диктовка запишет речь и отправит аудио только настроенному провайдеру распознавания moAI. Продолжить?');
  if(!approved)return;
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('В этом браузере недоступна запись для резервного распознавания.');return}
- dictationBaseText=$('prompt').value.trim();dictationFinalText='';dictationChunks=[];dictationFailure=null;
+ dictationBaseText=$('prompt').value.trim();dictationFinalText='';dictationChunks=[];dictationFailure=null;dictationDiscardOnStop=false;
  try{
   dictationStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
   const formats=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
@@ -727,7 +727,9 @@ async function startDictationFallback(userInitiated=false){
   recorder.ondataavailable=event=>{if(event.data?.size)dictationChunks.push(event.data)};
   recorder.onerror=()=>{dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationRecorder=null;dictationChunks=[];dictationActive=false;setVoiceButton(false);hideDictationStatus();notify('Запись для диктовки прервалась. Проверь микрофон.')};
   recorder.onstop=async()=>{
-   dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationRecorder=null;setVoiceButton(false);showDictationStatus('Обрабатываю речь…');
+   dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationRecorder=null;setVoiceButton(false);
+   if(dictationDiscardOnStop){dictationDiscardOnStop=false;dictationChunks=[];hideDictationStatus();return}
+   showDictationStatus('Обрабатываю речь…');
    const blob=new Blob(dictationChunks,{type:recorder.mimeType||'audio/webm'});dictationChunks=[];
    if(!blob.size){hideDictationStatus();notify('Аудио не записалось. Попробуй ещё раз.');return}
    if(blob.size>18*1024*1024){hideDictationStatus();notify('Запись слишком длинная (больше 18 МБ).');return}
@@ -743,8 +745,8 @@ async function startDictationFallback(userInitiated=false){
   const message=error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден на устройстве.':error.name==='NotReadableError'?'Микрофон занят другим приложением.':'Не удалось включить микрофон: '+error.message;notify(message);
  }
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&(dictationActive||voiceRecognition)){if(voiceRecognition){dictationActive=false;try{voiceRecognition.stop()}catch{}voiceRecognition=null;setVoiceButton(false);showDictationStatus('Распознавание остановлено при сворачивании вкладки. Нажми микрофон, чтобы продолжить.')}else if(dictationRecorder?.state==='recording')dictationRecorder.stop()}});
-window.addEventListener('pagehide',()=>{dictationActive=false;clearTimeout(dictationRestartTimer);try{voiceRecognition?.abort()}catch{}voiceRecognition=null;if(dictationRecorder?.state==='recording')dictationRecorder.stop();dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(dictationActive||voiceRecognition)){if(voiceRecognition){dictationActive=false;try{voiceRecognition.stop()}catch{}voiceRecognition=null;setVoiceButton(false);showDictationStatus('Распознавание остановлено при сворачивании вкладки. Нажми микрофон, чтобы продолжить.')}else if(dictationRecorder?.state==='recording'){dictationDiscardOnStop=true;dictationRecorder.stop();showDictationStatus('Запись остановлена: вкладка скрыта. Нажми микрофон, чтобы начать заново.')}}});
+window.addEventListener('pagehide',()=>{dictationActive=false;clearTimeout(dictationRestartTimer);try{voiceRecognition?.abort()}catch{}voiceRecognition=null;if(dictationRecorder?.state==='recording'){dictationDiscardOnStop=true;dictationRecorder.stop()}dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null});
 
 async function toggleAudioRecording(){
  if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
