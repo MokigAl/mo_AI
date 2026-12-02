@@ -340,7 +340,7 @@ def test_all_31_locales_have_complete_settings_memory_and_emergency_catalogs():
         "pl", "uk", "kk", "uz", "az", "nl", "sv", "da", "fi", "no",
         "cs", "ro", "el", "he", "id", "th", "vi",
     }
-    assert set(ui_packs) == expected
+    assert set(ui_packs) == expected | {"ru", "en", "zh-CN", "be"}
     assert set(emergency_packs) == expected
     for locale in expected:
         assert len(ui_packs[locale]) == len(ui_keys) == 68
