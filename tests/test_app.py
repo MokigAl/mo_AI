@@ -1700,3 +1700,38 @@ def test_task_guidance_activates_real_workflows():
     assert "ГЛУБОКИЙ АНАЛИЗ" in long_text
 
 
+
+
+def test_transcription_uses_existing_groq_credentials_as_fallback(monkeypatch):
+    monkeypatch.setattr(main, "TRANSCRIPTION_BASE_URL", "")
+    monkeypatch.setattr(main, "TRANSCRIPTION_MODEL", "")
+    monkeypatch.setattr(main, "TRANSCRIPTION_API_KEY", "")
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "existing-model-key")
+    assert main.transcription_provider_config() == (
+        "https://api.groq.com/openai/v1",
+        "existing-model-key",
+        "whisper-large-v3-turbo",
+    )
+
+
+def test_transcription_prefers_explicit_provider_configuration(monkeypatch):
+    monkeypatch.setattr(main, "TRANSCRIPTION_BASE_URL", "https://speech.example/v1")
+    monkeypatch.setattr(main, "TRANSCRIPTION_MODEL", "custom-whisper")
+    monkeypatch.setattr(main, "TRANSCRIPTION_API_KEY", "speech-key")
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://api.groq.com/openai/v1")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "existing-model-key")
+    assert main.transcription_provider_config() == (
+        "https://speech.example/v1",
+        "speech-key",
+        "custom-whisper",
+    )
+
+
+def test_transcription_is_disabled_when_no_compatible_provider_is_configured(monkeypatch):
+    monkeypatch.setattr(main, "TRANSCRIPTION_BASE_URL", "")
+    monkeypatch.setattr(main, "TRANSCRIPTION_MODEL", "")
+    monkeypatch.setattr(main, "TRANSCRIPTION_API_KEY", "")
+    monkeypatch.setattr(main, "MODEL_BASE_URL", "https://models.example/v1")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "model-key")
+    assert main.transcription_provider_config() == ("", "", "")
