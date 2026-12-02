@@ -280,3 +280,21 @@ def test_onboarding_flow_is_localized_for_all_31_languages():
     assert "uiText(step[2],step[3])" in app
     assert 'data-i18n="onboardingBrand"' in html
     assert 'data-i18n="onboardingSkip"' in html
+
+
+def test_history_media_and_agent_menu_are_localized_for_all_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    keys_match = re.search(r"const navigationContentKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const navigationContentPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert len(keys) == 16
+    assert all(len(values) == len(keys) for values in packs.values())
+    for key in keys:
+        assert f'data-i18n="{key}"' in html or f'data-i18n-aria-label="{key}"' in html or f'data-i18n-title="{key}"' in html
+    assert "data-i18n-title" in source
