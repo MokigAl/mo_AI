@@ -98,8 +98,8 @@ test('saved communication styles expose format, formality and preset controls', 
   await expect(page.locator('#settingFormat')).toBeVisible();
   await expect(page.locator('#settingFormality')).toBeVisible();
   await expect(page.locator('#stylePreset')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Сохранить как стиль' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Обновить выбранный' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Сохранить как стиль|Save as style/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Обновить выбранный|Update selected/ })).toBeVisible();
 });
 
 test('login logo is compact and visible on dark background', async ({ page }) => {
