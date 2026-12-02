@@ -22,6 +22,12 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .m{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:16px}
 .u{align-self:flex-end;background:var(--bar);padding:10px 16px;border-radius:20px}
 .a{align-self:flex-start}
+.answer-tools{display:flex;align-items:center;gap:6px;margin-top:9px;padding-top:7px;border-top:1px solid rgba(255,255,255,.09)}
+.answer-tools button{width:34px;height:32px;border-radius:10px;background:transparent;color:var(--mut);display:grid;place-items:center;transition:background .15s,color .15s}
+.answer-tools button:active{background:var(--btn)}
+.answer-tools button.selected{color:var(--ac);background:rgba(10,132,255,.13)}
+.answer-tools svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.answer-tools button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 footer{padding:8px 12px 14px}
 #study{width:52px;height:52px;margin-bottom:10px}
 #mic.on{background:var(--ac);box-shadow:0 0 0 4px rgba(10,132,255,.2)}
@@ -122,8 +128,36 @@ const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am
 const fresh=()=>({id:null,title:"Новый чат",msgs:[]});
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),2600)}
 const upd=()=>send.classList.toggle("ready",!!(inp.value.trim()||att));
-function bubble(m){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.textContent=m.content;chatEl.appendChild(d)}
-function render(){chatEl.replaceChildren();S.cur.msgs.forEach(bubble);chatEl.scrollTop=chatEl.scrollHeight}
+function ratingKey(index){return "moai_rating:"+U.id+":"+(S.cur.id||"draft")+":"+index}
+function addAnswerTools(d,m,index){
+  if(m.role!=="assistant"||!m.content)return;
+  try{if(!m.rating){const saved=localStorage.getItem(ratingKey(index));if(saved)m.rating=saved}}catch(e){}
+  const tools=document.createElement("div");tools.className="answer-tools";tools.setAttribute("aria-label","Оценка ответа");
+  const make=(kind,label,path)=>{
+    const b=document.createElement("button");b.type="button";b.setAttribute("aria-label",label);b.title=label;
+    b.classList.toggle("selected",m.rating===kind);b.setAttribute("aria-pressed",String(m.rating===kind));
+    b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+path+'</svg>';
+    b.onclick=async()=>{
+      if(kind==="copy"){
+        try{await navigator.clipboard.writeText(m.content);toast("Ответ скопирован")}
+        catch(e){const area=document.createElement("textarea");area.value=m.content;area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();try{document.execCommand("copy");toast("Ответ скопирован")}catch(err){toast("Не удалось скопировать ответ")}area.remove()}
+        return;
+      }
+      m.rating=m.rating===kind?null:kind;
+      try{if(m.rating)localStorage.setItem(ratingKey(index),m.rating);else localStorage.removeItem(ratingKey(index))}catch(e){}
+      tools.querySelectorAll("button[data-rating]").forEach(x=>{const active=x.dataset.rating===m.rating;x.classList.toggle("selected",active);x.setAttribute("aria-pressed",String(active))});
+      toast(m.rating==="up"?"Спасибо за оценку!":m.rating==="down"?"Учтём отзыв.":"Оценка отменена");
+    };
+    if(kind!=="copy")b.dataset.rating=kind;
+    tools.appendChild(b);
+  };
+  make("copy","Скопировать ответ",'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>');
+  make("up","Полезный ответ",'<path d="M7 10v11H3V10z"/><path d="M7 10l5-7a2 2 0 0 1 2 2l-1 5h6a2 2 0 0 1 2 2l-1 7a2 2 0 0 1-2 2H7"/>');
+  make("down","Неполезный ответ",'<path d="M7 14V3H3v11z"/><path d="M7 14l5 7a2 2 0 0 0 2-2l-1-5h6a2 2 0 0 0 2-2l-1-7a2 2 0 0 0-2-2H7"/>');
+  d.appendChild(tools);
+}
+function bubble(m,index){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");d.textContent=m.content;addAnswerTools(d,m,index);chatEl.appendChild(d)}
+function render(){chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
 async function auth(kind){
@@ -170,7 +204,7 @@ async function go(){
     const r=await sb.functions.invoke("chat",{body:{messages:hist,agent:S.agent,character:S.char,image}});
     if(r.error||!r.data||!r.data.text)throw 0;text=r.data.text;
   }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast("Не получилось получить ответ. Попробуй ещё раз.");busy=false;return}
-  a.content=text;node.textContent=text;chatEl.scrollTop=chatEl.scrollHeight;
+  a.content=text;node.textContent=text;addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||A.name).slice(0,40)}).select("id,title").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;S.chats.unshift(c)}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]);if(r2.error)throw 0;
