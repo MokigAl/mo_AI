@@ -238,3 +238,40 @@ label,.small,.muted,.side-subtitle{color:var(--muted)}
  #sendBtn{width:48px!important;height:48px!important;min-width:48px!important;flex-basis:48px!important}
  #sendBtn .home-voice-wave{width:28px;height:28px}
 }
+
+/* iPhone point-scale calibration against the supplied 402pt-wide reference */
+@media(max-width:760px){
+ .chat-home-top{height:calc(68px + env(safe-area-inset-top,0px))!important;min-height:calc(68px + env(safe-area-inset-top,0px))!important;padding:env(safe-area-inset-top,0px) 16px 0!important}
+ .home-circle{width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important}
+ .home-circle svg{width:22px!important;height:22px!important}
+ .home-refresh-button{height:46px!important;min-height:46px!important;padding:0 18px!important;font-size:18px!important;gap:7px!important}
+ .home-sparkle{font-size:23px}
+ .home-new-chat-button svg{width:23px!important;height:23px!important}
+ .home-quick-actions{left:27px!important;right:14px!important;bottom:calc(126px + env(safe-area-inset-bottom,0px))!important;gap:22px!important}
+ .home-quick-action{font-size:18px!important;gap:16px!important;line-height:1.25!important}
+ .home-quick-action svg{width:22px!important;height:22px!important;min-width:22px!important;stroke-width:2!important}
+ .composer{width:calc(100% - 72px)!important;min-height:50px!important;margin:0 auto max(8px,env(safe-area-inset-bottom))!important;padding:4px 8px!important;border-radius:32px!important}
+ .composer-input-row{min-height:40px!important;gap:7px!important}
+ #photoAttachBtn{width:30px!important;height:34px!important;min-width:30px!important}
+ #photoAttachBtn svg{width:25px!important;height:25px!important}
+ .composer textarea{font-size:18px!important;min-height:38px!important;padding:8px 2px!important}
+ #voiceBtn{width:34px!important;height:36px!important;min-width:34px!important;flex-basis:34px!important}
+ #voiceBtn svg{width:25px!important;height:25px!important}
+ #sendBtn{width:40px!important;height:40px!important;min-width:40px!important;flex-basis:40px!important}
+ #sendBtn .home-voice-wave{width:23px;height:23px}
+}
+@media(max-width:430px){
+ .chat-home-top{padding-left:16px!important;padding-right:16px!important}
+ .home-circle{width:46px!important;height:46px!important;min-width:46px!important;min-height:46px!important}
+ .home-refresh-button{height:46px!important;min-height:46px!important;padding:0 18px!important;font-size:18px!important}
+ .home-sparkle{font-size:23px}
+ .home-quick-actions{left:27px!important;bottom:calc(126px + env(safe-area-inset-bottom,0px))!important;gap:22px!important}
+ .home-quick-action{font-size:18px!important;gap:16px!important}
+ .home-quick-action svg{width:22px!important;height:22px!important;min-width:22px!important}
+ .composer{width:calc(100% - 72px)!important;min-height:50px!important;padding:4px 8px!important}
+ .composer-input-row{min-height:40px!important;gap:7px!important}
+ #photoAttachBtn{width:30px!important;height:34px!important;min-width:30px!important}
+ .composer textarea{font-size:18px!important;min-height:38px!important;padding:8px 2px!important}
+ #voiceBtn{width:34px!important;height:36px!important;min-width:34px!important;flex-basis:34px!important}
+ #sendBtn{width:40px!important;height:40px!important;min-width:40px!important;flex-basis:40px!important}
+}
