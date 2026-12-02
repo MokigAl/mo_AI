@@ -263,7 +263,8 @@ async function boot(){
   $("#auth").classList.remove("show");renderAttachments();render();
 }
 /* чат */
-inp.addEventListener("input",upd);\ninp.addEventListener("scroll",renderInputPreview);
+inp.addEventListener("input",upd);
+inp.addEventListener("scroll",renderInputPreview);
 inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
 send.addEventListener("click",go);
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(b)});
