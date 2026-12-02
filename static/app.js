@@ -638,7 +638,7 @@ async function handleAudioSelection(event){
 function getSpeechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
 async function startVoiceInput(){
  if(voiceRecognition){voiceRecognition.stop();return}
- if(mediaRecorder?.state==='recording'&&mediaRecorderPurpose==='dictation'){mediaRecorder.stop();return}
+ if(mediaRecorder?.state==='recording'){mediaRecorder.stop();return}\n if(dictationRecorder?.state==='recording'){dictationRecorder.stop();return}
  const SpeechRecognition=getSpeechRecognitionConstructor();
  if(!SpeechRecognition){notify('Web Speech API недоступен. Использую запись с последующей расшифровкой moAI.');return toggleDictationFallback()}
  if(!navigator.mediaDevices?.getUserMedia){notify('Браузер не предоставляет безопасный доступ к микрофону. Проверь HTTPS и настройки сайта.');return}
@@ -786,7 +786,7 @@ async function toggleAudioRecording(){
    track.addEventListener('ended',()=>{if(mediaRecorder===recorder&&recorder.state==='recording')cancelAudioRecording('Микрофон отключился. Запись отменена.')},{once:true});
    track.addEventListener('mute',()=>{if(mediaRecorder===recorder&&recorder.state==='recording')cancelAudioRecording('Запись прервана системой или входящим звонком.')},{once:true});
   });
-  recorder.ondataavailable=event=>{if(event.data?.size)mediaRecorderChunks.push(event.data)};
+  recorder.ondataavailable=event=>{if(event.data?.size){mediaRecorderChunks.push(event.data);const total=mediaRecorderChunks.reduce((sum,part)=>sum+part.size,0);if(total>18*1024*1024&&recorder.state==='recording'){notify('Достигнут лимит размера 18 МБ — завершаю запись.');recorder.stop()}}};
   recorder.onerror=()=>{
    mediaRecorderDiscard=true;releaseMessageRecorder();if(mediaRecorder===recorder)mediaRecorder=null;
    mediaRecorderChunks=[];resetMessageRecorderUi();hideVoiceStatus();notify('Ошибка MediaRecorder. Запись не сохранена.');
@@ -920,6 +920,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkMoaiT
 async function send(e){
  e.preventDefault();if(busy||agentSwitchBusy)return;
  const message=$('prompt').value.trim(),requestAgent=userSettings.agent||'anna';
+ if(selectedAudio&&!navigator.onLine){notify('Нет интернета. Голосовое сообщение сохранено в черновике — подключись к сети и отправь ещё раз.');return}
  const editingId=editingMessageId;
  if(requestAgent==='mark'&&selectedImages.some(item=>item.fromVideo)){notify('Марк может анализировать только фотографии.');return}
  if(!message&&!selectedImages.length&&!selectedDocuments.length&&!selectedAudio)return;
@@ -982,6 +983,7 @@ async function send(e){
    if(!streamedText)wait.textContent=error.message;
    const label=document.createElement('div');label.className='system-error-label';label.textContent=streamedText?'ПОТОК ПРЕРВАН · ЧАСТЬ ОТВЕТА СОХРАНЕНА НА ЭКРАНЕ':'СИСТЕМА moAI';waitWrap.insertBefore(label,wait);
    const detail=document.createElement('p');detail.className='system-error-detail';detail.textContent=error.message;waitWrap.append(detail);
+   if(requestAudio){const audioNote=document.createElement('p');audioNote.className='system-error-detail';audioNote.textContent='Голосовое сообщение осталось в поле вложений. Проверь интернет и нажми «Отправить» ещё раз.';waitWrap.append(audioNote)}
    if(!streamedText){
     const retry=document.createElement('button');retry.type='button';retry.className='secondary system-retry';retry.textContent='Повторить отправку';
     retry.onclick=()=>{waitWrap.remove();if(userWrap)userWrap.remove();$('prompt').value=message;resizeComposer();$('chatForm').requestSubmit()};
