@@ -2648,7 +2648,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 
 /* Attachment menu refresh: remove the always-visible native audio picker and
    present every supported source as one compact Liquid Glass popover. */
-#cameraInput,#galleryInput,#videoInput,#fileInput,#galleryMediaInput,#audioInput{display:none!important}
+#cameraInput,#galleryInput,#videoInput,#fileInput,#galleryMediaInput,#audioInput{position:fixed!important;left:0!important;top:0!important;width:1px!important;height:1px!important;max-width:1px!important;max-height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;clip-path:inset(50%)!important;white-space:nowrap!important;border:0!important;opacity:0!important;pointer-events:none!important}
 .composer-toolbar-compact{display:none!important}
 .composer-input-row{align-items:center!important;gap:7px!important}
 .composer .agent-picker{flex:0 0 auto!important;width:auto!important;min-width:0!important;max-width:132px!important}
