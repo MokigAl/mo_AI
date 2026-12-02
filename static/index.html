@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#08090d"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="moAI"><meta name="mobile-web-app-capable" content="yes"><meta name="application-name" content="moAI"><link rel="manifest" href="/static/manifest.webmanifest"><link rel="icon" type="image/svg+xml" href="/static/moai-icon.svg"><link rel="apple-touch-icon" href="/static/moai-icon.svg"><meta name="msapplication-TileColor" content="#000000"><title>moAI</title>
 <link rel="stylesheet" href="/static/moai-premium.css?v=38">
-<link rel="stylesheet" href="/static/chatgpt-ios-refresh.css?v=5"><script src="/static/mathjax-config.js?v=1" defer></script><script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+<link rel="stylesheet" href="/static/chatgpt-ios-refresh.css?v=5"><link rel="stylesheet" href="/static/minimal-chat.css?v=1"><script src="/static/mathjax-config.js?v=1" defer></script><script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
 </head><body>
 <div id="auth" class="center"><section class="auth glass"><div class="logo brand-logo"><img src="/static/moai-logo-light.svg" alt="moAI" class="brand-logo-light"><img src="/static/moai-logo-dark.svg" alt="" aria-hidden="true" class="brand-logo-dark"></div><p id="authDescription" data-i18n="authDescription">Твоя AI-платформа с Анной и Марком</p><div class="switch" role="tablist" aria-label="Способ входа"><button id="loginTab" class="secondary" type="button" role="tab" aria-selected="true" onclick="mode='login';tabs()" data-i18n="login">Войти</button><button id="regTab" class="secondary" type="button" role="tab" aria-selected="false" onclick="mode='register';tabs()" data-i18n="register">Создать аккаунт</button></div><form id="authForm"><label for="username" data-i18n="username">Логин</label><input id="username" autocomplete="username" minlength="3" maxlength="24" pattern="[A-Za-z0-9_]{3,24}" title="3–24 символа: латинские буквы, цифры и _" required placeholder="Твой логин"><label for="password" data-i18n="password">Пароль</label><input id="password" type="password" autocomplete="current-password" minlength="8" maxlength="128" required placeholder="Твой пароль"><button id="authBtn" style="width:100%" type="submit">Войти</button></form><div class="auth-language-field"><label for="registrationLanguage" data-i18n="language">Язык приложения</label><select id="registrationLanguage" aria-label="Язык приложения"></select></div><div id="authError" class="error" role="alert"></div><div class="small">Логин: латинские буквы, цифры и _. Не используй пароль от других сервисов.</div></section></div>
 <div id="app" class="app hidden"><div id="scrim" class="scrim" onclick="moAIExperience.Router.go('chat')"></div><aside id="sidebar" class="side glass ios-sidebar">
@@ -15,22 +15,18 @@
  <section class="ios-chat-section ios-pinned-section"><h3>Закреплено</h3><div id="pinnedChatList" class="ios-chat-list"></div></section>
  <section class="ios-chat-section ios-recent-section"><h3>Недавнее</h3><input id="chatSearch" class="chat-search ios-chat-search" placeholder="Поиск" aria-label="Поиск по истории чатов"><div id="chatList" class="chats ios-chat-list"></div></section>
  <div class="ios-sidebar-bottom"><button class="ios-new-chat" type="button" onclick="newChat()"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Чат</span></button><button class="ios-user-avatar" type="button" onclick="openProfile()" aria-label="Профиль пользователя">МО</button></div>
-</aside><main class="main"><header class="top chat-home-top">
-  <button id="openHistoryBtn" class="home-circle home-menu-button" type="button" onclick="openChatHistory()" title="История чатов" aria-label="Открыть историю чатов">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12M4 12h9M4 17h12" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/><circle cx="19" cy="7" r="3" fill="#3478f6"/></svg>
+</aside><main class="main"><header class="top chat-home-top minimal-header">
+  <button class="minimal-brand" type="button" id="minimalBrandButton" aria-haspopup="true" aria-expanded="false" aria-controls="minimalBrandMenu">
+    <span class="minimal-brand-mark" aria-hidden="true"><svg viewBox="0 0 64 64"><rect x="9" y="9" width="18" height="18" rx="6"/><rect x="37" y="9" width="18" height="18" rx="6"/><rect x="9" y="37" width="18" height="18" rx="6"/><rect x="37" y="37" width="18" height="18" rx="6"/></svg><i></i></span><span>moAI</span>
   </button>
-  <button class="home-refresh-button" type="button" onclick="loadChats()" aria-label="Обновить">
-    <span class="home-sparkle" aria-hidden="true">✦</span><span>Обновить</span>
-  </button>
-  <button class="home-circle home-new-chat-button" type="button" onclick="newChat()" aria-label="Новый чат" title="Новый чат">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18.5 4 20l.8-3.8A8.5 8.5 0 1 1 8 19" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/><path d="M9 10h6M9 14h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-  </button>
+  <div id="minimalBrandMenu" class="minimal-brand-menu hidden" role="menu">
+    <button type="button" role="menuitem" onclick="newChat()">Новый чат</button>
+    <button type="button" role="menuitem" onclick="openChatHistory()">История чатов</button>
+    <button type="button" role="menuitem" onclick="openFullSettings()">Настройки</button>
+    <button type="button" role="menuitem" onclick="logout()">Выйти из аккаунта</button>
+  </div>
   <b id="chatTitle" class="visually-hidden" data-i18n="newChat">Новый чат</b>
-</header><section id="messages" class="messages" aria-live="polite"><div class="welcome home-welcome"><div class="home-quick-actions" aria-label="Быстрые действия">
-<button type="button" class="home-quick-action" data-prompt="Создай изображение или стикер: "><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="m21 15-5-5L5 21"/></svg><span>Создать изображение или стикер</span></button>
-<button type="button" class="home-quick-action" data-prompt=""><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"/></svg><span>Напиши или отредактируй</span></button>
-<button type="button" class="home-quick-action" data-prompt="Найди информацию в интернете по теме: "><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg><span>Искать в интернете</span></button>
-</div></div></section><div id="imagePreview" class="image-preview hidden" aria-live="polite"></div><form id="chatForm" class="composer">
+</header><section id="messages" class="messages" aria-live="polite"></section><div id="imagePreview" class="image-preview hidden" aria-live="polite"></div><form id="chatForm" class="composer">
   <input id="cameraInput" type="file" accept="image/*" capture="environment" aria-label="Сделать фото"><input id="audioInput" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.webm,.aac" aria-label="Добавить аудиофайл">
   <input id="galleryInput" type="file" accept="image/*" multiple aria-label="Выбрать фотографии"><input id="videoInput" type="file" accept="video/*" aria-label="Выбрать видео">
   <input id="fileInput" class="visually-hidden" type="file" accept=".pdf,.docx,.txt,.md,.csv,.json,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,application/json" aria-label="Выбрать файл" data-i18n-aria-label="files">
@@ -48,7 +44,7 @@
         <button type="button" role="menuitem" data-media-action="record-audio"><span class="media-menu-icon"><svg class="media-menu-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3m-4 0h8"/></svg></span><span>Записать аудио</span></button>
       </div>
     </div>
-    <div class="agent-picker">
+    <div class="agent-picker minimal-agent-picker">
       <button id="agentBadge" class="agent-picker-button" aria-describedby="composerAgentCaption" type="button" aria-haspopup="true" aria-expanded="false" aria-label="Выбрать агента" data-i18n-aria-label="agentMenuLabel" onclick="toggleAgentMenu()"><svg class="icon-svg" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="4"/><path d="M12 3v4M8 13h.01M16 13h.01M9 17h6"/></svg><span class="agent-picker-name">Анна</span><span class="agent-picker-dot"></span><span class="agent-picker-chevron" aria-hidden="true">⌄</span></button><span id="composerAgentCaption" class="visually-hidden" aria-live="polite">Анна · фото, видео и файлы</span>
       <div id="agentMenu" class="agent-menu hidden" role="radiogroup" aria-label="Выбери ИИ-агента" data-i18n-aria-label="agentMenuLabel"><button type="button" role="radio" aria-checked="true" data-agent="anna" onclick="selectAgent('anna')"><span class="agent-option-title">Анна</span><small data-i18n="agentAnnaDescription">Главный агент · сложные задачи, фото и видео</small><span class="agent-option-status" data-i18n="agentAnnaStatus">Выбрана</span></button><button type="button" role="radio" aria-checked="false" data-agent="mark" onclick="selectAgent('mark')"><span class="agent-option-title">Марк</span><small data-i18n="agentMarkDescription">Повседневные задачи, быстрые ответы и анализ фото</small><span class="agent-option-status" data-i18n="agentMarkStatus">Выбрать</span></button></div>
     </div>
@@ -56,7 +52,8 @@
     <button id="voiceBtn" type="button" title="Голосовой ввод" aria-label="Голосовой ввод" data-i18n-title="voiceInput" data-i18n-aria-label="voiceInput"></button>
     <button id="sendBtn" type="submit" aria-label="Отправить сообщение" title="Отправить сообщение" data-i18n-title="sendMessage" data-i18n-aria-label="sendMessage"></button>
   </div>
-</form></main></div>
+</form>
+<button id="studyModeButton" class="minimal-study-button" type="button" aria-label="Режим обучения" aria-pressed="false" title="Учёба / Обучение"><svg viewBox="0 0 32 32" aria-hidden="true"><path d="m2.5 11.5 13.5-7 13.5 7-13.5 7-13.5-7Z"/><path d="M8 14.5v7c4.5 4 11.5 4 16 0v-7M29.5 12v9"/></svg></button></main></div>
 
 <div id="memoryOverlay" class="memory-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="memoryTitle" onclick="if(event.target===this)closeMemory()">
   <section class="memory-panel glass">
