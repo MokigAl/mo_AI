@@ -69,6 +69,18 @@ def test_auto_response_language_is_detected_from_message_not_ui_locale():
         {"interface_language": "ru", "response_language": "auto"},
         "Hello, how are you today?",
     ) == "en"
+    assert main.resolve_response_language(
+        {"interface_language": "en", "response_language": "auto"},
+        "Hola, ¿cómo estás hoy?",
+    ) == "es"
+    assert main.resolve_response_language(
+        {"interface_language": "en", "response_language": "auto"},
+        "Привіт, як справи?",
+    ) == "uk"
+    assert main.resolve_response_language(
+        {"interface_language": "en", "response_language": "auto"},
+        "Добры дзень, як справы?",
+    ) == "be"
 
 
 def test_automatic_language_option_is_refreshed_when_locale_changes():
