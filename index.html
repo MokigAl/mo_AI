@@ -229,9 +229,9 @@ if(SpeechRecognition){
   recognition.onstart=()=>{setMicState(true);toast("Слушаю… Говори по-русски")};
   recognition.onresult=e=>{
     let finalText="",interimText="";
-    for(let i=e.resultIndex;i<e.results.length;i++){
+    for(let i=0;i<e.results.length;i++){
       const part=e.results[i][0].transcript;
-      if(e.results[i].isFinal)finalText+=part;else interimText+=part;
+      if(e.results[i].isFinal)finalText+=part+" ";else interimText+=part;
     }
     const spoken=(finalText+interimText).trim();
     inp.value=[micBase,spoken].filter(Boolean).join(micBase&&spoken?" ":"");
