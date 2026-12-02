@@ -291,7 +291,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: { agent: savedAgent, theme: 'dark' } }) });
     } else {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        theme: 'dark', agent: 'anna', response_tone: 'natural', explanation_level: 'normal',
+        theme: 'dark', agent: savedAgent || 'anna', response_tone: 'natural', explanation_level: 'normal',
         nickname: '', about: '', custom_instructions: '', response_style: 'friendly',
         response_length: 'balanced', use_emojis: true, proactive: true,
         web_search_enabled: true, onboarding_completed: true
