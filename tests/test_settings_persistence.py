@@ -44,6 +44,11 @@ def test_personalization_settings_survive_logout_and_login(client):
         "use_emojis": False,
         "proactive": False,
         "web_search_enabled": False,
+        "important_alerts_enabled": False,
+        "emergency_assistance_enabled": False,
+        "location_enabled": True,
+        "location_lat": 54.18,
+        "location_lon": 45.17,
         "theme": "light",
         "interface_language": "ru",
         "response_language": "en",
@@ -83,3 +88,39 @@ def test_settings_patch_rejects_invalid_theme_and_language(client):
     assert registered.status_code == 200
     assert client.patch("/api/settings", headers=same_origin(), json={"theme": "neon"}).status_code == 422
     assert client.patch("/api/settings", headers=same_origin(), json={"response_language": "not-a-language"}).status_code == 422
+
+
+
+def test_memory_and_emergency_notification_preferences_persist(client):
+    username = "settings_extra"
+    password = "strong-password-123"
+    registered = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": username, "password": password, "turnstile_token": "test-token"},
+    )
+    assert registered.status_code == 200
+
+    memory = client.patch("/api/memory/settings", headers=same_origin(), json={"enabled": False})
+    assert memory.status_code == 200
+    assert memory.json()["enabled"] is False
+
+    region = next(iter(main.REGION_CATALOG))
+    alerts = client.patch(
+        "/api/emergency/settings",
+        headers=same_origin(),
+        json={"region": region, "notifications_enabled": True},
+    )
+    assert alerts.status_code == 200
+
+    client.post("/api/logout", headers=same_origin())
+    logged_in = client.post(
+        "/api/login",
+        headers=same_origin(),
+        json={"username": username, "password": password},
+    )
+    assert logged_in.status_code == 200
+    assert client.get("/api/memory").json()["enabled"] is False
+    restored = client.get("/api/settings").json()
+    assert restored["emergency_region"] == region
+    assert restored["emergency_notifications_enabled"] is True
