@@ -328,7 +328,7 @@ def test_all_31_locales_have_complete_settings_memory_and_emergency_catalogs():
 
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
     ui_keys = json.loads(re.search(r"const completedUiKeys=(\[.*?\]);", source, re.S).group(1))
-    emergency_keys = json.loads(re.search(r"const emergencyKeys=(\[.*?\]);", source, re.S).group(1))
+    emergency_keys = json.loads(re.search(r"const emergencyCenterKeys=(\[.*?\]);", source, re.S).group(1))
     ui_packs = {}
     for match in re.finditer(r"const completedUiPacks\d*=(\{.*?\});", source, re.S):
         ui_packs.update(json.loads(match.group(1)))
