@@ -405,10 +405,10 @@ def test_localization_asset_and_service_worker_cache_versions_are_current():
     html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
     worker = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
     workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-    assert "/static/i18n.js?v=17" in html
-    assert "/static/app.js?v=90" in html
-    assert "moai-static-v51" in worker
-    assert "moai-static-v51" in workflow
+    assert "/static/i18n.js?v=18" in html
+    assert "/static/app.js?v=91" in html
+    assert "moai-static-v52" in worker
+    assert "moai-static-v52" in workflow
 
 
 def test_auto_response_language_detects_more_supported_languages():
@@ -467,3 +467,13 @@ def test_unmapped_backend_errors_fall_back_to_the_selected_locale():
     assert len(labels) == 31
     assert all(isinstance(value, str) and value.strip() for value in labels.values())
     assert "genericErrorLabels[current]" in source
+
+
+def test_location_enabled_status_has_all_supported_locales():
+    import json
+    import re
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    labels = json.loads(re.search(r"const locationOnLabels=(\{.*?\});", source, re.S).group(1))
+    assert len(labels) == 31
+    assert all(isinstance(value, str) and value.strip() for value in labels.values())
