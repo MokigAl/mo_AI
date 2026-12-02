@@ -360,3 +360,51 @@ def test_common_server_errors_have_translations_for_all_additional_locales():
     assert len(packs) == 27
     assert all(len(values) == 7 for values in packs.values())
     assert all(all(isinstance(value, str) and value.strip() for value in values) for values in packs.values())
+
+
+def test_all_31_locales_cover_remaining_static_ui_and_accessibility_copy():
+    import json
+    import re
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    static_keys = json.loads(re.search(r"const staticUiKeys=(\[.*?\]);", source, re.S).group(1))
+    extra_keys = json.loads(re.search(r"const extraStaticKeys=(\[.*?\]);", source, re.S).group(1))
+    static_packs = {}
+    for match in re.finditer(r"const staticUiPacks\d*=(\{.*?\});", source, re.S):
+        static_packs.update(json.loads(match.group(1)))
+    extra_packs = {}
+    for match in re.finditer(r"const extraStaticPacks\d*=(\{.*?\});", source, re.S):
+        extra_packs.update(json.loads(match.group(1)))
+    expected = {
+        "ru", "en", "zh-CN", "be", "es", "fr", "de", "pt", "ja", "ko",
+        "ar", "hi", "tr", "it", "pl", "uk", "kk", "uz", "az", "nl",
+        "sv", "da", "fi", "no", "cs", "ro", "el", "he", "id", "th", "vi",
+    }
+    assert set(static_packs) == expected
+    assert set(extra_packs) == expected
+    assert len(static_keys) == 41
+    assert len(extra_keys) == 14
+    for locale in expected:
+        assert len(static_packs[locale]) == len(static_keys)
+        assert len(extra_packs[locale]) == len(extra_keys)
+        assert all(isinstance(value, str) and value.strip() for value in static_packs[locale])
+        assert all(isinstance(value, str) and value.strip() for value in extra_packs[locale])
+
+    tags = re.findall(r"<[^>]+>", html)
+    for tag in tags:
+        if re.search(r'placeholder="[^"]*[А-Яа-яЁё]', tag):
+            assert "data-i18n-placeholder=" in tag, tag
+        if re.search(r'title="[^"]*[А-Яа-яЁё]', tag):
+            assert "data-i18n-title=" in tag, tag
+        if re.search(r'aria-label="[^"]*[А-Яа-яЁё]', tag):
+            assert "data-i18n-aria-label=" in tag, tag
+
+
+def test_localization_asset_and_service_worker_cache_versions_are_current():
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    worker = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
+    workflow = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "/static/i18n.js?v=16" in html
+    assert "moai-static-v50" in worker
+    assert "moai-static-v50" in workflow
