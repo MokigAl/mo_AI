@@ -4,13 +4,16 @@
  const escapeHtml=value=>String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
  const safeUrl=value=>{try{const url=new URL(value);return /^https?:$/.test(url.protocol)?url.href:null}catch{return null}};
  function inlineMarkdown(value){
-  let text=escapeHtml(value);
+  const mathTokens=[];
+  let protectedSource=String(value??'').replace(/\\\\\\(([\\s\\S]+?)\\\\\\)|\\$([^$\\n]+)\\$/g,(match,latexParen,latexDollar)=>{const latex=latexParen??latexDollar;const token='MOAIMATHINLINE'+mathTokens.length+'TOKEN';mathTokens.push('<span class="math-inline">\\\\('+escapeHtml(latex.trim())+'\\\\)</span>');return token});
+  let text=escapeHtml(protectedSource);
   text=text.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g,(match,alt,url)=>{const safe=safeUrl(url);return safe?'<img src="'+escapeHtml(safe)+'" alt="'+alt+'" loading="lazy">':alt});
   text=text.replace(/\[(?:video|видео)\]\((https?:\/\/[^)\s]+)\)/gi,(match,url)=>{const safe=safeUrl(url);if(!safe)return match;return /\.(mp4|webm|mov|m4v|ogv)(?:$|[?#])/i.test(safe)?'<video class="shared-video" controls playsinline preload="metadata"><source src="'+escapeHtml(safe)+'"></video>':'<a href="'+escapeHtml(safe)+'" target="_blank" rel="noopener noreferrer">Открыть видео</a>'});
   text=text.replace(/\[(?:audio|music|музыка|аудио)\]\((https?:\/\/[^)\s]+)\)/gi,(match,url)=>{const safe=safeUrl(url);if(!safe)return match;return /\.(mp3|m4a|aac|wav|ogg|flac)(?:$|[?#])/i.test(safe)?'<audio class="shared-audio" controls preload="metadata"><source src="'+escapeHtml(safe)+'"></audio>':'<a href="'+escapeHtml(safe)+'" target="_blank" rel="noopener noreferrer">Открыть аудио</a>'});
   text=text.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g,(match,label,url)=>{const safe=safeUrl(url);return safe?'<a href="'+escapeHtml(safe)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>':label});
   text=text.replace(/`([^`\n]+)`/g,'<code>$1</code>');
   text=text.replace(/\*\*(.+?)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<em>$2</em>').replace(/~~(.+?)~~/g,'<del>$1</del>');
+  mathTokens.forEach((html,index)=>{text=text.replace('MOAIMATHINLINE'+index+'TOKEN',html)});
   return text;
  }
  function parseTable(lines,start){
@@ -26,6 +29,8 @@
   const lines=String(source??'').replace(/\r\n?/g,'\n').split('\n'),out=[];let i=0;
   while(i<lines.length){
    const line=lines[i];
+   const displayStart=line.trim()==='\\\\['||line.trim()==='$';
+   if(displayStart){const closing=line.trim()==='\\\\['?'\\\\]':'$',formula=[];i++;while(i<lines.length&&lines[i].trim()!==closing)formula.push(lines[i++]);if(i<lines.length)i++;out.push('<div class="math-display"><span>\\\\['+escapeHtml(formula.join('\\n'))+'\\\\]</span></div>');continue}
    if(!line.trim()){i++;continue}
    const fence=line.match(/^\s*```\s*([\w.+-]*)\s*$/);
    if(fence){const lang=fence[1],code=[];i++;while(i<lines.length&&!/^\s*```\s*$/.test(lines[i]))code.push(lines[i++]);if(i<lines.length)i++;out.push('<pre><code'+(lang?' class="language-'+escapeHtml(lang)+'"':'')+'>'+escapeHtml(code.join('\n'))+'</code></pre>');continue}
@@ -54,6 +59,7 @@
  }
  function enhanceCodeBlocks(root){
   if(!root?.querySelectorAll)return;
+  if(window.MathJax?.typesetPromise){try{window.MathJax.typesetClear?.([root]);window.MathJax.typesetPromise([root]).catch(error=>console.warn('Math rendering unavailable',error))}catch(error){console.warn('Math rendering unavailable',error)}}
   root.querySelectorAll('pre').forEach(pre=>{if(pre.dataset.enhanced==='1')return;const code=pre.querySelector('code');if(!code)return;pre.dataset.enhanced='1';const match=(code.className||'').match(/language-([\w.+-]+)/),language=match?match[1]:'';const raw=code.textContent||'';if(language)code.innerHTML=highlightCode(raw,language);const copy=document.createElement('button');copy.type='button';copy.className='code-copy';copy.textContent='Копировать';copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(raw);copy.textContent='Скопировано'}catch{copy.textContent='Не удалось скопировать'}setTimeout(()=>{copy.textContent='Копировать'},1500)});pre.append(copy)});
  }
  function streamAssistantMessage(wrap,content){
