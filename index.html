@@ -24,7 +24,11 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .a{align-self:flex-start}
 footer{padding:8px 12px 14px}
 #study{width:52px;height:52px;margin-bottom:10px}
-#mic.on{box-shadow:0 0 0 2px var(--ac)}
+#mic.on{background:var(--ac);box-shadow:0 0 0 4px rgba(10,132,255,.2)}
+#mic:disabled{opacity:.5;cursor:default}
+@keyframes micPulse{50%{box-shadow:0 0 0 7px rgba(10,132,255,.12)}}
+#mic.on{animation:micPulse 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){#mic.on{animation:none}}
 .bar{display:flex;align-items:center;gap:8px;background:var(--bar);border-radius:999px;padding:6px}
 .sm{width:44px;height:44px;border-radius:50%;background:var(--in);display:grid;place-items:center;flex:none}
 #inp{flex:1;min-width:0;background:transparent;border:0;color:var(--tx);font:inherit;font-size:17px;padding:8px 4px}
@@ -152,6 +156,7 @@ inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
 send.addEventListener("click",go);
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(b)});
 async function go(){
+  stopVoice();
   const t=inp.value.trim();if((!t&&!att)||busy||!U)return;
   const c=S.cur,A=att;busy=true;inp.value="";att=null;showAtt();
   const shown=(A?"📎 "+A.name+(t?"\n":""):"")+t,extra=A&&A.text?"Содержимое файла «"+A.name+"»:\n"+A.text+"\n\n":"";
@@ -206,7 +211,48 @@ function pick(e){const f=e.target.files[0];e.target.value="";if(!f)return;if(S.a
   f.text().then(t=>{att={name:f.name,text:t.slice(0,30000)};showAtt()}).catch(()=>toast("Не удалось прочитать файл"))}
 renderAttachments();
 ["#fImg","#fCam","#fDoc"].forEach(s=>$(s).addEventListener("change",pick));
-$("#mic").onclick=()=>toast("Голосовой ввод появится позже");
+/* голосовой ввод */
+let recognition=null,listening=false,micBase="";
+const mic=$("#mic");
+const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+function setMicState(on){
+  listening=on;mic.classList.toggle("on",on);mic.setAttribute("aria-pressed",String(on));
+  mic.setAttribute("aria-label",on?"Остановить голосовой ввод":"Голосовой ввод");
+  mic.title=on?"Остановить запись":"Голосовой ввод";
+}
+function stopVoice(){
+  if(recognition&&listening){try{recognition.stop()}catch(e){}}
+}
+if(SpeechRecognition){
+  recognition=new SpeechRecognition();
+  recognition.lang="ru-RU";recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  recognition.onstart=()=>{setMicState(true);toast("Слушаю… Говори по-русски")};
+  recognition.onresult=e=>{
+    let finalText="",interimText="";
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const part=e.results[i][0].transcript;
+      if(e.results[i].isFinal)finalText+=part;else interimText+=part;
+    }
+    const spoken=(finalText+interimText).trim();
+    inp.value=[micBase,spoken].filter(Boolean).join(micBase&&spoken?" ":"");
+    upd();
+  };
+  recognition.onerror=e=>{
+    setMicState(false);
+    const messages={ "not-allowed":"Разреши доступ к микрофону в настройках браузера.","service-not-allowed":"Голосовой ввод заблокирован браузером.","no-speech":"Речь не распознана. Попробуй ещё раз.","audio-capture":"Микрофон не найден.","network":"Проблема с интернетом при распознавании." };
+    if(e.error!=="aborted")toast(messages[e.error]||"Не удалось распознать речь. Попробуй ещё раз.");
+  };
+  recognition.onend=()=>setMicState(false);
+  mic.onclick=()=>{
+    if(listening){stopVoice();return}
+    if(!window.isSecureContext){toast("Голосовой ввод работает только на защищённом HTTPS-сайте.");return}
+    micBase=inp.value.trim();
+    try{recognition.start()}catch(e){toast("Голосовой ввод уже запускается. Подожди немного.")}
+  };
+}else{
+  mic.onclick=()=>toast("Этот браузер не поддерживает голосовой ввод. Открой moAI в Safari или Chrome и проверь обновления браузера.");
+}
+
 </script>
 </body>
 </html>
