@@ -170,6 +170,8 @@ def test_personalization_is_injected_into_both_agent_prompts(client, monkeypatch
         assert "Предпочитаемый стиль: профессиональный и деловой." in system
         assert "Длина ответов: кратко и по делу." in system
         assert "Формат сообщений: структурированные разделы" in system
+        assert "Формат ответа по настройке: используй ясные разделы, списки и таблицы" in system
+        assert "ПРИОРИТЕТ НАСТРОЕК ПОЛЬЗОВАТЕЛЯ" in system
         assert "Формальность: 80/100." in system
         assert "прямой и лаконичный" in system
         assert "профессиональную терминологию и глубокие технические детали" in system
