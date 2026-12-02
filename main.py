@@ -927,11 +927,21 @@ def resolve_response_language(preferences, message):
     return detect_message_language(message, fallback)
 
 
+def transcription_provider_config():
+    if TRANSCRIPTION_BASE_URL and TRANSCRIPTION_MODEL:
+        return TRANSCRIPTION_BASE_URL, TRANSCRIPTION_API_KEY, TRANSCRIPTION_MODEL
+    model_host = (urlsplit(MODEL_BASE_URL).hostname or "").lower()
+    if model_host == "api.groq.com" and MODEL_API_KEY:
+        return MODEL_BASE_URL.rstrip("/"), MODEL_API_KEY, "whisper-large-v3-turbo"
+    return "", "", ""
+
+
 async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name="voice-message.webm"):
-    if not TRANSCRIPTION_BASE_URL or not TRANSCRIPTION_MODEL:
+    transcription_base_url, transcription_api_key, transcription_model = transcription_provider_config()
+    if not transcription_base_url or not transcription_model:
         raise HTTPException(
             status_code=503,
-            detail="Распознавание аудио пока не настроено. Администратору нужно подключить TRANSCRIPTION_BASE_URL и TRANSCRIPTION_MODEL.",
+            detail="Распознавание аудио не настроено. Подключи Groq или укажи TRANSCRIPTION_BASE_URL и TRANSCRIPTION_MODEL.",
         )
     match = re.fullmatch(r"data:(audio/[a-zA-Z0-9.+-]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/]+={0,2})", audio_data or "")
     if not match:
@@ -946,13 +956,13 @@ async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name=
     if not raw or len(raw) > 18 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Аудиозапись должна быть не больше 18 МБ.")
     filename = Path(str(audio_name or "voice-message")).name[:100]
-    headers = {"Authorization": f"Bearer {TRANSCRIPTION_API_KEY}"} if TRANSCRIPTION_API_KEY else {}
+    headers = {"Authorization": f"Bearer {transcription_api_key}"} if transcription_api_key else {}
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
             response = await client.post(
-                TRANSCRIPTION_BASE_URL + "/audio/transcriptions",
+                transcription_base_url + "/audio/transcriptions",
                 headers=headers,
-                data={"model": TRANSCRIPTION_MODEL},
+                data={"model": transcription_model},
                 files={"file": (filename, raw, mime)},
             )
             response.raise_for_status()
