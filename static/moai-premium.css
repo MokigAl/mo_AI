@@ -209,7 +209,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 :root[data-agent=anna] .agent-badge{background:linear-gradient(110deg,rgba(10,132,255,.20),rgba(0,102,204,.16));color:#69B4FF;border-color:rgba(10,132,255,.32)}
 .photo-action{display:none!important;flex:none;border:1px solid var(--line);border-radius:14px;background:var(--tint);color:var(--accent)}
 :root[data-agent=anna] .photo-action{display:grid!important}
-:root[data-agent=anna] #voiceBtn{display:none}
 .photo-action .icon-svg{width:20px;height:20px}
 #cameraInput,#galleryInput{display:none!important}
 .image-preview{width:min(calc(100% - 32px),830px);margin:0 auto 8px;display:flex;align-items:center;gap:9px;overflow-x:auto;padding:5px 2px}
