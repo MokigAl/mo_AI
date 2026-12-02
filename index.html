@@ -54,7 +54,7 @@ footer{padding:8px 12px 14px}
 @media (prefers-reduced-motion:reduce){#mic.on{animation:none}}
 .bar{display:flex;align-items:center;gap:8px;background:var(--bar);border-radius:999px;padding:6px}
 .sm{width:44px;height:44px;border-radius:50%;background:var(--in);display:grid;place-items:center;flex:none}
-#inp{flex:1;min-width:0;background:transparent;border:0;color:var(--tx);font:inherit;font-size:17px;padding:8px 4px}
+#input-wrap{position:relative;flex:1;min-width:0;overflow:hidden;height:42px;display:flex;align-items:center}\n#inp,#input-preview{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:8px 4px;font:inherit;font-size:17px;line-height:26px;letter-spacing:normal;white-space:pre;overflow:hidden;box-sizing:border-box}\n#inp{z-index:2;background:transparent;border:0;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--tx);outline:none}\n#inp::placeholder{color:var(--mut);-webkit-text-fill-color:var(--mut);opacity:1}\n#inp::selection{background:rgba(10,132,255,.32)}\n#input-preview{z-index:1;pointer-events:none;color:var(--tx);transform:translateX(0);will-change:transform}\n#input-preview .typed-link{color:var(--ac);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ac) 55%,transparent);text-decoration-thickness:1px;text-underline-offset:3px}
 #inp::placeholder{color:var(--mut)}
 #send{background:#fff;opacity:.45;transition:opacity .15s}
 #send.ready{opacity:1}
@@ -111,7 +111,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <div id="att"></div>
   <div class="bar">
     <button class="sm" id="plus" aria-label="Добавить"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button>
-    <input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение">
+    <div id="input-wrap"><div id="input-preview" aria-hidden="true"></div><input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение"></div>
     <button class="sm" id="mic" aria-label="Голосовой ввод"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
     <button class="sm" id="send" aria-label="Отправить"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 3L3 10.5l7 3 3 7z"/><path d="M21 3L10 13.5"/></svg></button>
   </div>
@@ -146,7 +146,7 @@ let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am");
 const fresh=()=>({id:null,title:"Новый чат",msgs:[],agent:S.agent});
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),2600)}
-const upd=()=>send.classList.toggle("ready",!!(inp.value.trim()||att));
+const upd=()=>{send.classList.toggle("ready",!!(inp.value.trim()||att));renderInputPreview()};
 function ratingKey(index){return "moai_rating:"+U.id+":"+(S.cur.id||"draft")+":"+index}
 function addAnswerTools(d,m,index){
   if(m.role!=="assistant"||!m.content)return;
@@ -212,7 +212,7 @@ function formatAnswer(content,root){
   }
   flushP();flushList();flushQ();
 }
-function bubble(m,index){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");if(m.role==="assistant")formatAnswer(m.content,d);else d.textContent=m.content;addAnswerTools(d,m,index);chatEl.appendChild(d)}
+function appendLinkedText(text,parent,compact=false){\n  const re=/(https?:\\/\\/[^\\s<]+|www\\.[^\\s<]+)/gi;let last=0,match;\n  while((match=re.exec(text))){let raw=match[0],url=raw.replace(/[.,!?;:]+$/,"");if(match.index>last)parent.appendChild(document.createTextNode(text.slice(last,match.index)));\n    const a=document.createElement("a");a.className=compact?"md-link typed-link":"md-link";let href=url.startsWith("www.")?"https://"+url:url;try{const parsed=new URL(href);a.href=parsed.href;a.textContent=compact?url:parsed.hostname.replace(/^www\\./i,"")}catch(e){a.href=href;a.textContent=compact?url:url}\n    a.target="_blank";a.rel="noopener noreferrer";parent.appendChild(a);const tail=raw.slice(url.length);if(tail)parent.appendChild(document.createTextNode(tail));last=re.lastIndex;\n  }if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));\n}\nfunction renderInputPreview(){const preview=$("#input-preview"),value=inp.value;preview.replaceChildren();appendLinkedText(value,preview,true);preview.style.transform="translateX("+(-inp.scrollLeft)+"px)"}\nfunction bubble(m,index){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");if(m.role==="assistant")formatAnswer(m.content,d);else appendLinkedText(m.content,d,false);addAnswerTools(d,m,index);chatEl.appendChild(d)}
 function render(){chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
@@ -241,7 +241,7 @@ async function boot(){
   $("#auth").classList.remove("show");renderAttachments();render();
 }
 /* чат */
-inp.addEventListener("input",upd);
+inp.addEventListener("input",upd);\ninp.addEventListener("scroll",renderInputPreview);
 inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
 send.addEventListener("click",go);
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(b)});
