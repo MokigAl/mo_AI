@@ -455,3 +455,14 @@ def test_runtime_messages_are_localized_in_all_31_languages():
         assert len(packs[locale]) == len(keys)
         assert all(isinstance(value, str) and value.strip() for value in packs[locale])
         assert labels[locale].strip()
+
+
+def test_unmapped_backend_errors_fall_back_to_the_selected_locale():
+    import json
+    import re
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    labels = json.loads(re.search(r"const genericErrorLabels=(\{.*?\});", source, re.S).group(1))
+    assert len(labels) == 31
+    assert all(isinstance(value, str) and value.strip() for value in labels.values())
+    assert "genericErrorLabels[current]" in source
