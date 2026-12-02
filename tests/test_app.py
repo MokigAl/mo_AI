@@ -1127,7 +1127,9 @@ def test_video_analysis_is_anna_only_and_frame_based():
     assert "MARK_VISION_MODEL" in (root / "main.py").read_text(encoding="utf-8")
     assert 'id="fileInput"' in html
     assert 'id="videoBtn"' not in html
-    assert 'id="videoInput"' not in html
+    assert 'id="videoInput"' in html
+    assert "videoInput.disabled=a==='mark'" in js
+    assert "videoAction.hidden=a==='mark'" in js
 
 
 def test_anna_falls_back_to_zai_when_gemini_rejects_image_payload(monkeypatch):

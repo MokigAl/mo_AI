@@ -293,7 +293,7 @@ def test_history_media_and_agent_menu_are_localized_for_all_languages():
     keys = json.loads(keys_match.group(1))
     packs = json.loads(packs_match.group(1))
     assert len(packs) == 31
-    assert len(keys) == 16
+    assert len(keys) == 17
     assert all(len(values) == len(keys) for values in packs.values())
     for key in keys:
         assert f'data-i18n="{key}"' in html or f'data-i18n-aria-label="{key}"' in html or f'data-i18n-title="{key}"' in html

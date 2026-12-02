@@ -291,7 +291,7 @@ test('agent switcher persists selection and keeps all media exclusive to Anna', 
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ settings: { agent: savedAgent, theme: 'dark' } }) });
     } else {
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
-        theme: 'dark', agent: 'anna', response_tone: 'natural', explanation_level: 'normal',
+        theme: 'dark', agent: savedAgent || 'anna', response_tone: 'natural', explanation_level: 'normal',
         nickname: '', about: '', custom_instructions: '', response_style: 'friendly',
         response_length: 'balanced', use_emojis: true, proactive: true,
         web_search_enabled: true, onboarding_completed: true
@@ -352,15 +352,16 @@ test('chat history remains accessible without a Gallery dock destination', async
 });
 
 test('composer has a compact plus menu and supports text files', async ({ page }) => {
-  await expect(page.locator('.composer-toolbar #agentBadge')).toBeVisible();
+  await expect(page.locator('.composer-input-row #agentBadge')).toBeVisible();
   await expect(page.locator('.composer-input-row #photoAttachBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #prompt')).toBeVisible();
   await expect(page.locator('.composer-input-row #voiceBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #sendBtn')).toBeVisible();
   await page.locator('#photoAttachBtn').click();
-  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(4);
+  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(5);
   await expect(page.locator('#mediaMenu')).toContainText(/Камера|Camera/);
   await expect(page.locator('#mediaMenu')).toContainText(/Фотографии|Photos/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Видео|Video/);
   await expect(page.locator('#mediaMenu')).toContainText(/Файлы|Files/);
   await expect(page.locator('#mediaMenu')).toContainText(/Аудио|Audio/);
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
@@ -384,7 +385,8 @@ test('attachment menu gives Mark photos only and Anna full media access', async 
   await page.locator('#photoAttachBtn').click();
   await page.locator('#agentBadge').click();
   await page.locator('#agentMenu [data-agent="anna"]').click();
-  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', /video/);
+  await expect(page.locator('#videoInput')).toHaveAttribute('accept', 'video/*');
+  await expect(page.locator('#videoInput')).toBeEnabled();
   await expect(page.locator('#fileInput')).toBeEnabled();
   await page.locator('#photoAttachBtn').click();
   await expect(page.locator('#mediaMenu')).toBeVisible();
