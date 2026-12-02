@@ -352,7 +352,7 @@ test('chat history remains accessible without a Gallery dock destination', async
 });
 
 test('composer has a compact plus menu and supports text files', async ({ page }) => {
-  await expect(page.locator('.composer-toolbar #agentBadge')).toBeVisible();
+  await expect(page.locator('.composer-input-row #agentBadge')).toBeVisible();
   await expect(page.locator('.composer-input-row #photoAttachBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #prompt')).toBeVisible();
   await expect(page.locator('.composer-input-row #voiceBtn')).toBeVisible();
@@ -384,7 +384,8 @@ test('attachment menu gives Mark photos only and Anna full media access', async 
   await page.locator('#photoAttachBtn').click();
   await page.locator('#agentBadge').click();
   await page.locator('#agentMenu [data-agent="anna"]').click();
-  await expect(page.locator('#galleryInput')).toHaveAttribute('accept', /video/);
+  await expect(page.locator('#videoInput')).toHaveAttribute('accept', 'video/*');
+  await expect(page.locator('#videoInput')).toBeEnabled();
   await expect(page.locator('#fileInput')).toBeEnabled();
   await page.locator('#photoAttachBtn').click();
   await expect(page.locator('#mediaMenu')).toBeVisible();
