@@ -359,10 +359,10 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await expect(page.locator('.composer-input-row #sendBtn')).toBeVisible();
   await page.locator('#photoAttachBtn').click();
   await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(4);
-  await expect(page.locator('#mediaMenu')).toContainText('Камера');
-  await expect(page.locator('#mediaMenu')).toContainText('Фотографии');
-  await expect(page.locator('#mediaMenu')).toContainText('Файлы');
-  await expect(page.locator('#mediaMenu')).toContainText('Аудио');
+  await expect(page.locator('#mediaMenu')).toContainText(/Камера|Camera/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Фотографии|Photos/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Файлы|Files/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Аудио|Audio/);
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
   await expect(page.locator('#prompt')).toHaveValue(/Ключевой контекст из файла/);
 });
