@@ -2640,3 +2640,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
 @media(prefers-reduced-transparency:reduce){
   .main>.top,.lg-dock{backdrop-filter:none;-webkit-backdrop-filter:none;background:var(--solid)}
 }
+
+
+/* Override the legacy ID-specific dock offset on compact screens. */
+@media(max-width:760px){#liquidGlassDock{bottom:calc(2px + env(safe-area-inset-bottom,0px))!important}}
