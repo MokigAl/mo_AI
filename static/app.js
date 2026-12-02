@@ -635,7 +635,7 @@ async function handleAudioSelection(event){
  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
  try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
-let dictationActive=false,dictationFinalText='',dictationBaseText='',dictationRestartTimer=null,dictationFailure=null,dictationRecorder=null,dictationStream=null,dictationChunks=[],dictationDiscardOnStop=false;
+let dictationActive=false,dictationFinalText='',dictationBaseText='',dictationRestartTimer=null,dictationFailure=null,dictationRecorder=null,dictationStream=null,dictationChunks=[],dictationDiscardOnStop=false,dictationRemoteAllowed=false;
 function speechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
 function dictationLanguage(){
  const preferred=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:(userSettings.interface_language&&userSettings.interface_language!=='auto'?userSettings.interface_language:(navigator.language||'ru-RU'));
@@ -661,7 +661,7 @@ function updateDictationText(interim=''){
  prompt.value=dictationBaseText+(dictationBaseText&&spoken?' ':'')+spoken;resizeComposer();prompt.setSelectionRange(prompt.value.length,prompt.value.length);
 }
 function stopDictation(){
- dictationActive=false;clearTimeout(dictationRestartTimer);dictationRestartTimer=null;
+ dictationActive=false;dictationRemoteAllowed=false;clearTimeout(dictationRestartTimer);dictationRestartTimer=null;
  const recognition=voiceRecognition;voiceRecognition=null;
  try{recognition?.stop()}catch{}
  if(dictationRecorder&&dictationRecorder.state!=='inactive'){dictationRecorder.stop();return}
@@ -672,13 +672,21 @@ async function startVoiceInput(){
  if(dictationRecorder&&dictationRecorder.state==='recording'){dictationRecorder.stop();return}
  const Recognition=speechRecognitionConstructor();
  if(!Recognition){showDictationStatus('В этом браузере нет встроенного распознавания. Для резервного режима аудио будет отправлено настроенному провайдеру moAI.','Запустить резервное распознавание');return}
+ let probe;
+ try{probe=new Recognition()}catch{probe=null}
+ dictationRemoteAllowed=false;
+ if(probe&&!('processLocally' in probe)){
+  const approved=await uiConfirm('Этот браузер не умеет гарантировать распознавание прямо на устройстве. Его встроенная служба может передавать аудио своему поставщику. Разрешить браузерное распознавание? Если нет, можно отдельно выбрать защищённый резервный режим moAI.');
+  if(!approved){showDictationStatus('Браузерное распознавание не запущено.','Использовать резервный режим moAI');return}
+  dictationRemoteAllowed=true;
+ }
  dictationBaseText=$('prompt').value.trim();dictationFinalText='';dictationFailure=null;dictationActive=true;
  startSpeechRecognitionSession(Recognition);
 }
 function startSpeechRecognitionSession(Recognition){
  if(!dictationActive||document.hidden)return;
  let recognition;
- try{recognition=new Recognition();if(!('processLocally' in recognition)){dictationActive=false;voiceRecognition=null;setVoiceButton(false);showDictationStatus('Этот браузер не гарантирует обработку речи на устройстве. Для защиты приватности аудио не отправляется автоматически.','Запустить резервное распознавание');return}recognition.processLocally=true;voiceRecognition=recognition;recognition.lang=dictationLanguage();recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;}
+ try{recognition=new Recognition();if('processLocally' in recognition)recognition.processLocally=true;else if(!dictationRemoteAllowed){dictationActive=false;voiceRecognition=null;setVoiceButton(false);showDictationStatus('Локальное распознавание недоступно.','Запустить резервное распознавание');return}voiceRecognition=recognition;recognition.lang=dictationLanguage();recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;}
  catch(error){dictationActive=false;setVoiceButton(false);showDictationStatus('Не удалось запустить распознавание речи.','Попробовать резервный режим');return}
  recognition.onstart=()=>{setVoiceButton(true);showDictationStatus('Слушаю… говори');};
  recognition.onresult=event=>{
