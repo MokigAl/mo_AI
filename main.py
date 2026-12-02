@@ -352,32 +352,53 @@ async def stream_model_completion(messages, model, agent="mark"):
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     endpoint = base_url.rstrip("/") + "/chat/completions"
     timeout = httpx.Timeout(180.0, connect=10.0, read=180.0)
-    async with httpx.AsyncClient(timeout=timeout) as client:
-        async with client.stream("POST", endpoint, headers=headers, json=body) as response:
-            if response.status_code >= 400:
-                await response.aread()
-                response.raise_for_status()
-            async for line in response.aiter_lines():
-                if not line or not line.startswith("data:"):
-                    continue
-                payload_text = line[5:].strip()
-                if payload_text == "[DONE]":
-                    break
-                try:
-                    payload = json.loads(payload_text)
-                except (TypeError, ValueError):
-                    continue
-                choices = payload.get("choices") or []
-                if not choices:
-                    continue
-                delta = choices[0].get("delta") or {}
-                content = delta.get("content")
-                if isinstance(content, str) and content:
-                    yield content
-                elif isinstance(content, list):
-                    for part in content:
-                        if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str) and part["text"]:
-                            yield part["text"]
+    transient_statuses = {408, 409, 425, 429, 500, 502, 503, 504}
+    for attempt in range(3):
+        emitted = False
+        try:
+            async with httpx.AsyncClient(timeout=timeout) as client:
+                async with client.stream("POST", endpoint, headers=headers, json=body) as response:
+                    if response.status_code >= 400:
+                        await response.aread()
+                        response.raise_for_status()
+                    saw_done = False
+                    async for line in response.aiter_lines():
+                        if not line or not line.startswith("data:"):
+                            continue
+                        payload_text = line[5:].strip()
+                        if payload_text == "[DONE]":
+                            saw_done = True
+                            break
+                        try:
+                            payload = json.loads(payload_text)
+                        except (TypeError, ValueError):
+                            continue
+                        choices = payload.get("choices") or []
+                        if not choices:
+                            continue
+                        delta = choices[0].get("delta") or {}
+                        content = delta.get("content")
+                        if isinstance(content, str) and content:
+                            emitted = True
+                            yield content
+                        elif isinstance(content, list):
+                            for part in content:
+                                if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str) and part["text"]:
+                                    emitted = True
+                                    yield part["text"]
+                    if not saw_done:
+                        raise httpx.RemoteProtocolError("Provider stream ended without [DONE].")
+            return
+        except httpx.HTTPStatusError as exc:
+            status = exc.response.status_code
+            if emitted or status not in transient_statuses or attempt >= 2:
+                raise
+            await asyncio.sleep(retry_delay(exc.response, attempt))
+        except httpx.TransportError:
+            # Never restart after exposing a partial answer: doing so would duplicate tokens.
+            if emitted or attempt >= 2:
+                raise
+            await asyncio.sleep(min(2 ** attempt, 8))
 
 def sse_event(event, payload):
     return "event: " + event + "\ndata: " + json.dumps(payload, ensure_ascii=False) + "\n\n"
