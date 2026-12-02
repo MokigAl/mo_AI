@@ -212,7 +212,29 @@ function formatAnswer(content,root){
   }
   flushP();flushList();flushQ();
 }
-function appendLinkedText(text,parent,compact=false){\n  const re=/(https?:\\/\\/[^\\s<]+|www\\.[^\\s<]+)/gi;let last=0,match;\n  while((match=re.exec(text))){let raw=match[0],url=raw.replace(/[.,!?;:]+$/,"");if(match.index>last)parent.appendChild(document.createTextNode(text.slice(last,match.index)));\n    const a=document.createElement("a");a.className=compact?"md-link typed-link":"md-link";let href=url.startsWith("www.")?"https://"+url:url;try{const parsed=new URL(href);a.href=parsed.href;a.textContent=compact?url:parsed.hostname.replace(/^www\\./i,"")}catch(e){a.href=href;a.textContent=compact?url:url}\n    a.target="_blank";a.rel="noopener noreferrer";parent.appendChild(a);const tail=raw.slice(url.length);if(tail)parent.appendChild(document.createTextNode(tail));last=re.lastIndex;\n  }if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));\n}\nfunction renderInputPreview(){const preview=$("#input-preview"),value=inp.value;preview.replaceChildren();appendLinkedText(value,preview,true);preview.style.transform="translateX("+(-inp.scrollLeft)+"px)"}\nfunction bubble(m,index){const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");if(m.role==="assistant")formatAnswer(m.content,d);else appendLinkedText(m.content,d,false);addAnswerTools(d,m,index);chatEl.appendChild(d)}
+function appendLinkedText(text,parent,compact=false){
+  const re=/(https?:\/\/[^\s<]+|www\.[^\s<]+)/gi;let last=0,match;
+  while((match=re.exec(text))){
+    let raw=match[0],url=raw.replace(/[.,!?;:]+$/,"");
+    if(match.index>last)parent.appendChild(document.createTextNode(text.slice(last,match.index)));
+    const a=document.createElement("a");a.className=compact?"typed-link":"md-link";
+    let href=url.startsWith("www.")?"https://"+url:url;
+    try{const parsed=new URL(href);a.href=parsed.href;a.textContent=compact?url:parsed.hostname.replace(/^www\./i,"")}
+    catch(e){a.href=href;a.textContent=url}
+    a.target="_blank";a.rel="noopener noreferrer";parent.appendChild(a);
+    const tail=raw.slice(url.length);if(tail)parent.appendChild(document.createTextNode(tail));last=re.lastIndex;
+  }
+  if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));
+}
+function renderInputPreview(){
+  const preview=$("#input-preview"),value=inp.value;preview.replaceChildren();appendLinkedText(value,preview,true);
+  preview.style.transform="translateX("+(-inp.scrollLeft)+"px)";
+}
+function bubble(m,index){
+  const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");
+  if(m.role==="assistant")formatAnswer(m.content,d);else appendLinkedText(m.content,d,false);
+  addAnswerTools(d,m,index);chatEl.appendChild(d);
+}
 function render(){chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
