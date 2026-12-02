@@ -184,14 +184,16 @@ $("#saveChar").onclick=()=>{S.char=$("#char").value.trim();saveProfile();dr.clas
 const P={"Дружелюбный":"добрый, тёплый и поддерживающий","Строгий":"строгий, чёткий, без лишних слов","С юмором":"с лёгким юмором и шутками"};
 Object.keys(P).forEach(k=>{const b=document.createElement("button");b.className="btn";b.textContent=k;b.onclick=()=>{$("#char").value=P[k]};$("#chips").appendChild(b)});
 /* агенты */
-function drawAg(){ag.replaceChildren();Object.keys(AG).forEach(k=>{const b=document.createElement("button");b.className="ag"+(k===S.agent?" sel":"");b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",k===S.agent);const n=document.createElement("b");n.textContent=AG[k].n;const d=document.createElement("span");d.textContent=AG[k].d;b.append(n,d);b.onclick=()=>{S.agent=k;if(k==="mark"&&att&&!att.img){att=null;showAtt()}saveProfile();drawAg();renderAttachments();ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false");toast("Выбран агент: "+AG[k].n)};ag.appendChild(b)})}
+function drawAg(){ag.replaceChildren();Object.keys(AG).forEach(k=>{const b=document.createElement("button");b.className="ag"+(k===S.agent?" sel":"");b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",k===S.agent);const n=document.createElement("b");n.textContent=AG[k].n;const d=document.createElement("span");d.textContent=AG[k].d;b.append(n,d);b.onclick=()=>{S.agent=k;if(k==="mark"&&att){att=null;showAtt()}saveProfile();drawAg();renderAttachments();ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false");toast("Выбран агент: "+AG[k].n)};ag.appendChild(b)})}
 $("#study").onclick=e=>{e.stopPropagation();am.classList.remove("open");const o=!ag.classList.contains("open");drawAg();ag.classList.toggle("open",o);$("#study").setAttribute("aria-expanded",o)};
 document.addEventListener("click",e=>{if(!ag.contains(e.target)){ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false")}if(!am.contains(e.target))am.classList.remove("open")});
 /* вложения */
 const attachmentOptions=[["Фото","Выбрать из галереи","#fImg"],["Камера","Сделать снимок","#fCam"],["Файл","Текст: txt, md, csv, json","#fDoc"]];
 function renderAttachments(){
   am.replaceChildren();
-  attachmentOptions.filter(([name])=>S.agent!=="mark"||name!=="Файл").forEach(([n,d,s])=>{
+  $("#plus").style.display=S.agent==="mark"?"none":"";
+  if(S.agent==="mark"){am.classList.remove("open");return}
+  attachmentOptions.forEach(([n,d,s])=>{
     const b=document.createElement("button");b.className="ag";b.setAttribute("role","menuitem");
     const x=document.createElement("b");x.textContent=n;const y=document.createElement("span");y.textContent=d;
     b.append(x,y);b.onclick=()=>{am.classList.remove("open");$(s).click()};am.appendChild(b);
