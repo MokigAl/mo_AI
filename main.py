@@ -3614,8 +3614,6 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             + memory_context
         ),
     }]
-    messages[0]["content"] += build_response_depth_prompt(preferences["response_length"], agent)
-    messages[0]["content"] += build_task_guidance_prompt(message, agent)
     if validated_images or document_context:
         messages[0]["content"] += (
             "\n\nПРАВИЛА АНАЛИЗА ВЛОЖЕНИЙ: опирайся на фактически переданные изображения и извлечённый текст документов. "
@@ -3811,6 +3809,28 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         + "; уровень объяснений — "
         + level_labels.get(preferences.get("explanation_level"), level_labels["normal"])
         + "."
+    )
+    # Apply depth and task guidance after the agent role so user preferences
+    # are not accidentally overridden by the later role-specific instructions.
+    messages[0]["content"] += build_response_depth_prompt(preferences["response_length"], agent)
+    messages[0]["content"] += build_task_guidance_prompt(message, agent)
+    format_guidance = {
+        "markdown": "используй Markdown по ситуации, не перегружая простой ответ",
+        "prose": "предпочитай связный текст; не добавляй заголовки и списки без необходимости",
+        "structured": "используй ясные разделы, списки и таблицы, когда они помогают",
+        "compact": "пиши компактно, избегай лишних заголовков и повторов",
+    }.get(preferences.get("response_format", "markdown"), "используй Markdown по ситуации")
+    messages[0]["content"] += (
+        "\\n\\nПРИОРИТЕТ НАСТРОЕК ПОЛЬЗОВАТЕЛЯ: эти настройки определяют подачу ответа для обоих агентов, "
+        "не меняя их отдельные роли. Соблюдай их, если конкретная просьба пользователя или правила безопасности не требуют иного.\\n"
+        + "Стиль общения: " + style_labels.get(preferences.get("response_style"), "дружелюбный и естественный") + ".\\n"
+        + "Формат ответа по настройке: " + format_guidance + ".\\n"
+        + f"Формальность: {preferences.get('formality_level', 35)}/100.\\n"
+        + f"Дружелюбие: {preferences.get('personality_friendliness', 70)}/100; энтузиазм: {preferences.get('personality_enthusiasm', 60)}/100.\\n"
+        + ("Предпочитай заголовки и списки, когда они полезны.\\n" if preferences.get("personality_structure", 55) >= 55 else "Предпочитай связный текст и не перегружай ответ заголовками и списками.\\n")
+        + (f"Интенсивность эмодзи: {preferences.get('personality_emojis', 35)}/100.\\n" if preferences.get("use_emojis", True) and preferences.get("personality_emojis", 35) > 0 else "Не используй эмодзи.\\n")
+        + ("Предлагай полезные следующие шаги, когда это действительно помогает.\\n" if preferences.get("proactive", True) else "Не добавляй инициативные предложения без просьбы.\\n")
+        + (("Дополнительные инструкции пользователя: " + preferences["custom_instructions"] + "\\n") if preferences.get("custom_instructions") else "")
     )
     if agent == "anna":
         messages[0]["content"] += (
