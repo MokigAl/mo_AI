@@ -212,42 +212,73 @@ function pick(e){const f=e.target.files[0];e.target.value="";if(!f)return;if(S.a
 renderAttachments();
 ["#fImg","#fCam","#fDoc"].forEach(s=>$(s).addEventListener("change",pick));
 /* голосовой ввод */
-let recognition=null,listening=false,micBase="";
+let recognition=null,listening=false,voiceRequested=false,micBase="",restartTimer=null;
 const mic=$("#mic");
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+function normalizeSpokenNumbers(text){
+  const units={"ноль":0,"один":1,"одна":1,"одно":1,"одну":1,"два":2,"две":2,"три":3,"четыре":4,"пять":5,"шесть":6,"семь":7,"восемь":8,"девять":9};
+  const teens={"десять":10,"одиннадцать":11,"двенадцать":12,"тринадцать":13,"четырнадцать":14,"пятнадцать":15,"шестнадцать":16,"семнадцать":17,"восемнадцать":18,"девятнадцать":19};
+  const tens={"двадцать":20,"тридцать":30,"сорок":40,"пятьдесят":50,"шестьдесят":60,"семьдесят":70,"восемьдесят":80,"девяносто":90};
+  const hundreds={"сто":100,"двести":200,"триста":300,"четыреста":400,"пятьсот":500,"шестьсот":600,"семьсот":700,"восемьсот":800,"девятьсот":900};
+  const numberWords=new Set([...Object.keys(units),...Object.keys(teens),...Object.keys(tens),...Object.keys(hundreds),"тысяча","тысячи","тысяч"]);
+  return text.replace(/(?:ноль|один|одна|одно|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто|сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот|тысяча|тысячи|тысяч)(?:[ -]+(?:ноль|один|одна|одно|одну|два|две|три|четыре|пять|шесть|семь|восемь|девять|десять|одиннадцать|двенадцать|тринадцать|четырнадцать|пятнадцать|шестнадцать|семнадцать|восемнадцать|девятнадцать|двадцать|тридцать|сорок|пятьдесят|шестьдесят|семьдесят|восемьдесят|девяносто|сто|двести|триста|четыреста|пятьсот|шестьсот|семьсот|восемьсот|девятьсот|тысяча|тысячи|тысяч))*/giu,match=>{
+    const words=match.toLocaleLowerCase("ru-RU").split(/[ -]+/).filter(Boolean);
+    if(!words.length||!words.every(w=>numberWords.has(w)))return match;
+    let total=0,group=0;
+    for(const w of words){
+      if(w in hundreds)group+=hundreds[w];
+      else if(w in tens)group+=tens[w];
+      else if(w in teens)group+=teens[w];
+      else if(w in units)group+=units[w];
+      else if(w.startsWith("тысяч")){total+=(group||1)*1000;group=0;}
+    }
+    const value=total+group;
+    return value.toLocaleString("en-US").replace(/,/g," ");
+  });
+}
 function setMicState(on){
   listening=on;mic.classList.toggle("on",on);mic.setAttribute("aria-pressed",String(on));
   mic.setAttribute("aria-label",on?"Остановить голосовой ввод":"Голосовой ввод");
   mic.title=on?"Остановить запись":"Голосовой ввод";
 }
 function stopVoice(){
-  if(recognition&&listening){try{recognition.stop()}catch(e){}}
+  voiceRequested=false;clearTimeout(restartTimer);
+  if(recognition){try{recognition.stop()}catch(e){}}
+  setMicState(false);
 }
 if(SpeechRecognition){
   recognition=new SpeechRecognition();
-  recognition.lang="ru-RU";recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
+  recognition.lang="ru-RU";recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=3;
   recognition.onstart=()=>{setMicState(true);toast("Слушаю… Говори по-русски")};
   recognition.onresult=e=>{
     let finalText="",interimText="";
     for(let i=0;i<e.results.length;i++){
-      const part=e.results[i][0].transcript;
-      if(e.results[i].isFinal)finalText+=part+" ";else interimText+=part;
+      const result=e.results[i],part=result[0].transcript;
+      if(result.isFinal)finalText+=part+" ";else interimText+=part;
     }
-    const spoken=(finalText+interimText).trim();
+    const spoken=normalizeSpokenNumbers((finalText+interimText).trim());
     inp.value=[micBase,spoken].filter(Boolean).join(micBase&&spoken?" ":"");
     upd();
   };
   recognition.onerror=e=>{
-    setMicState(false);
-    const messages={ "not-allowed":"Разреши доступ к микрофону в настройках браузера.","service-not-allowed":"Голосовой ввод заблокирован браузером.","no-speech":"Речь не распознана. Попробуй ещё раз.","audio-capture":"Микрофон не найден.","network":"Проблема с интернетом при распознавании." };
-    if(e.error!=="aborted")toast(messages[e.error]||"Не удалось распознать речь. Попробуй ещё раз.");
+    if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"||e.error==="network"){
+      voiceRequested=false;setMicState(false);
+      const messages={"not-allowed":"Разреши доступ к микрофону в настройках браузера.","service-not-allowed":"Голосовой ввод заблокирован браузером.","audio-capture":"Микрофон не найден.","network":"Проблема с интернетом при распознавании."};
+      toast(messages[e.error]||"Не удалось распознать речь.");
+    }
   };
-  recognition.onend=()=>setMicState(false);
+  recognition.onend=()=>{
+    if(voiceRequested){
+      micBase=inp.value.trim();
+      clearTimeout(restartTimer);
+      restartTimer=setTimeout(()=>{if(voiceRequested){try{recognition.start()}catch(e){setMicState(false)}}},300);
+    }else setMicState(false);
+  };
   mic.onclick=()=>{
-    if(listening){stopVoice();return}
+    if(voiceRequested){stopVoice();return}
     if(!window.isSecureContext){toast("Голосовой ввод работает только на защищённом HTTPS-сайте.");return}
-    micBase=inp.value.trim();
-    try{recognition.start()}catch(e){toast("Голосовой ввод уже запускается. Подожди немного.")}
+    micBase=inp.value.trim();voiceRequested=true;
+    try{recognition.start()}catch(e){voiceRequested=false;toast("Не удалось запустить микрофон. Попробуй ещё раз.")}
   };
 }else{
   mic.onclick=()=>toast("Этот браузер не поддерживает голосовой ввод. Открой moAI в Safari или Chrome и проверь обновления браузера.");
