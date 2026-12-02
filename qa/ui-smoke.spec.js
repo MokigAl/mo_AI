@@ -358,7 +358,7 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await expect(page.locator('.composer-input-row #voiceBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #sendBtn')).toBeVisible();
   await page.locator('#photoAttachBtn').click();
-  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(5);
+  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(6);
   await expect(page.locator('#mediaMenu')).toContainText(/Камера|Camera/);
   await expect(page.locator('#mediaMenu')).toContainText(/Фотографии|Photos/);
   await expect(page.locator('#mediaMenu')).toContainText(/Видео|Video/);
