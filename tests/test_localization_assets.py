@@ -223,7 +223,7 @@ def test_settings_sections_are_localized_in_all_31_languages():
     keys = json.loads(keys_match.group(1))
     packs = json.loads(packs_match.group(1))
     assert len(packs) == 31
-    assert len(keys) == 16
+    assert len(keys) == 42
     assert all(len(values) == len(keys) for values in packs.values())
     for key in keys:
         assert f'data-i18n="{key}"' in html
