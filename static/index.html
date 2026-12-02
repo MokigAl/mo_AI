@@ -157,15 +157,15 @@
 </div>
 <div id="profileOverlay" class="settings-overlay profile-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="profileTitle" onclick="if(event.target===this)closeProfile()">
   <section class="settings-panel profile-panel">
-    <header class="settings-head"><div><div class="settings-eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div><h2 id="profileTitle">Профиль</h2><p class="small">Данные аккаунта и безопасность</p></div><button class="secondary" type="button" aria-label="Закрыть профиль" onclick="closeProfile()">✕</button></header>
+    <header class="settings-head"><div><div class="settings-eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div><h2 id="profileTitle">Профиль</h2><p class="small" data-i18n="profileSubtitle">Данные аккаунта и безопасность</p></div><button class="secondary" type="button" aria-label="Закрыть профиль" data-i18n-aria-label="closeProfileLabel" onclick="closeProfile()">✕</button></header>
     <section class="profile-content">
       <section class="settings-card profile-account-card">
         <div class="profile-avatar" aria-hidden="true">◉</div>
-        <div><h3>Твой аккаунт</h3><p class="settings-hint">Управляй логином, паролем и подключёнными аккаунтами</p></div>
+        <div><h3 data-i18n="accountTitle">Твой аккаунт</h3><p class="settings-hint" data-i18n="accountHint">Управляй логином, паролем и подключёнными аккаунтами</p></div>
         <div id="accountIdentity" class="account-identity"></div>
         <div id="profileAccountId" class="profile-account-id"></div>
         <div id="accountControls" class="account-controls profile-account-controls"></div>
-        <button class="secondary settings-logout" type="button" onclick="logout()">Выйти из аккаунта</button>
+        <button class="secondary settings-logout" type="button" onclick="logout()" data-i18n="logoutButton">Выйти из аккаунта</button>
       </section>
     </section>
   </section>
