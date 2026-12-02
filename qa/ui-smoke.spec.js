@@ -519,6 +519,12 @@ test('iOS 26 glass layer preserves the three visible navigation icons and theme 
   await expect(page.locator('#themeToggle')).toHaveCount(0);
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingTheme')).toBeVisible();
+  await page.locator('#settingTheme').selectOption('light');
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+  await page.locator('#settingTheme').selectOption('dark');
+  await page.locator('#settingsOverlay button[type="submit"]').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });
 
 test('iPhone attachment popover stays on-screen above the composer', async ({ page }) => {
