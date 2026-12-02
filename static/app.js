@@ -656,7 +656,7 @@ function startVoiceInput(){
    showVoiceStatus(interim?'Распознаю речь…':'Слушаю…');
   };
   recognition.onerror=event=>{
-   const messages={not-allowed:'Нет доступа к микрофону. Разреши его в настройках браузера.',service-not-allowed:'Браузер запретил распознавание речи.',network:'Нет соединения с сервисом распознавания. Проверь интернет.',no-speech:'Речь не обнаружена. Попробуй ещё раз.',audio-capture:'Микрофон не найден или занят другим приложением.',aborted:'Распознавание остановлено.'};
+   const messages={'not-allowed':'Нет доступа к микрофону. Разреши его в настройках браузера.', 'service-not-allowed':'Браузер запретил распознавание речи.', 'network':'Нет соединения с сервисом распознавания. Проверь интернет.', 'no-speech':'Речь не обнаружена. Попробуй ещё раз.', 'audio-capture':'Микрофон не найден или занят другим приложением.', 'aborted':'Распознавание остановлено.'};
    if(event.error!=='aborted')notify(messages[event.error]||'Ошибка распознавания речи: '+event.error);
   };
   recognition.onend=()=>{voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').setAttribute('aria-label','Голосовой ввод');$('voiceBtn').innerHTML=iconSvg('mic');hideVoiceStatus();resizeComposer()};
