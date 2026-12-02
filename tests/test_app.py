@@ -1864,3 +1864,82 @@ def test_agent_response_guidance_keeps_roles_distinct_and_shared_context_rules()
     assert "сохраняй ранее заданные ограничения" in mark
     assert "точность и полнота решения важнее скорости" in anna
     assert "быстрое и понятное решение" in mark
+
+
+def test_mark_stream_chat_uses_its_own_model_profile_and_persists_agent_identity(client, monkeypatch):
+    register_account(client, "mark_stream")
+    monkeypatch.setattr(main, "MODEL_API_KEY", "mark-test-key")
+    monkeypatch.setattr(main, "MODEL_NAME", "mark-test-model")
+    monkeypatch.setattr(main, "anna_provider_config", lambda: (
+        "https://anna-provider.test/v1", "anna-test-key", "anna-test-model"
+    ))
+
+    async def fake_stream(messages, model, agent):
+        assert agent == "mark"
+        assert model == "mark-test-model"
+        assert "Ты Марк" in messages[0]["content"]
+        assert "Ты Анна" not in messages[0]["content"]
+        assert messages[-1]["content"] == "Проверка отдельного профиля"
+        yield "Ответ Марка"
+
+    monkeypatch.setattr(main, "stream_model_completion", fake_stream)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Проверка отдельного профиля", "agent": "mark"},
+    )
+    assert response.status_code == 200
+    assert '"agent": "mark"' in response.text
+    chats = client.get("/api/chats").json()
+    assert len(chats) == 1
+    assert chats[0]["agent"] == "mark"
+    detail = client.get(f"/api/chats/{chats[0]['id']}").json()
+    assert [item["agent"] for item in detail["messages"]] == ["mark", "mark"]
+
+
+def test_agent_chat_history_is_scoped_to_the_selected_chat_and_agent(client, monkeypatch):
+    register_account(client, "agent_context")
+    now = int(time.time())
+    with main.db() as con:
+        anna_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (1, 'Anna', ?, ?, 'anna') RETURNING id",
+            (now, now),
+        ).fetchone()["id"]
+        mark_chat = con.execute(
+            "INSERT INTO chats(user_id, title, created_at, updated_at, agent) VALUES (1, 'Mark', ?, ?, 'mark') RETURNING id",
+            (now, now),
+        ).fetchone()["id"]
+        for chat_id, agent, content in (
+            (anna_chat, "anna", "Секретный контекст Анны"),
+            (mark_chat, "mark", "Отдельный контекст Марка"),
+        ):
+            con.execute(
+                "INSERT INTO messages(chat_id, user_id, role, content, agent, created_at) VALUES (?, 1, 'user', ?, ?, ?)",
+                (chat_id, content, agent, now),
+            )
+
+    monkeypatch.setattr(main, "MODEL_API_KEY", "mark-test-key")
+    captured = {}
+
+    async def fake_stream(messages, model, agent):
+        captured["agent"] = agent
+        captured["messages"] = messages
+        yield "Продолжение"
+
+    monkeypatch.setattr(main, "stream_model_completion", fake_stream)
+    response = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Продолжи", "chat_id": mark_chat, "agent": "mark"},
+    )
+    assert response.status_code == 200
+    serialized = str(captured["messages"])
+    assert captured["agent"] == "mark"
+    assert "Отдельный контекст Марка" in serialized
+    assert "Секретный контекст Анны" not in serialized
+    rejected = client.post(
+        "/api/chat/stream",
+        headers=same_origin(),
+        json={"message": "Не переключай чат", "chat_id": anna_chat, "agent": "mark"},
+    )
+    assert rejected.status_code == 409
