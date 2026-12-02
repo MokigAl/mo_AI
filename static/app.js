@@ -638,7 +638,7 @@ async function handleAudioSelection(event){
 let dictationActive=false,dictationFinalText='',dictationBaseText='',dictationRestartTimer=null,dictationFailure=null,dictationRecorder=null,dictationStream=null,dictationChunks=[],dictationDiscardOnStop=false,dictationRemoteAllowed=false;
 function speechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
 function dictationLanguage(){
- const preferred=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:(userSettings.interface_language&&userSettings.interface_language!=='auto'?userSettings.interface_language:(navigator.language||'ru-RU'));
+ const browserLanguage=(navigator.language||'ru-RU').toLowerCase().startsWith('ru')?(navigator.language||'ru-RU'):'ru-RU';const preferred=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:(userSettings.interface_language&&userSettings.interface_language!=='auto'?userSettings.interface_language:browserLanguage);
  return String(preferred||'ru-RU').replace('_','-');
 }
 function setVoiceButton(active){
@@ -703,7 +703,7 @@ function startSpeechRecognitionSession(Recognition){
    'no-speech':'Речь не обнаружена. Попробуй говорить ближе к микрофону.',
    'aborted':'Распознавание прервано.'
   };
-  if(event.error==='no-speech')return;
+  if(event.error==='no-speech'){showDictationStatus('Речь не обнаружена. Продолжаю слушать…');return}
   dictationFailure=event.error;
   if(event.error!=='aborted')notify(errors[event.error]||'Ошибка распознавания речи: '+event.error);
  };
