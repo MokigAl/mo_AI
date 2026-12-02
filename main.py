@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import io
+import math
 import zipfile
 import xml.etree.ElementTree as ET
 import json
@@ -12,6 +13,7 @@ import re
 import secrets
 import sqlite3
 import time
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager, contextmanager
 from html.parser import HTMLParser
 from pathlib import Path
@@ -29,6 +31,17 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from pypdf import PdfReader
 from document_library import chunk_document_segments, extract_document_segments, safe_document_name, MAX_FILE_BYTES
+from emergency_monitor import REGION_CATALOG, get_region_sources, is_alert_text, classify_alert, OfficialPageParser, get_publication_timestamp, is_allowed_official_url, parse_rss_feed
+try:
+    from pywebpush import webpush, WebPushException
+except ImportError:
+    webpush = None
+    WebPushException = Exception
+try:
+    from langdetect import detect as detect_language, DetectorFactory
+    DetectorFactory.seed = 0
+except ImportError:
+    detect_language = None
 
 ROOT = Path(__file__).parent
 STATIC = ROOT / "static"
@@ -56,6 +69,15 @@ ANNA_GEMINI_MODEL = os.getenv("ANNA_GEMINI_MODEL", "gemini-3.8-flash").strip()
 ANNA_ZAI_API_KEY = os.getenv("ANNA_ZAI_API_KEY", "").strip()
 ANNA_ZAI_BASE_URL = "https://api.z.ai/api/paas/v4"
 ANNA_ZAI_MODEL = os.getenv("ANNA_ZAI_MODEL", "glm-4.6v-flash").strip()
+DOCUMENT_EMBEDDING_BASE_URL = os.getenv("DOCUMENT_EMBEDDING_BASE_URL", "").strip().rstrip("/")
+DOCUMENT_EMBEDDING_API_KEY = os.getenv("DOCUMENT_EMBEDDING_API_KEY", "").strip()
+DOCUMENT_EMBEDDING_MODEL = os.getenv("DOCUMENT_EMBEDDING_MODEL", "").strip()
+TRANSCRIPTION_BASE_URL = os.getenv("TRANSCRIPTION_BASE_URL", "").strip().rstrip("/")
+TRANSCRIPTION_API_KEY = os.getenv("TRANSCRIPTION_API_KEY", "").strip()
+TRANSCRIPTION_MODEL = os.getenv("TRANSCRIPTION_MODEL", "").strip()
+VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
+VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
+VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "").strip()
 
 def anna_provider_config():
     """Prefer private moAI, then Gemini, then the separately configured Z.AI backup."""
@@ -826,24 +848,413 @@ CHAT_WINDOW_SECONDS = 60
 CHAT_MAX_ATTEMPTS = 12
 password_hasher = PasswordHasher(time_cost=3, memory_cost=65536, parallelism=2)
 
+SUPPORTED_LANGUAGE_CODES = {
+    "ru", "en", "zh-CN", "be", "es", "fr", "de", "pt", "ja", "ko", "ar", "hi",
+    "tr", "it", "pl", "uk", "kk", "uz", "az", "nl", "sv", "da", "fi", "no",
+    "cs", "ro", "el", "he", "id", "th", "vi",
+}
+LANGUAGE_NAMES = {
+    "ru": "Russian", "en": "English", "zh-CN": "Simplified Chinese", "be": "Belarusian",
+    "es": "Spanish", "fr": "French", "de": "German", "pt": "Portuguese", "ja": "Japanese",
+    "ko": "Korean", "ar": "Arabic", "hi": "Hindi", "tr": "Turkish", "it": "Italian",
+    "pl": "Polish", "uk": "Ukrainian", "kk": "Kazakh", "uz": "Uzbek", "az": "Azerbaijani",
+    "nl": "Dutch", "sv": "Swedish", "da": "Danish", "fi": "Finnish", "no": "Norwegian",
+    "cs": "Czech", "ro": "Romanian", "el": "Greek", "he": "Hebrew", "id": "Indonesian",
+    "th": "Thai", "vi": "Vietnamese",
+}
+
+
+def detect_message_language(message, fallback="ru"):
+    value = str(message or "").strip()
+    if not value:
+        return fallback
+    if re.search(r"[\u4e00-\u9fff]", value):
+        return "zh-CN"
+    if re.search(r"[\u3040-\u30ff]", value):
+        return "ja"
+    if re.search(r"[\uac00-\ud7af]", value):
+        return "ko"
+    if re.search(r"[\u0600-\u06ff]", value):
+        return "ar"
+    if re.search(r"[\u0900-\u097f]", value):
+        return "hi"
+    if re.search(r"[\u0400-\u04ff]", value):
+        if re.search(r"[ўЎ]", value) or re.search(r"\b(што|гэта|дзякуй|калі|яны|сёння|добры|дзень|робіш|маю|хачу)\b", value, re.I):
+            return "be"
+        if re.search(r"[ґҐєЄїЇіІ]", value):
+            return "uk"
+        if detect_language and len(value) >= 14:
+            try:
+                script_language = detect_language(value)
+                if script_language in {"be", "uk"}:
+                    return script_language
+            except Exception:
+                pass
+        return "ru"
+    if detect_language and len(value) >= 4:
+        try:
+            detected = detect_language(value)
+            aliases = {"zh": "zh-CN", "zh-cn": "zh-CN", "zh-tw": "zh-CN", "nb": "no", "nn": "no", "iw": "he"}
+            detected = aliases.get(detected, detected)
+            if detected in SUPPORTED_LANGUAGE_CODES:
+                return detected
+        except Exception:
+            pass
+    # Keep Latin-script messages from silently inheriting a Russian UI locale
+    # when the optional statistical detector is unavailable or inconclusive.
+    if re.search(r"[A-Za-z]", value):
+        if re.search(r"\b(hola|gracias|por favor|cómo|estás|buenos días)\b", value, re.I):
+            return "es"
+        if re.search(r"\b(bonjour|merci|s'il vous plaît|comment|aujourd'hui)\b", value, re.I):
+            return "fr"
+        if re.search(r"\b(hallo|danke|bitte|guten tag|wie geht)\b", value, re.I):
+            return "de"
+        if re.search(r"\b(olá|obrigado|obrigada|por favor|como está)\b", value, re.I):
+            return "pt"
+        if re.search(r"\b(ciao|grazie|per favore|come stai)\b", value, re.I):
+            return "it"
+        return "en"
+    return fallback if fallback in SUPPORTED_LANGUAGE_CODES else "en"
+
+
+def resolve_response_language(preferences, message):
+    preferred = str(preferences.get("response_language") or "auto")
+    if preferred in SUPPORTED_LANGUAGE_CODES:
+        return preferred
+    fallback = str(preferences.get("interface_language") or "ru")
+    if fallback == "auto":
+        fallback = "ru"
+    return detect_message_language(message, fallback)
+
+
+def transcription_provider_config():
+    if TRANSCRIPTION_BASE_URL and TRANSCRIPTION_MODEL:
+        return TRANSCRIPTION_BASE_URL, TRANSCRIPTION_API_KEY, TRANSCRIPTION_MODEL
+    model_host = (urlsplit(MODEL_BASE_URL).hostname or "").lower()
+    if model_host == "api.groq.com" and MODEL_API_KEY:
+        return MODEL_BASE_URL.rstrip("/"), MODEL_API_KEY, "whisper-large-v3-turbo"
+    return "", "", ""
+
+
+async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name="voice-message.webm"):
+    transcription_base_url, transcription_api_key, transcription_model = transcription_provider_config()
+    if not transcription_base_url or not transcription_model:
+        raise HTTPException(
+            status_code=503,
+            detail="Распознавание аудио не настроено. Подключи Groq или укажи TRANSCRIPTION_BASE_URL и TRANSCRIPTION_MODEL.",
+        )
+    match = re.fullmatch(r"data:(audio/[a-zA-Z0-9.+-]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/]+={0,2})", audio_data or "")
+    if not match:
+        raise HTTPException(status_code=422, detail="Аудиофайл повреждён или имеет неподдерживаемый формат.")
+    mime = match.group(1).lower()
+    if mime not in {"audio/webm", "audio/ogg", "audio/mp4", "audio/mpeg", "audio/wav", "audio/x-wav", "audio/m4a", "audio/aac"}:
+        raise HTTPException(status_code=422, detail="Поддерживаются WebM, OGG, MP4/M4A, MP3, WAV и AAC.")
+    try:
+        raw = base64.b64decode(match.group(2), validate=True)
+    except (ValueError, base64.binascii.Error):
+        raise HTTPException(status_code=422, detail="Не удалось декодировать аудиофайл.")
+    if not raw or len(raw) > 18 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Аудиозапись должна быть не больше 18 МБ.")
+    filename = Path(str(audio_name or "voice-message")).name[:100]
+    headers = {"Authorization": f"Bearer {transcription_api_key}"} if transcription_api_key else {}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=10.0)) as client:
+            response = await client.post(
+                transcription_base_url + "/audio/transcriptions",
+                headers=headers,
+                data={"model": transcription_model},
+                files={"file": (filename, raw, mime)},
+            )
+            response.raise_for_status()
+            payload = response.json()
+    except httpx.HTTPStatusError as exc:
+        print(f"Audio transcription provider returned HTTP {exc.response.status_code}")
+        raise HTTPException(status_code=502, detail="Сервис распознавания речи отклонил аудиофайл.")
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(status_code=503, detail="Сервис распознавания речи сейчас недоступен.")
+    transcript = str(payload.get("text") or "").strip() if isinstance(payload, dict) else ""
+    if not transcript:
+        raise HTTPException(status_code=422, detail="В аудиозаписи не удалось распознать речь.")
+    return transcript[:12000]
+
+
+def emergency_vapid_ready():
+    subject = urlsplit(VAPID_SUBJECT)
+    valid_subject = (subject.scheme == "mailto" and "@" in subject.path) or (subject.scheme == "https" and bool(subject.netloc))
+    return bool(webpush and VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY and valid_subject)
+
+
+async def send_emergency_push(subscription, payload):
+    if not emergency_vapid_ready():
+        return False
+    try:
+        await asyncio.to_thread(
+            webpush,
+            subscription_info=subscription,
+            data=json.dumps(payload, ensure_ascii=False),
+            vapid_private_key=VAPID_PRIVATE_KEY,
+            vapid_claims={"sub": VAPID_SUBJECT},
+            ttl=1800,
+        )
+        return True
+    except Exception as exc:
+        response = getattr(exc, "response", None)
+        status = getattr(response, "status_code", None)
+        if status in {404, 410}:
+            return "expired"
+        print(f"Emergency push delivery failed: {type(exc).__name__}")
+        return False
+
+
+async def notify_emergency_event(event_id):
+    if not emergency_vapid_ready():
+        return
+    with db() as con:
+        event = con.execute("SELECT * FROM emergency_events WHERE id = ?", (event_id,)).fetchone()
+        accounts = con.execute("SELECT id, preferences_json FROM users").fetchall()
+    if event is None:
+        return
+    payload = {
+        "title": "moAI · Официальное предупреждение",
+        "body": (str(event["title"]) + " · " + str(event["source_name"]) + " · " +
+                 time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(int(event["published_at"]))))[:220],
+        "url": "/?view=emergency",
+        "tag": "moai-emergency-" + str(event_id),
+        "region": event["region"],
+        "source": event["source_name"],
+        "published_at": int(event["published_at"]),
+    }
+    for account in accounts:
+        try:
+            prefs = json.loads(account["preferences_json"] or "{}")
+        except (TypeError, ValueError):
+            prefs = {}
+        if not prefs.get("emergency_notifications_enabled"):
+            continue
+        locale = str(prefs.get("interface_language") or "ru")
+        localized_titles = {
+            "en": "moAI · Official emergency alert",
+            "zh-CN": "moAI · 官方紧急预警",
+            "be": "moAI · Афіцыйнае экстранае папярэджанне",
+        }
+        account_payload = dict(payload)
+        account_payload["title"] = localized_titles.get(locale, "moAI · Официальное предупреждение")
+        selected_region = str(prefs.get("emergency_region") or "")
+        if event["region"] not in {"Россия", selected_region}:
+            continue
+        with db() as con:
+            already = con.execute(
+                "SELECT id FROM emergency_deliveries WHERE user_id = ? AND event_id = ?",
+                (account["id"], event_id),
+            ).fetchone()
+            subscriptions = con.execute(
+                "SELECT id, subscription_json FROM push_subscriptions WHERE user_id = ?",
+                (account["id"],),
+            ).fetchall()
+        if already or not subscriptions:
+            continue
+        delivered = False
+        for row in subscriptions:
+            try:
+                subscription = json.loads(row["subscription_json"])
+            except (TypeError, ValueError):
+                continue
+            delivery = await send_emergency_push(subscription, account_payload)
+            if delivery is True:
+                delivered = True
+            elif delivery == "expired":
+                with db() as con:
+                    con.execute("DELETE FROM push_subscriptions WHERE id = ? AND user_id = ?", (row["id"], account["id"]))
+        if delivered:
+            with db() as con:
+                con.execute(
+                    "INSERT INTO emergency_deliveries(user_id, event_id, delivered_at) VALUES (?, ?, ?) ON CONFLICT(user_id, event_id) DO NOTHING",
+                    (account["id"], event_id, int(time.time())),
+                )
+
+
+async def poll_emergency_source(source, region):
+    now = int(time.time())
+    headers = {"User-Agent": "moAI emergency bulletin reader/1.0 (+https://mchs.gov.ru)", "Accept-Language": "ru"}
+    timeout = httpx.Timeout(12.0, connect=5.0)
+    try:
+        async with httpx.AsyncClient(timeout=timeout, headers=headers, follow_redirects=True) as client:
+            rss_url = source.get("rss_url")
+            if rss_url:
+                try:
+                    rss_response = await client.get(rss_url)
+                    if rss_response.status_code < 400 and is_allowed_official_url(str(rss_response.url)):
+                        rss_items = parse_rss_feed(rss_response.text, str(rss_response.url), region)
+                        if rss_items is not None:
+                            inserted = 0
+                            for item in rss_items:
+                                published_at = item["published_at"]
+                                if published_at > now + 300 or published_at < now - 48 * 3600:
+                                    continue
+                                severity = classify_alert(item["title"] + " " + item.get("summary", ""))
+                                with db() as con:
+                                    row = con.execute(
+                                        """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
+                                           fetched_at, severity, status, latitude, longitude, geometry_json, summary)
+                                           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)
+                                           ON CONFLICT(source_url) DO NOTHING RETURNING id""",
+                                        (region, item["title"][:300], source["name"], item["url"], published_at, now,
+                                         severity, "ended" if severity == "ended" else "reported",
+                                         item.get("latitude"), item.get("longitude"), item.get("summary", "")[:1000]),
+                                    ).fetchone()
+                                if row:
+                                    inserted += 1
+                                    if severity in {"urgent", "warning"} and now - published_at <= 6 * 3600:
+                                        await notify_emergency_event(row["id"])
+                            return inserted
+                except httpx.HTTPError:
+                    pass
+            response = await client.get(source["url"])
+            response.raise_for_status()
+            if not is_allowed_official_url(str(response.url)):
+                return 0
+            listing = OfficialPageParser(str(response.url))
+            listing.feed(response.text[:1_500_000])
+            candidates = []
+            for item in listing.links:
+                if not is_allowed_official_url(item["url"]) or not is_alert_text(item["title"]):
+                    continue
+                candidates.append(item)
+                if len(candidates) >= 12:
+                    break
+            inserted = 0
+            for item in candidates:
+                try:
+                    detail_response = await client.get(item["url"])
+                    detail_response.raise_for_status()
+                    if not is_allowed_official_url(str(detail_response.url)):
+                        continue
+                    detail = OfficialPageParser(str(detail_response.url))
+                    detail.feed(detail_response.text[:1_000_000])
+                    published_at = get_publication_timestamp(detail, region)
+                    # No explicit, timezone-aware publication timestamp = no current alert and no push.
+                    if published_at is None or published_at > now + 300 or published_at < now - 48 * 3600:
+                        continue
+                    severity = classify_alert(item["title"])
+                    lat, lon = detail.latitude, detail.longitude
+                    if lat is not None and lon is not None and not (-90 <= lat <= 90 and -180 <= lon <= 180):
+                        lat = lon = None
+                    geometry_json = None
+                    if detail.geo_json:
+                        try:
+                            geometry = json.loads(detail.geo_json)
+                            if isinstance(geometry, dict) and geometry.get("type") in {"Feature", "FeatureCollection", "Polygon", "MultiPolygon", "Point", "MultiPoint", "LineString", "MultiLineString"}:
+                                geometry_json = json.dumps(geometry, separators=(",", ":"))[:200000]
+                        except (TypeError, ValueError):
+                            pass
+                    with db() as con:
+                        existing = con.execute("SELECT id FROM emergency_events WHERE source_url = ?", (item["url"],)).fetchone()
+                        if existing:
+                            # Official pages can be edited in place when an alert is cancelled or corrected.
+                            # Refresh the bulletin, but do not send a second notification for the same source URL.
+                            con.execute(
+                                """UPDATE emergency_events SET region = ?, title = ?, source_name = ?,
+                                   published_at = ?, fetched_at = ?, severity = ?, status = ?,
+                                   latitude = ?, longitude = ?, geometry_json = ?
+                                   WHERE id = ?""",
+                                (region, item["title"][:300], source["name"], published_at, now,
+                                 severity, "ended" if severity == "ended" else "reported",
+                                 lat, lon, geometry_json, existing["id"]),
+                            )
+                            row = None
+                        else:
+                            row = con.execute(
+                                """INSERT INTO emergency_events(region, title, source_name, source_url, published_at,
+                                   fetched_at, severity, status, latitude, longitude, geometry_json, summary)
+                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   ON CONFLICT(source_url) DO NOTHING RETURNING id""",
+                                (region, item["title"][:300], source["name"], item["url"], published_at, now,
+                                 severity, "ended" if severity == "ended" else "reported", lat, lon, geometry_json, ""),
+                            ).fetchone()
+                    if row:
+                        inserted += 1
+                        if severity in {"urgent", "warning"} and now - published_at <= 6 * 3600:
+                            await notify_emergency_event(row["id"])
+                except (httpx.HTTPError, ValueError, TypeError):
+                    continue
+            return inserted
+    except (httpx.HTTPError, ValueError, TypeError) as exc:
+        print(f"Emergency source fetch failed for {source['name']}: {type(exc).__name__}")
+        return 0
+
+
+async def poll_emergency_region(region=""):
+    key = region or "Россия"
+    now = time.time()
+    if now - _emergency_last_poll.get(key, 0) < 60:
+        return
+    _emergency_last_poll[key] = now
+    for source in get_region_sources(region):
+        await poll_emergency_source(source, source.get("region") or region or "Россия")
+
+
+async def retry_recent_emergency_pushes():
+    if not emergency_vapid_ready():
+        return
+    cutoff = int(time.time()) - 6 * 3600
+    with db() as con:
+        rows = con.execute(
+            "SELECT id FROM emergency_events WHERE severity IN ('urgent', 'warning') AND published_at >= ? AND published_at <= ? ORDER BY published_at DESC LIMIT 100",
+            (cutoff, int(time.time())),
+        ).fetchall()
+    for row in rows:
+        await notify_emergency_event(row["id"])
+
+
+async def emergency_worker():
+    while True:
+        try:
+            regions = set()
+            with db() as con:
+                accounts = con.execute("SELECT preferences_json FROM users").fetchall()
+            for account in accounts:
+                try:
+                    prefs = json.loads(account["preferences_json"] or "{}")
+                except (TypeError, ValueError):
+                    continue
+                region = str(prefs.get("emergency_region") or "")
+                if region in REGION_CATALOG:
+                    regions.add(region)
+            await poll_emergency_region("")
+            for region in sorted(regions):
+                await poll_emergency_region(region)
+            await retry_recent_emergency_pushes()
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            print(f"Emergency monitor loop failed: {type(exc).__name__}")
+        await asyncio.sleep(300)
+
+
 _memory_worker_task = None
+_emergency_worker_task = None
+_emergency_last_poll = {}
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _memory_worker_task
+    global _memory_worker_task, _emergency_worker_task
     if _memory_worker_task is None or _memory_worker_task.done():
         _memory_worker_task = asyncio.create_task(memory_worker())
+    if _emergency_worker_task is None or _emergency_worker_task.done():
+        _emergency_worker_task = asyncio.create_task(emergency_worker())
     try:
         yield
     finally:
-        if _memory_worker_task is not None:
-            _memory_worker_task.cancel()
-            try:
-                await _memory_worker_task
-            except asyncio.CancelledError:
-                pass
-            _memory_worker_task = None
+        for task_name in ("_memory_worker_task", "_emergency_worker_task"):
+            task = globals().get(task_name)
+            if task is not None:
+                task.cancel()
+                try:
+                    await task
+                except asyncio.CancelledError:
+                    pass
+                globals()[task_name] = None
 
 
 app = FastAPI(title="moAI", lifespan=lifespan)
@@ -1099,6 +1510,8 @@ def init_db():
             con.execute("CREATE INDEX IF NOT EXISTS idx_documents_owner_created ON documents(user_id, created_at DESC)")
             con.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_owner_doc ON document_chunks(user_id, document_id, chunk_index)")
             con.execute("CREATE INDEX IF NOT EXISTS idx_document_chunks_search ON document_chunks USING GIN (to_tsvector('simple', content))")
+            con.execute("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_json TEXT")
+            con.execute("ALTER TABLE document_chunks ADD COLUMN IF NOT EXISTS embedding_model TEXT")
             con.execute("""CREATE TABLE IF NOT EXISTS chat_documents (
                 chat_id BIGINT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
                 document_id BIGINT NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
@@ -1133,6 +1546,11 @@ def init_db():
             );
             CREATE INDEX IF NOT EXISTS idx_chat_documents_owner ON chat_documents(user_id, chat_id);
             """)
+            chunk_columns = {row["name"] for row in con.execute("PRAGMA table_info(document_chunks)").fetchall()}
+            if "embedding_json" not in chunk_columns:
+                con.execute("ALTER TABLE document_chunks ADD COLUMN embedding_json TEXT")
+            if "embedding_model" not in chunk_columns:
+                con.execute("ALTER TABLE document_chunks ADD COLUMN embedding_model TEXT")
             try:
                 con.execute("CREATE VIRTUAL TABLE IF NOT EXISTS document_chunks_fts USING fts5(user_id UNINDEXED, document_id UNINDEXED, chunk_id UNINDEXED, content, tokenize='unicode61 remove_diacritics 2')")
                 con.execute("""CREATE TRIGGER IF NOT EXISTS document_chunks_ai AFTER INSERT ON document_chunks BEGIN
@@ -1241,6 +1659,27 @@ def init_db():
         con.execute("""INSERT INTO social_profiles(user_id, display_name, created_at, updated_at)
             SELECT id, username, created_at, created_at FROM users WHERE TRUE
             ON CONFLICT(user_id) DO NOTHING""")
+        emergency_id_type = "BIGSERIAL PRIMARY KEY" if DATABASE_URL else "INTEGER PRIMARY KEY AUTOINCREMENT"
+        con.execute(f"""CREATE TABLE IF NOT EXISTS emergency_events (
+            id {emergency_id_type}, region TEXT NOT NULL, title TEXT NOT NULL,
+            source_name TEXT NOT NULL, source_url TEXT NOT NULL UNIQUE,
+            published_at BIGINT NOT NULL, fetched_at BIGINT NOT NULL,
+            severity TEXT NOT NULL DEFAULT 'warning', status TEXT NOT NULL DEFAULT 'reported',
+            latitude DOUBLE PRECISION, longitude DOUBLE PRECISION, geometry_json TEXT,
+            summary TEXT NOT NULL DEFAULT ''
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_emergency_region_published ON emergency_events(region, published_at DESC)")
+        con.execute(f"""CREATE TABLE IF NOT EXISTS push_subscriptions (
+            id {emergency_id_type}, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            endpoint_hash TEXT NOT NULL UNIQUE, subscription_json TEXT NOT NULL,
+            created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL
+        )""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user ON push_subscriptions(user_id)")
+        con.execute(f"""CREATE TABLE IF NOT EXISTS emergency_deliveries (
+            id {emergency_id_type}, user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+            event_id BIGINT NOT NULL REFERENCES emergency_events(id) ON DELETE CASCADE,
+            delivered_at BIGINT NOT NULL, UNIQUE(user_id, event_id)
+        )""")
 
 
 def cleanup_expired_records(now: Optional[int] = None):
@@ -1269,17 +1708,35 @@ class Credentials(BaseModel):
 class Registration(BaseModel):
     username: str = Field(min_length=3, max_length=24)
     password: str = Field(min_length=12, max_length=128)
+    interface_language: str = Field(default="auto", max_length=16)
 
 
 
 class ChatInput(BaseModel):
-    message: str = Field(min_length=1, max_length=16000)
+    message: str = Field(default="", max_length=16000)
     chat_id: Optional[int] = None
     agent: Optional[str] = Field(default=None, max_length=16)
     images: list[str] = Field(default_factory=list, max_length=6)
     documents: list[dict[str, str]] = Field(default_factory=list, max_length=2)
     document_ids: list[int] = Field(default_factory=list, max_length=20)
+    audio_data: Optional[str] = Field(default=None, max_length=28_000_000)
+    audio_mime: Optional[str] = Field(default=None, max_length=80)
+    audio_name: Optional[str] = Field(default=None, max_length=160)
     edit_message_id: Optional[int] = Field(default=None, gt=0)
+
+
+class EmergencySettingsUpdate(BaseModel):
+    region: str = Field(default="", max_length=100)
+    notifications_enabled: bool = False
+
+
+class EmergencyPushSubscription(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=2048)
+    keys: dict[str, str]
+
+
+class EmergencyPushDelete(BaseModel):
+    endpoint: str = Field(min_length=20, max_length=2048)
 
 def extract_document_text(filename: str, content: bytes) -> str:
     """Extract bounded text from supported user documents without executing embedded content."""
@@ -1355,6 +1812,8 @@ class MemorySettings(BaseModel):
 class PersonalizationUpdate(BaseModel):
     nickname: Optional[str] = Field(default=None, max_length=40)
     about: Optional[str] = Field(default=None, max_length=1000)
+    interface_language: Optional[str] = Field(default=None, max_length=16)
+    response_language: Optional[str] = Field(default=None, max_length=16)
     custom_instructions: Optional[str] = Field(default=None, max_length=2000)
     response_style: Optional[str] = None
     response_length: Optional[str] = None
@@ -1529,7 +1988,12 @@ def home():
 
 @app.get("/api/public-config")
 def public_config():
-    return {"turnstile_site_key": TURNSTILE_SITE_KEY, "turnstile_ready": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY)}
+    return {
+        "turnstile_site_key": TURNSTILE_SITE_KEY,
+        "turnstile_ready": bool(TURNSTILE_SITE_KEY and TURNSTILE_SECRET_KEY),
+        "vapid_public_key": VAPID_PUBLIC_KEY if emergency_vapid_ready() else "",
+        "supported_languages": sorted(SUPPORTED_LANGUAGE_CODES),
+    }
 
 
 @app.get("/privacy")
@@ -1609,6 +2073,9 @@ def register(data: Registration, request: Request, response: Response):
     password_hash = password_hasher.hash(data.password)
     initial_preferences = dict(DEFAULT_PERSONALIZATION)
     initial_preferences["onboarding_completed"] = False
+    if data.interface_language not in SUPPORTED_LANGUAGE_CODES and data.interface_language != "auto":
+        raise HTTPException(status_code=422, detail="Unsupported interface language.")
+    initial_preferences["interface_language"] = data.interface_language
     try:
         with db() as con:
             cursor = con.execute(
@@ -1793,6 +2260,125 @@ def me(user=Depends(current_user)):
     return {**user, "username_change_available_at": available_at}
 
 
+@app.get("/api/emergency/regions")
+def get_emergency_regions(user=Depends(current_user)):
+    return {
+        "regions": [{"name": name, "channel": config["channel"], "channel_name": config["channel_name"]}
+                    for name, config in REGION_CATALOG.items()],
+        "national_channel": "https://max.ru/mchs_official",
+    }
+
+
+@app.get("/api/emergency/overview")
+async def get_emergency_overview(user=Depends(current_user)):
+    preferences = dict(DEFAULT_PERSONALIZATION)
+    preferences.update(user.get("preferences") or {})
+    region = str(preferences.get("emergency_region") or "")
+    await poll_emergency_region(region)
+    now = int(time.time())
+    with db() as con:
+        rows = con.execute(
+            """SELECT id, region, title, source_name, source_url, published_at, fetched_at,
+                      severity, status, latitude, longitude, geometry_json
+               FROM emergency_events
+               WHERE region IN (?, 'Россия') AND published_at >= ? AND published_at <= ?
+               ORDER BY published_at DESC LIMIT 60""",
+            (region, now - 48 * 3600, now + 300),
+        ).fetchall()
+    items = []
+    for row in rows:
+        item = dict(row)
+        geometry = item.pop("geometry_json", None)
+        if geometry:
+            try:
+                item["geometry"] = json.loads(geometry)
+            except (TypeError, ValueError):
+                item["geometry"] = None
+        else:
+            item["geometry"] = None
+        items.append(item)
+    return {
+        "region": region,
+        "notifications_enabled": bool(preferences.get("emergency_notifications_enabled")),
+        "push_ready": emergency_vapid_ready(),
+        "push_subscribed": bool(with_db_has_push(user["id"])),
+        "last_checked_at": int(_emergency_last_poll.get(region or "Россия", 0)),
+        "items": items,
+        "sources": get_region_sources(region),
+        "map_note": "На карте показываются только координаты и геометрия, явно опубликованные официальным источником. Если координат нет, опасные зоны не рисуются.",
+    }
+
+
+def with_db_has_push(user_id):
+    with db() as con:
+        return con.execute("SELECT id FROM push_subscriptions WHERE user_id = ? LIMIT 1", (user_id,)).fetchone() is not None
+
+
+@app.patch("/api/emergency/settings")
+def update_emergency_settings(data: EmergencySettingsUpdate, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    region = data.region.strip()
+    if region and region not in REGION_CATALOG:
+        raise HTTPException(status_code=422, detail="Выбери регион из списка подключённых официальных источников.")
+    if data.notifications_enabled and not region:
+        raise HTTPException(status_code=422, detail="Для региональных уведомлений сначала выбери регион.")
+    settings = dict(DEFAULT_PERSONALIZATION)
+    settings.update(user.get("preferences") or {})
+    settings["emergency_region"] = region
+    settings["emergency_notifications_enabled"] = bool(data.notifications_enabled)
+    with db() as con:
+        con.execute("UPDATE users SET preferences_json = ? WHERE id = ?",
+                    (json.dumps(settings, ensure_ascii=False), user["id"]))
+    return {"ok": True, "region": region, "notifications_enabled": data.notifications_enabled}
+
+
+@app.post("/api/emergency/push-subscription")
+def save_emergency_push_subscription(data: EmergencyPushSubscription, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    enforce_rate_limit(f"emergency-push:{user['id']}", window_seconds=60, max_attempts=6)
+    parsed = urlsplit(data.endpoint)
+    if parsed.scheme != "https" or not parsed.hostname or not is_public_web_url(data.endpoint):
+        raise HTTPException(status_code=422, detail="Недопустимый адрес push-сервиса.")
+    if not data.keys.get("p256dh") or not data.keys.get("auth"):
+        raise HTTPException(status_code=422, detail="Push-подписка не содержит ключей шифрования.")
+    if not emergency_vapid_ready():
+        raise HTTPException(status_code=503, detail="Push-уведомления не настроены на сервере.")
+    endpoint_hash = hashlib.sha256(data.endpoint.encode("utf-8")).hexdigest()
+    now = int(time.time())
+    subscription = {"endpoint": data.endpoint, "keys": {"p256dh": data.keys["p256dh"], "auth": data.keys["auth"]}}
+    with db() as con:
+        con.execute("DELETE FROM push_subscriptions WHERE endpoint_hash = ? AND user_id <> ?", (endpoint_hash, user["id"]))
+        con.execute(
+            """INSERT INTO push_subscriptions(user_id, endpoint_hash, subscription_json, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?)
+               ON CONFLICT(endpoint_hash) DO UPDATE SET user_id = excluded.user_id,
+               subscription_json = excluded.subscription_json, updated_at = excluded.updated_at""",
+            (user["id"], endpoint_hash, json.dumps(subscription), now, now),
+        )
+    return {"ok": True}
+
+
+@app.delete("/api/emergency/push-subscription")
+def delete_emergency_push_subscription(data: EmergencyPushDelete, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    endpoint_hash = hashlib.sha256(data.endpoint.encode("utf-8")).hexdigest()
+    with db() as con:
+        con.execute("DELETE FROM push_subscriptions WHERE user_id = ? AND endpoint_hash = ?", (user["id"], endpoint_hash))
+    return {"ok": True}
+
+
+@app.post("/api/emergency/refresh")
+async def refresh_emergency_feed(request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    enforce_rate_limit(f"emergency-refresh:{user['id']}", window_seconds=60, max_attempts=3)
+    preferences = dict(DEFAULT_PERSONALIZATION)
+    preferences.update(user.get("preferences") or {})
+    region = str(preferences.get("emergency_region") or "")
+    _emergency_last_poll.pop(region or "Россия", None)
+    await poll_emergency_region(region)
+    return await get_emergency_overview(user)
+
+
 @app.get("/api/usage")
 def get_agent_usage(user=Depends(current_user)):
     """Return the signed-in user's current UTC-day usage without incrementing it."""
@@ -1938,6 +2524,75 @@ def document_fts_query(query):
     return " OR ".join(term + "*" for term in terms)
 
 
+def document_embedding_ready():
+    return bool(DOCUMENT_EMBEDDING_BASE_URL and DOCUMENT_EMBEDDING_MODEL)
+
+
+async def create_document_embeddings(texts):
+    """Use only a separately configured OpenAI-compatible embedding endpoint."""
+    if not document_embedding_ready() or not texts:
+        return None
+    endpoint = DOCUMENT_EMBEDDING_BASE_URL + "/embeddings"
+    headers = {"Authorization": f"Bearer {DOCUMENT_EMBEDDING_API_KEY}"} if DOCUMENT_EMBEDDING_API_KEY else {}
+    vectors = []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=10.0)) as client:
+        for offset in range(0, len(texts), 32):
+            batch = [str(value)[:6000] for value in texts[offset:offset + 32]]
+            response = await client.post(endpoint, headers=headers, json={"model": DOCUMENT_EMBEDDING_MODEL, "input": batch})
+            response.raise_for_status()
+            payload = response.json()
+            data = payload.get("data") if isinstance(payload, dict) else None
+            if not isinstance(data, list) or len(data) != len(batch):
+                raise ValueError("Invalid embedding response")
+            for item in sorted(data, key=lambda value: int(value.get("index", 0))):
+                vector = item.get("embedding") if isinstance(item, dict) else None
+                if not isinstance(vector, list) or not vector or len(vector) > 8192:
+                    raise ValueError("Invalid embedding vector")
+                numeric = [float(value) for value in vector]
+                if not all(math.isfinite(value) for value in numeric):
+                    raise ValueError("Non-finite embedding value")
+                vectors.append(numeric)
+    if len(vectors) != len(texts) or len({len(v) for v in vectors}) != 1:
+        raise ValueError("Inconsistent embedding dimensions")
+    return vectors
+
+
+def cosine_similarity(left, right):
+    if not left or not right or len(left) != len(right):
+        return 0.0
+    dot = sum(a * b for a, b in zip(left, right))
+    ln = math.sqrt(sum(a * a for a in left))
+    rn = math.sqrt(sum(b * b for b in right))
+    return dot / (ln * rn) if ln and rn else 0.0
+
+
+def search_document_chunks_semantic(user_id, vector, document_ids=None, limit=30):
+    ids = list(dict.fromkeys(int(item) for item in (document_ids or []) if str(item).isdigit()))[:20]
+    with db() as con:
+        sql = """SELECT c.id AS chunk_id, c.document_id, c.location, c.content, c.embedding_json, d.filename
+                 FROM document_chunks c JOIN documents d ON d.id = c.document_id
+                 WHERE c.user_id = ? AND c.embedding_json IS NOT NULL AND c.embedding_model = ?"""
+        params = [user_id, DOCUMENT_EMBEDDING_MODEL]
+        if ids:
+            sql += " AND c.document_id IN (" + ",".join("?" for _ in ids) + ")"
+            params.extend(ids)
+        rows = con.execute(sql, params).fetchall()
+    ranked = []
+    for row in rows:
+        try:
+            candidate = json.loads(row["embedding_json"])
+            score = cosine_similarity(vector, candidate)
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if score > 0.12:
+            item = dict(row)
+            item.pop("embedding_json", None)
+            item["semantic_score"] = score
+            ranked.append(item)
+    ranked.sort(key=lambda item: item["semantic_score"], reverse=True)
+    return ranked[:limit]
+
+
 def search_document_chunks(user_id, query, document_ids=None, limit=30):
     fts_query = document_fts_query(query)
     if not fts_query:
@@ -2028,7 +2683,7 @@ def list_documents(user=Depends(current_user)):
 
 
 @app.post("/api/documents")
-def upload_document(data: DocumentUpload, request: Request, user=Depends(current_user)):
+async def upload_document(data: DocumentUpload, request: Request, user=Depends(current_user)):
     check_same_origin(request)
     enforce_rate_limit(f"document-upload:{user['id']}", window_seconds=3600, max_attempts=30)
     filename = safe_document_name(data.name)
@@ -2058,6 +2713,12 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
         raise HTTPException(status_code=422, detail=str(exc))
     if not chunks:
         raise HTTPException(status_code=422, detail="В документе не найдено текста для индексации.")
+    embeddings = None
+    if document_embedding_ready():
+        try:
+            embeddings = await create_document_embeddings([str(item["content"]) for item in chunks])
+        except Exception as exc:
+            print(f"Document embeddings unavailable during upload: {type(exc).__name__}")
     with db() as con:
         usage = con.execute(
             "SELECT COUNT(*) AS n, COALESCE(SUM(file_size), 0) AS bytes FROM documents WHERE user_id = ?",
@@ -2075,11 +2736,13 @@ def upload_document(data: DocumentUpload, request: Request, user=Depends(current
              sum(len(str(item["content"])) for item in chunks), now),
         )
         document_id = cursor.fetchone()["id"]
-        for chunk in chunks:
+        for index, chunk in enumerate(chunks):
             row = con.execute(
-                """INSERT INTO document_chunks(document_id, user_id, chunk_index, location, content, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
-                (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now),
+                """INSERT INTO document_chunks(document_id, user_id, chunk_index, location, content, created_at, embedding_json, embedding_model)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                (document_id, user["id"], chunk["chunk_index"], chunk["location"], chunk["content"], now,
+                 json.dumps(embeddings[index], separators=(",", ":")) if embeddings else None,
+                 DOCUMENT_EMBEDDING_MODEL if embeddings else None),
             ).fetchone()
     return {"ok": True, "id": document_id, "filename": filename, "page_count": page_count if suffix == ".pdf" else None, "chunk_count": len(chunks), "extracted_chars": sum(len(str(item["content"])) for item in chunks)}
 
@@ -2127,23 +2790,44 @@ async def search_documents(data: DocumentSearch, request: Request, user=Depends(
             ).fetchall()
         if len(owned) != len(selected_ids):
             raise HTTPException(status_code=404, detail="Один или несколько документов не найдены.")
-    expansions, semantic_used = await expand_document_search_query(data.query) if data.semantic else ([], False)
-    combined_query = " ".join([data.query, *expansions])
-    results = search_document_chunks(user["id"], combined_query, selected_ids, limit=40)
+    query_vector = None
+    if data.semantic and document_embedding_ready():
+        try:
+            vectors = await create_document_embeddings([data.query])
+            query_vector = vectors[0] if vectors else None
+        except Exception as exc:
+            print(f"Document query embedding unavailable: {type(exc).__name__}")
+    lexical = search_document_chunks(user["id"], data.query, selected_ids, limit=40)
+    semantic = search_document_chunks_semantic(user["id"], query_vector, selected_ids, limit=40) if query_vector else []
+    merged = {}
+    for item in lexical:
+        item["lexical_score"] = 1.0 / (1.0 + abs(float(item.get("rank") or 0)))
+        merged[item["chunk_id"]] = item
+    for item in semantic:
+        if item["chunk_id"] in merged:
+            merged[item["chunk_id"]]["semantic_score"] = item["semantic_score"]
+        else:
+            item["lexical_score"] = 0.0
+            merged[item["chunk_id"]] = item
+    results = list(merged.values())
     query_terms = set(re.findall(r"[a-zа-яё0-9]{2,}", data.query.lower()))
     for item in results:
         words = set(re.findall(r"[a-zа-яё0-9]{2,}", item["content"].lower()))
         item["overlap"] = len(query_terms & words)
+        item["semantic_score"] = float(item.get("semantic_score") or 0.0)
+        item["combined_score"] = (0.68 * item["semantic_score"] + 0.32 * item["lexical_score"]) if query_vector else item["lexical_score"]
         item["snippet"] = item["content"][:520]
-    results.sort(key=lambda item: item["overlap"], reverse=True)
-    return {"items": results[:30], "semantic_used": semantic_used, "expanded_terms": expansions,
-            "search_mode": "hybrid" if semantic_used else "full_text"}
+    results.sort(key=lambda item: (item["combined_score"], item["overlap"]), reverse=True)
+    return {"items": results[:30], "semantic_used": bool(query_vector), "expanded_terms": [],
+            "search_mode": "hybrid" if query_vector else "full_text"}
 
 
 
 DEFAULT_PERSONALIZATION = {
     "nickname": "",
     "about": "",
+    "interface_language": "auto",
+    "response_language": "auto",
     "custom_instructions": "",
     "response_style": "friendly",
     "response_length": "balanced",
@@ -2161,6 +2845,8 @@ DEFAULT_PERSONALIZATION = {
     "web_search_enabled": True,
     "important_alerts_enabled": True,
     "emergency_assistance_enabled": True,
+    "emergency_region": "",
+    "emergency_notifications_enabled": False,
     "theme": "dark",
     "personality_friendliness": 70,
     "personality_enthusiasm": 60,
@@ -2213,6 +2899,12 @@ def update_personalization_settings(data: PersonalizationUpdate, request: Reques
         raise HTTPException(status_code=422, detail="Неизвестный ИИ-ассистент.")
     if settings["theme"] not in {"dark", "light"}:
         raise HTTPException(status_code=422, detail="Неизвестная тема оформления.")
+    if settings.get("interface_language") not in SUPPORTED_LANGUAGE_CODES | {"auto"}:
+        raise HTTPException(status_code=422, detail="Unsupported interface language.")
+    if settings.get("response_language") not in SUPPORTED_LANGUAGE_CODES | {"auto"}:
+        raise HTTPException(status_code=422, detail="Unsupported response language.")
+    if settings.get("emergency_region") and settings["emergency_region"] not in REGION_CATALOG:
+        raise HTTPException(status_code=422, detail="Выбранный регион пока не подключён к региональному источнику МЧС.")
     for key in ("personality_friendliness", "personality_enthusiasm", "personality_structure", "personality_emojis"):
         if not isinstance(settings.get(key), int) or not 0 <= settings[key] <= 100:
             raise HTTPException(status_code=422, detail="Некорректная настройка личности ИИ.")
@@ -2694,13 +3386,18 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
     check_same_origin(request)
     request_started = time.monotonic()
     message = data.message.strip()
-    if not message:
-        raise HTTPException(status_code=422, detail="Сообщение не может быть пустым.")
+    if not message and not (data.audio_data or data.images or data.documents or data.document_ids):
+        raise HTTPException(status_code=422, detail="Добавь текст, изображение, аудио или документ.")
     enforce_rate_limit(
         f"chat:{user['id']}",
         window_seconds=CHAT_WINDOW_SECONDS,
         max_attempts=CHAT_MAX_ATTEMPTS,
     )
+    if data.audio_data:
+        transcript = await transcribe_audio_data(data.audio_data, data.audio_mime or "audio/webm", data.audio_name or "voice-message")
+        message = (message + "\n\nРасшифровка голосового сообщения (автоматическое распознавание речи):\n" + transcript).strip()
+    if not message:
+        message = "Проанализируй приложенные материалы и опиши, что в них важно."
 
     preferences = dict(DEFAULT_PERSONALIZATION)
     preferences.update(user.get("preferences") or {})
@@ -2843,6 +3540,11 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
         + (("Местоположение пользователя разрешено: приблизительные координаты " + str(preferences.get("location_lat")) + ", " + str(preferences.get("location_lon")) + ". Используй их только для релевантных локальных запросов; не упоминай координаты пользователю.\n") if preferences.get("location_enabled") and preferences.get("location_lat") is not None and preferences.get("location_lon") is not None else "")
         + (("Дополнительные инструкции пользователя (соблюдай, если не конфликтуют с безопасностью и более приоритетными инструкциями): " + preferences["custom_instructions"] + "\n") if preferences["custom_instructions"] else "")
     )
+    response_language = resolve_response_language(preferences, message)
+    personalization_context += (
+        "Язык интерфейса приложения: " + str(preferences.get("interface_language") or "auto") + ".\\n"
+        + "Язык ответа ИИ: " + ("автоматически определяй по текущему сообщению" if preferences.get("response_language", "auto") == "auto" else LANGUAGE_NAMES.get(response_language, response_language)) + ".\\n"
+    )
     learning_context = get_agent_feedback_context(user["id"], agent)
 
     memory_context = ""
@@ -2871,7 +3573,7 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
             "Не приписывай себе выдуманную компанию, команду или юридическое лицо. "
             "Если спрашивают о технической основе, честно объясняй: moAI использует подключённую языковую модель и внешние сервисы; "
             "поставщик модели — техническая инфраструктура, а не владелец или создатель продукта moAI. "
-            "Отвечай по-русски, ясно и честно. Не утверждай, что выполнил действия, если не выполнил их. "
+            "Отвечай на " + LANGUAGE_NAMES.get(response_language, "English") + " (код " + response_language + "), ясно и честно; если пользователь явно просит другой язык, следуй просьбе. Не утверждай, что выполнил действия, если не выполнил их. "
             "Работай внимательно: сначала пойми цель, учитывай контекст диалога, отделяй проверенные факты от предположений, "
             "проверяй внутреннюю логику и расчёты, не выдумывай источники или возможности. Если данных недостаточно, задай один точный вопрос. "
             "ЭКСТРЕННЫЕ ОПОВЕЩЕНИЯ: при вопросах о сиренах, тревоге, МЧС или ЧС используй веб-поиск только по открытым публичным источникам, предпочитай МЧС России (mchs.gov.ru), региональные управления МЧС, органы власти и официальные каналы. Не утверждай, что подключён к закрытой системе оповещения или получаешь сигналы напрямую. Указывай регион и дату публикации, отличай подтверждённое сообщение от отсутствия найденных данных. Всегда предупреждай, что moAI не заменяет официальное приложение «МЧС России», официальные каналы и экстренный номер 112; при непосредственной опасности следуй указаниям властей и звони 112. Не успокаивай пользователя только потому, что поиск ничего не нашёл. "

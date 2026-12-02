@@ -81,7 +81,7 @@ test('mobile keyboard hides the dock and keeps every composer control in the vis
 test('document library opens on mobile and exposes upload and search controls', async ({ page }) => {
   await page.locator('#openHistoryBtn').click();
   await expect(page.locator('#sidebar')).toBeVisible();
-  await page.getByRole('button', { name: /Библиотека документов/ }).click();
+  await page.getByRole('button', { name: /Библиотека документов|Document library/ }).click();
   await expect(page.locator('#documentLibraryOverlay')).toBeVisible();
   await expect(page.locator('#libraryDocumentInput')).toHaveAttribute('accept', /pdf/);
   await expect(page.locator('#librarySearchQuery')).toBeVisible();
@@ -98,8 +98,8 @@ test('saved communication styles expose format, formality and preset controls', 
   await expect(page.locator('#settingFormat')).toBeVisible();
   await expect(page.locator('#settingFormality')).toBeVisible();
   await expect(page.locator('#stylePreset')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Сохранить как стиль' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Обновить выбранный' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Сохранить как стиль|Save as style/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Обновить выбранный|Update selected/ })).toBeVisible();
 });
 
 test('login logo is compact and visible on dark background', async ({ page }) => {
@@ -203,7 +203,7 @@ test('Profile contains account data only; Configure contains no account controls
 test('registration no longer displays Terms or Privacy links', async ({ page }) => {
   await page.evaluate(() => { document.querySelector('#app').classList.add('hidden'); document.querySelector('#auth').classList.remove('hidden'); });
   await page.locator('#regTab').click();
-  await expect(page.locator('#authBtn')).toContainText('Создать аккаунт');
+  await expect(page.locator('#authBtn')).toContainText(/Создать аккаунт|Create account/);
   await expect(page.locator('#auth a[href="/terms"], #auth a[href="/privacy"]')).toHaveCount(0);
   await expect(page.locator('#registerFields')).toHaveCount(0);
 });
@@ -238,8 +238,8 @@ test('premium design system loads last and keeps the dock visible', async ({ pag
 
 test('dock contains Chat Configure Profile; history and gallery remain accessible in context', async ({ page }) => {
   await expect(page.locator('#liquidGlassDock [data-view="chat"]')).toHaveCount(1);
-  await expect(page.locator('#liquidGlassDock [data-view="settings"]')).toContainText('Настроить');
-  await expect(page.locator('#liquidGlassDock [data-view="profile"]')).toContainText('Профиль');
+  await expect(page.locator('#liquidGlassDock [data-view="settings"]')).toContainText(/Настроить|Configure/);
+  await expect(page.locator('#liquidGlassDock [data-view="profile"]')).toContainText(/Профиль|Profile/);
   await expect(page.locator('#liquidGlassDock [data-view="gallery"], #liquidGlassDock [data-view="archive"]')).toHaveCount(0);
   await page.locator('#openHistoryBtn').click();
   await expect(page.locator('#chatList')).toBeVisible();
@@ -358,10 +358,11 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await expect(page.locator('.composer-input-row #voiceBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #sendBtn')).toBeVisible();
   await page.locator('#photoAttachBtn').click();
-  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(3);
-  await expect(page.locator('#mediaMenu')).toContainText('Камера');
-  await expect(page.locator('#mediaMenu')).toContainText('Фотографии');
-  await expect(page.locator('#mediaMenu')).toContainText('Файлы');
+  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(4);
+  await expect(page.locator('#mediaMenu')).toContainText(/Камера|Camera/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Фотографии|Photos/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Файлы|Files/);
+  await expect(page.locator('#mediaMenu')).toContainText(/Аудио|Audio/);
   await page.locator('#fileInput').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('Ключевой контекст из файла') });
   await expect(page.locator('#prompt')).toHaveValue(/Ключевой контекст из файла/);
 });

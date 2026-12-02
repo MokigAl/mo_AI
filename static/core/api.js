@@ -34,6 +34,7 @@
    else if(!html&&detail.length>0&&detail.length<500)message=detail;
    else if(html)message='Сервер вернул страницу ошибки вместо ответа. Попробуй обновить страницу.';
    else message='Ошибка сервера HTTP '+response.status+'. Попробуй ещё раз.';
+   message=window.moAIi18n?.translateError(message)||message;
    const error=new Error(message);error.status=response.status;throw error;
   }
   if(html||data===null)throw Error('Сервер вернул некорректный ответ. Обнови страницу и попробуй снова.');
@@ -54,7 +55,8 @@
    }
    if(!response.ok){
     const raw=await response.text();let payload={};try{payload=raw?JSON.parse(raw):{}}catch{}
-    const error=new Error(typeof payload.detail==='string'?payload.detail:'Ошибка сервера HTTP '+response.status+'.');
+    const rawMessage=typeof payload.detail==='string'?payload.detail:'Ошибка сервера HTTP '+response.status+'.';
+    const error=new Error(window.moAIi18n?.translateError(rawMessage)||rawMessage);
     error.status=response.status;throw error;
    }
    if(!response.body)throw Error('Браузер не поддерживает потоковую передачу ответа.');
@@ -71,7 +73,7 @@
     let payload;try{payload=JSON.parse(data.join('\n'))}catch{return}
     if(event==='token'&&typeof payload.text==='string')onToken(payload.text);
     else if(event==='done')completed=payload;
-    else if(event==='error')streamError=new Error(payload.message||'Ошибка потоковой генерации.');
+    else if(event==='error')streamError=new Error(window.moAIi18n?.translateError(payload.message)||payload.message||'Ошибка потоковой генерации.');
    };
    while(true){
     const {value,done}=await reader.read();

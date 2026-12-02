@@ -4,7 +4,7 @@ on:
   push:
     branches: [main, moai-accounts-v1]
   pull_request:
-    branches: [main]
+    branches: [main, feature/semantic-document-search-memory-cleanup]
 
 jobs:
   test:
@@ -17,11 +17,13 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Compile Python
-        run: python -m compileall -q main.py tests
+        run: python -m compileall -q main.py emergency_monitor.py tests
       - name: Check frontend JavaScript syntax
         run: |
           test -s static/app.js
           node --check static/app.js
+          node --check static/i18n.js
+          node --check static/sw.js
           node tests/test_timers.js
           node tests/test_markdown.js
           node tests/test_chat_actions.js
@@ -46,14 +48,20 @@ jobs:
               raise SystemExit('SSE client is not wired into the chat UI')
           if '@app.post("/api/chat/stream")' not in backend:
               raise SystemExit('SSE backend endpoint is missing')
-          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v34' not in service_worker:
+          if '/static/core/api.js' not in service_worker or '/static/moai-premium.css' not in service_worker or 'moai-static-v49' not in service_worker:
               raise SystemExit('Current app assets are not included in the static cache')
           if '/static/core/api.js?v=' not in html or '/static/core/markdown.js?v=' not in html or '/static/app.js?v=' not in html or '/static/moai-premium.css?v=' not in html:
               raise SystemExit('Frontend assets are not linked from the app shell')
           if html.index('/static/core/api.js') > html.index('/static/app.js') or html.index('/static/core/markdown.js') > html.index('/static/app.js'):
               raise SystemExit('Core modules must load before the app bundle')
-          if '/static/app-experience.js?v=' not in html or '/static/liquid-glass.js?v=' not in html:
-              raise SystemExit('Navigation and experience modules are not linked')
+          if '/static/app-experience.js?v=' not in html or '/static/liquid-glass.js?v=' not in html or '/static/i18n.js?v=' not in html:
+              raise SystemExit('Navigation, experience or language modules are not linked')
+          if 'id="emergencyOverlay"' not in html or 'id="audioInput"' not in html or 'id="settingResponseLanguage"' not in html:
+              raise SystemExit('Emergency center, audio composer or independent response language selector is missing')
+          if '@app.get("/api/emergency/overview")' not in backend or '@app.post("/api/emergency/push-subscription")' not in backend:
+              raise SystemExit('Regional emergency feed or push subscription API is missing')
+          if 'TRANSCRIPTION_BASE_URL' not in backend or 'audio_data' not in backend or 'interface_language' not in backend or 'response_language' not in backend:
+              raise SystemExit('Multimodal transcription or independent language preferences are missing')
           if html.count('rel="stylesheet"') != 1 or 'app.css?v=' in html or 'app-experience.css?v=' in html:
               raise SystemExit('The app must load exactly one unified stylesheet')
           if any(name in html for name in ('app-refresh.css', 'liquid-glass.css', 'chatgpt-refresh.css', 'app-unified-glass.css', 'brand.css', 'auth-dark.css', 'app-2026.css')):
@@ -78,7 +86,7 @@ jobs:
           liquid_glass = Path('static/liquid-glass.js').read_text(encoding='utf-8')
           if "['gallery'" in liquid_glass or "['archive'" in liquid_glass:
               raise SystemExit('Gallery and archive must not be top-level dock destinations')
-          if "['settings','Настроить'" not in liquid_glass or "['profile','Профиль'" not in liquid_glass:
+          if "['settings','navSettings','Настроить'" not in liquid_glass or "['profile','navProfile','Профиль'" not in liquid_glass:
               raise SystemExit('The dock must expose Configure and Profile')
           if 'id="fileInput"' not in html or 'id="composerAgentCaption"' not in html:
               raise SystemExit('The unified composer is missing its attachment or agent controls')
