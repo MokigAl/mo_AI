@@ -520,3 +520,17 @@ test('iOS 26 glass layer preserves the three visible navigation icons and theme 
   await page.locator('#liquidGlassDock [data-view="settings"]').click();
   await expect(page.locator('#settingTheme')).toBeVisible();
 });
+
+test('iPhone attachment popover stays on-screen above the composer', async ({ page }) => {
+  await page.locator('#photoAttachBtn').click();
+  const menu = page.locator('#mediaMenu');
+  await expect(menu).toBeVisible();
+  const box = await menu.boundingBox();
+  const z = await menu.evaluate(el => Number(getComputedStyle(el).zIndex));
+  expect(box).not.toBeNull();
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(390);
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(844);
+  expect(z).toBeGreaterThanOrEqual(100);
+});
