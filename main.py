@@ -900,6 +900,20 @@ def detect_message_language(message, fallback="ru"):
                 return detected
         except Exception:
             pass
+    # Keep Latin-script messages from silently inheriting a Russian UI locale
+    # when the optional statistical detector is unavailable or inconclusive.
+    if re.search(r"[A-Za-z]", value):
+        if re.search(r"\b(hola|gracias|por favor|cómo|estás|buenos días)\b", value, re.I):
+            return "es"
+        if re.search(r"\b(bonjour|merci|s'il vous plaît|comment|aujourd'hui)\b", value, re.I):
+            return "fr"
+        if re.search(r"\b(hallo|danke|bitte|guten tag|wie geht)\b", value, re.I):
+            return "de"
+        if re.search(r"\b(olá|obrigado|obrigada|por favor|como está)\b", value, re.I):
+            return "pt"
+        if re.search(r"\b(ciao|grazie|per favore|come stai)\b", value, re.I):
+            return "it"
+        return "en"
     return fallback if fallback in SUPPORTED_LANGUAGE_CODES else "en"
 
 
