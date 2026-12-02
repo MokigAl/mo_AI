@@ -2624,7 +2624,7 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
   .top-actions{gap:6px}
   .top-actions .top-icon-button{width:36px;height:36px;min-height:36px;border-radius:12px}
   .top-action-icon{width:18px;height:18px}
-  .lg-dock{width:min(94vw,420px)!important;bottom:calc(9px + env(safe-area-inset-bottom,0px))!important;padding:6px!important;gap:4px!important;border-radius:21px!important}
+  .lg-dock{width:min(94vw,420px)!important;bottom:calc(6px + env(safe-area-inset-bottom,0px))!important;padding:6px!important;gap:4px!important;border-radius:21px!important}
   .lg-dock button{min-height:49px!important;height:49px!important;padding:5px 3px!important;gap:3px!important;border-radius:15px!important}
   .lg-dock button svg{width:19px;height:19px}
   .lg-dock button span{font-size:10px!important;font-weight:620;letter-spacing:-.01em}
