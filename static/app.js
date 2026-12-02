@@ -1,3 +1,5 @@
+function openCharacterSettings(){const details=document.querySelector('.ios-advanced-settings');if(details)details.open=true;document.querySelector('.settings-category-personality')?.scrollIntoView({behavior:'smooth',block:'start'})}
+function openLocationSettings(){const details=document.querySelector('.ios-advanced-settings');if(details)details.open=true;document.getElementById('settingLocationEnabled')?.closest('.settings-card')?.scrollIntoView({behavior:'smooth',block:'center'})}
 let mode='login',currentChat=null,busy=false,editingMessageId=null,selectedImages=[],selectedDocuments=[],selectedAudio=null,mediaRecorder=null,mediaRecorderPurpose='message',mediaRecorderChunks=[],mediaRecorderStream=null,mediaRecorderStartedAt=0,mediaRecorderMaxTimer=null,mediaRecorderClock=null,mediaRecorderDiscard=false,voiceMeterContext=null,voiceMeterFrame=0,dictationRecorder=null,dictationStream=null,dictationChunks=[],emergencyMapInstance=null,emergencyMapLayer=null,emergencyPublicConfig=null,chatMediaContext=new Map(),chatDocumentContext=new Map(),chatLibraryDocumentIds=new Map(),activeLibraryDocumentIds=[],libraryDocuments=[],personalizationStyles=[],allChats=[],baseChats=[],userSettings={},searchTimer=null,searchRequestId=0,chatHasMore=false,chatLoadingOlder=false,chatBefore=null,chatOpenToken=0,voiceRecognition=null,themeSaving=false,agentUsage=null;
 const $=id=>document.getElementById(id);
 const uiText=(key,fallback)=>window.moAIi18n?.translate(key,fallback)||fallback;
@@ -366,29 +368,24 @@ async function saveSettings(event){
 function renderChats(){
  const q=($('chatSearch')?.value||'').trim().toLowerCase();
  const visible=allChats.filter(c=>c.search_match||!q||(c.title||'').toLowerCase().includes(q));
- const fragment=document.createDocumentFragment();
- const groups=[
-  {id:'anna',name:'Анна',kind:'Главный агент'},
-  {id:'mark',name:'Марк',kind:'Обычный'}
- ];
- groups.forEach(group=>{
-  const chats=visible.filter(c=>(c.agent||'mark')===group.id);
-  if(!chats.length)return;
-  const section=document.createElement('section');section.className='chat-group';
-  const heading=document.createElement('div');heading.className='chat-group-title';heading.dataset.agent=group.id;
-  heading.textContent=group.name+' · '+group.kind;section.append(heading);
-  chats.forEach(c=>{
-   const row=document.createElement('div');row.className='chatrow';
-   const b=document.createElement('button');b.type='button';b.className='chatitem'+(c.id===currentChat?' active':'');b.textContent=c.title;b.onclick=()=>openChat(c.id);row.append(b);
-   const tools=document.createElement('div');tools.className='chattools';
-   const rename=document.createElement('button');rename.className='secondary';rename.textContent='✎';rename.title='Переименовать';rename.onclick=()=>renameChat(c.id,c.title);
-   const del=document.createElement('button');del.className='secondary';del.textContent='×';del.title='Удалить чат';del.onclick=()=>removeChat(c.id);
-   tools.append(rename,del);row.append(tools);section.append(row);
-  });
-  fragment.append(section);
- });
- if(!visible.length){const empty=document.createElement('div');empty.className='small chat-empty';empty.textContent=q?'Ничего не найдено.':'Пока нет сохранённых чатов.';fragment.append(empty)}
- $('chatList').replaceChildren(fragment);
+ const pinned=visible.filter(c=>c.pinned===true||c.is_pinned===true);
+ const recent=visible.filter(c=>!pinned.includes(c));
+ const makeRow=c=>{
+  const row=document.createElement('div');row.className='ios-chat-row'+(c.id===currentChat?' active':'');
+  const b=document.createElement('button');b.type='button';b.className='ios-chat-item'+(c.id===currentChat?' active':'');b.textContent=c.title||'Новый чат';b.onclick=()=>openChat(c.id);
+  const dot=document.createElement('span');dot.className='ios-chat-dot'+(c.id===currentChat?' visible':'');dot.setAttribute('aria-hidden','true');
+  row.append(b,dot);
+  const tools=document.createElement('div');tools.className='chattools';
+  const rename=document.createElement('button');rename.className='secondary';rename.textContent='✎';rename.title='Переименовать';rename.onclick=()=>renameChat(c.id,c.title);
+  const del=document.createElement('button');del.className='secondary';del.textContent='×';del.title='Удалить чат';del.onclick=()=>removeChat(c.id);
+  tools.append(rename,del);row.append(tools);return row;
+ };
+ const pinnedRoot=$('pinnedChatList');pinnedRoot.replaceChildren();
+ if(!pinned.length){const empty=document.createElement('div');empty.className='ios-chat-empty';empty.textContent='Нет закреплённых чатов';pinnedRoot.append(empty)}
+ else pinned.forEach(c=>pinnedRoot.append(makeRow(c)));
+ const recentRoot=$('chatList');recentRoot.replaceChildren();
+ if(!recent.length){const empty=document.createElement('div');empty.className='ios-chat-empty';empty.textContent=q?'Ничего не найдено.':'Нет недавних чатов';recentRoot.append(empty)}
+ else recent.forEach(c=>recentRoot.append(makeRow(c)));
 }
 async function renameChat(id,title){const next=await uiPrompt('Новое название чата:',title);if(!next||!next.trim())return;try{await api('/api/chats/'+id,{method:'PATCH',body:JSON.stringify({title:next.trim()})});if(currentChat===id)$('chatTitle').textContent=next.trim();await loadChats()}catch(e){notify(e.message)}}
 async function removeChat(id){if(!await uiConfirm('Удалить этот чат без возможности восстановления?'))return;try{await api('/api/chats/'+id,{method:'DELETE'});if(currentChat===id)newChat();await loadChats()}catch(e){notify(e.message)}}
