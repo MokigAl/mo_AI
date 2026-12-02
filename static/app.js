@@ -334,14 +334,14 @@ $('settingAgent').addEventListener('change',updateAgentDescription);
 let onboardingStep=0;
 const RELEASE_VERSION='3.5.0';
 const onboardingSteps=[
-  ['Добро пожаловать в moAI','Твоя AI-платформа с Анной и Марком.'],
-  ['Твои чаты','Общайся с ИИ-агентами и продолжай диалоги в любое время.'],
-  ['История чатов','Все диалоги и поиск доступны прямо из чата.'],
-  ['Твой профиль','Управляй логином, паролем и аккаунтами в отдельном разделе Профиль.'],
-  ['Настроить','Управляй личностью ИИ, памятью и приложением в одном месте.']
+  ['onboardingWelcomeTitle','Добро пожаловать в moAI','onboardingWelcomeText','Твоя AI-платформа с Анной и Марком.'],
+  ['onboardingChatsTitle','Твои чаты','onboardingChatsText','Общайся с ИИ-агентами и продолжай диалоги в любое время.'],
+  ['onboardingHistoryTitle','История чатов','onboardingHistoryText','Все диалоги и поиск доступны прямо из чата.'],
+  ['onboardingProfileTitle','Твой профиль','onboardingProfileText','Управляй логином, паролем и аккаунтами в отдельном разделе Профиль.'],
+  ['onboardingSettingsTitle','Настроить','onboardingSettingsText','Управляй личностью ИИ, памятью и приложением в одном месте.']
  ];
 function showOnboarding(){onboardingStep=0;renderOnboarding();$('onboardingOverlay').classList.remove('hidden')}
-function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=step[0];$('onboardingText').textContent=step[1];$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=onboardingStep===4?'Начать':'Далее'}
+function renderOnboarding(){const step=onboardingSteps[onboardingStep];$('onboardingTitle').textContent=uiText(step[0],step[1]);$('onboardingText').textContent=uiText(step[2],step[3]);$('onboardingIllustration').textContent=['✦','▤','◉','✧','⚙'][onboardingStep];for(let i=0;i<5;i++)$('onboardDot'+i).classList.toggle('active',i===onboardingStep);$('onboardingNext').textContent=uiText(onboardingStep===4?'onboardingStart':'onboardingNext',onboardingStep===4?'Начать':'Далее')}
 async function finishOnboarding(){try{const result=await api('/api/settings',{method:'PATCH',body:JSON.stringify({onboarding_completed:true})});userSettings=result.settings||userSettings;$('onboardingOverlay').classList.add('hidden')}catch(e){notify('Не удалось сохранить знакомство: '+e.message)}}
 function nextOnboarding(){if(onboardingStep<4){onboardingStep++;renderOnboarding()}else finishOnboarding()}
 function skipOnboarding(){finishOnboarding()}
