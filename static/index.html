@@ -81,30 +81,30 @@
 </div>
 <div id="settingsOverlay" class="settings-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" onclick="if(event.target===this)closeSettings()">
   <form class="settings-panel settings-hub" onsubmit="saveSettings(event)">
-    <header class="settings-head"><div><div class="settings-eyebrow">ЦЕНТР УПРАВЛЕНИЯ moAI</div><h2 id="settingsTitle">Настроить</h2><p class="small">Персонализируй характер ИИ, ответы и приложение.</p></div><button class="secondary" type="button" aria-label="Закрыть настройки" onclick="closeSettings()">✕</button></header>
+    <header class="settings-head"><div><div class="settings-eyebrow">ЦЕНТР УПРАВЛЕНИЯ moAI</div><h2 id="settingsTitle">Настроить</h2><p class="small" data-i18n="settingsIntro">Персонализируй характер ИИ, ответы и приложение.</p></div><button class="secondary" type="button" aria-label="Закрыть настройки" onclick="closeSettings()">✕</button></header>
     <section class="settings-tab-panel settings-hub-content">
       <section class="settings-category settings-category-personality">
-        <div class="settings-category-heading"><span class="settings-category-number">01</span><div><h3>Личность ИИ</h3><p>Как moAI общается и выражает себя</p></div></div>
+        <div class="settings-category-heading"><span class="settings-category-number">01</span><div><h3 data-i18n="personalityCategory">Личность ИИ</h3><p data-i18n="personalityDesc">Как moAI общается и выражает себя</p></div></div>
         <section class="settings-card settings-personality-card">
           <div class="settings-grid">
-            <div class="settings-field"><label for="settingStyle">Стиль общения</label><select id="settingStyle"><option value="friendly">Дружелюбный</option><option value="professional">Профессиональный</option><option value="creative">Творческий</option></select></div>
-            <div class="settings-field"><label for="settingTone">Тон общения</label><select id="settingTone"><option value="natural">Естественный</option><option value="warm">Тёплый</option><option value="direct">Прямой</option><option value="formal">Формальный</option></select></div>
-            <div class="settings-field"><label for="settingFormat">Оформление сообщений</label><select id="settingFormat"><option value="markdown">Markdown · по ситуации</option><option value="prose">Связный текст</option><option value="structured">Структурированно</option><option value="compact">Компактно</option></select></div>
+            <div class="settings-field"><label for="settingStyle" data-i18n="communicationStyle">Стиль общения</label><select id="settingStyle"><option value="friendly">Дружелюбный</option><option value="professional">Профессиональный</option><option value="creative">Творческий</option></select></div>
+            <div class="settings-field"><label for="settingTone" data-i18n="toneLabel">Тон общения</label><select id="settingTone"><option value="natural">Естественный</option><option value="warm">Тёплый</option><option value="direct">Прямой</option><option value="formal">Формальный</option></select></div>
+            <div class="settings-field"><label for="settingFormat" data-i18n="messageFormat">Оформление сообщений</label><select id="settingFormat"><option value="markdown">Markdown · по ситуации</option><option value="prose">Связный текст</option><option value="structured">Структурированно</option><option value="compact">Компактно</option></select></div>
           </div>
-          <div class="personality-slider"><label for="settingFormality"><span>Формальность</span><output id="settingFormalityValue">35</output></label><input id="settingFormality" type="range" min="0" max="100" step="5" value="35"></div>
-          <div class="settings-subheading">Настрой характер</div>
+          <div class="personality-slider"><label for="settingFormality"><span data-i18n="formality">Формальность</span><output id="settingFormalityValue">35</output></label><input id="settingFormality" type="range" min="0" max="100" step="5" value="35"></div>
+          <div class="settings-subheading" data-i18n="tuneCharacter">Настрой характер</div>
           <div class="personality-sliders">
             <div class="personality-slider"><label for="settingFriendliness"><span>Дружелюбие</span><output id="settingFriendlinessValue">70</output></label><input id="settingFriendliness" type="range" min="0" max="100" step="5" value="70"></div>
             <div class="personality-slider"><label for="settingEnthusiasm"><span>Энтузиазм</span><output id="settingEnthusiasmValue">60</output></label><input id="settingEnthusiasm" type="range" min="0" max="100" step="5" value="60"></div>
             <div class="personality-slider"><label for="settingStructure"><span>Заголовки и списки</span><output id="settingStructureValue">55</output></label><input id="settingStructure" type="range" min="0" max="100" step="5" value="55"></div>
             <div class="personality-slider"><label for="settingPersonalityEmojis"><span>Эмодзи в стиле общения</span><output id="settingPersonalityEmojisValue">35</output></label><input id="settingPersonalityEmojis" type="range" min="0" max="100" step="5" value="35"></div>
           </div>
-          <div class="settings-style-presets"><div class="settings-subheading">Сохранённые стили и шаблоны</div><div class="settings-grid"><div class="settings-field"><label for="stylePreset">Мои стили</label><select id="stylePreset"><option value="">Текущие настройки</option></select></div><div class="settings-style-actions"><button class="secondary" type="button" onclick="applyStylePreset()">Применить</button><button class="secondary" type="button" onclick="saveStylePreset()">Сохранить как стиль</button><button class="secondary" type="button" onclick="updateStylePreset()">Обновить выбранный</button><button class="secondary memory-danger" type="button" onclick="deleteStylePreset()">Удалить</button></div></div><p class="settings-hint">Стили сохраняют тон, формальность, длину, эмодзи, оформление и пользовательские инструкции. Они одинаково учитываются Анной и Марком, не меняя их роли.</p></div>
+          <div class="settings-style-presets"><div class="settings-subheading" data-i18n="savedStyles">Сохранённые стили и шаблоны</div><div class="settings-grid"><div class="settings-field"><label for="stylePreset">Мои стили</label><select id="stylePreset"><option value="">Текущие настройки</option></select></div><div class="settings-style-actions"><button class="secondary" type="button" onclick="applyStylePreset()">Применить</button><button class="secondary" type="button" onclick="saveStylePreset()">Сохранить как стиль</button><button class="secondary" type="button" onclick="updateStylePreset()">Обновить выбранный</button><button class="secondary memory-danger" type="button" onclick="deleteStylePreset()">Удалить</button></div></div><p class="settings-hint">Стили сохраняют тон, формальность, длину, эмодзи, оформление и пользовательские инструкции. Они одинаково учитываются Анной и Марком, не меняя их роли.</p></div>
           <div class="settings-field full"><label for="settingInstructions">Пользовательские инструкции и шаблон общения</label><textarea id="settingInstructions" maxlength="2000" rows="5" placeholder="Напиши, что moAI должен учитывать: предпочтения, уровень знаний, цели и правила общения…"></textarea><p class="settings-hint">Инструкции учитываются в будущих ответах, если не конфликтуют с правилами безопасности.</p></div>
         </section>
       </section>
       <section class="settings-category settings-category-behavior">
-        <div class="settings-category-heading"><span class="settings-category-number">02</span><div><h3>Поведение и ответы</h3><p>Насколько подробно и самостоятельно отвечает moAI</p></div></div>
+        <div class="settings-category-heading"><span class="settings-category-number">02</span><div><h3 data-i18n="behaviorCategory">Поведение и ответы</h3><p data-i18n="behaviorDesc">Насколько подробно и самостоятельно отвечает moAI</p></div></div>
         <section class="settings-card settings-behavior-card">
           <div class="settings-grid">
             <div class="settings-field"><label for="settingExplanation">Сложность объяснений</label><select id="settingExplanation"><option value="simple">Простыми словами</option><option value="normal">Обычный уровень</option><option value="expert">Экспертный</option></select></div>
@@ -118,7 +118,7 @@
         </section>
       </section>
       <section class="settings-category settings-category-agent">
-        <div class="settings-category-heading"><span class="settings-category-number">03</span><div><h3>Агент</h3><p>Выбери помощника, который будет открываться первым</p></div></div>
+        <div class="settings-category-heading"><span class="settings-category-number">03</span><div><h3 data-i18n="agentCategory">Агент</h3><p data-i18n="agentCategoryDesc">Выбери помощника, который будет открываться первым</p></div></div>
         <section class="settings-card settings-agent-card">
           <div class="settings-field full"><label for="settingAgent">Агент по умолчанию</label><select id="settingAgent"><option value="anna">Анна</option><option value="mark">Марк</option></select></div>
           <div class="agent-capability-list">
@@ -129,7 +129,7 @@
         </section>
       </section>
       <section class="settings-category settings-category-app">
-        <div class="settings-category-heading"><span class="settings-category-number">04</span><div><h3>Приложение</h3><p>Внешний вид и личные данные для персонализации</p></div></div>
+        <div class="settings-category-heading"><span class="settings-category-number">04</span><div><h3 data-i18n="applicationCategory">Приложение</h3><p>Внешний вид и личные данные для персонализации</p></div></div>
         <section class="settings-card settings-app-card">
           <div class="settings-field"><label for="settingInterfaceLanguage" data-i18n="languageSettings">Язык интерфейса</label><select id="settingInterfaceLanguage"></select></div><div class="settings-field"><label for="settingResponseLanguage" data-i18n="responseLanguage">Язык ответов ИИ</label><select id="settingResponseLanguage"></select></div><div class="settings-field"><label for="settingTheme">Тема оформления</label><select id="settingTheme"><option value="dark">Тёмная</option><option value="light">Светлая</option></select></div>
           <div class="settings-field"><label for="settingNickname">Как к тебе обращаться</label><input id="settingNickname" maxlength="40" placeholder="Имя или ник"></div>
@@ -138,7 +138,7 @@
         </section>
       </section>
       <section class="settings-category settings-category-context">
-        <div class="settings-category-heading"><span class="settings-category-number">05</span><div><h3>Контекст и данные</h3><p>Местоположение, память и личная медиатека</p></div></div>
+        <div class="settings-category-heading"><span class="settings-category-number">05</span><div><h3 data-i18n="contextData">Контекст и данные</h3><p>Местоположение, память и личная медиатека</p></div></div>
         <section class="settings-card settings-location-card">
           <div class="settings-card-heading"><span class="settings-card-icon">⌖</span><div><h3>Местоположение</h3><p>Локальные рекомендации и информация рядом с тобой</p></div></div>
           <div class="location-setting-row"><div><strong>Разрешить использовать местоположение</strong><p class="settings-hint">Браузер запросит доступ. Координаты сохраняются в настройках аккаунта с точностью примерно до 100 м и используются, когда помогают ответу.</p><div id="locationStatus" class="location-status" role="status">Местоположение выключено</div></div><label class="memory-switch"><input id="settingLocationEnabled" type="checkbox" onchange="requestLocationAccess(this.checked)"><span></span></label></div>
@@ -152,7 +152,7 @@
         <section id="gallerySettingsMount" class="settings-gallery-mount" aria-label="Медиа-галерея"></section>
       </section>
     </section>
-    <footer class="settings-actions settings-actions-fixed"><span id="settingsStatus" class="settings-status" role="status">Изменения применятся к следующим ответам.</span><button type="submit">Сохранить</button></footer>
+    <footer class="settings-actions settings-actions-fixed"><span id="settingsStatus" class="settings-status" role="status">Изменения применятся к следующим ответам.</span><button type="submit" data-i18n="saveChanges">Сохранить</button></footer>
   </form>
 </div>
 <div id="profileOverlay" class="settings-overlay profile-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="profileTitle" onclick="if(event.target===this)closeProfile()">
