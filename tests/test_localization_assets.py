@@ -317,6 +317,6 @@ def test_required_locales_translate_all_static_interface_keys():
     source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
     keys = set(re.findall(r'data-i18n(?:-[a-z-]+)?="([^"]+)"', html))
     for locale in ("ru", "en", "zh-CN", "be"):
-        assert f'"{locale}":[' in source or f"{locale}:{{" in source
+        assert re.search(rf"'?{re.escape(locale)}'?\\s*:\\{{", source)
     for key in keys:
         assert key in source, key
