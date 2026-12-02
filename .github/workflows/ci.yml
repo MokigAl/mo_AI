@@ -86,7 +86,7 @@ jobs:
           liquid_glass = Path('static/liquid-glass.js').read_text(encoding='utf-8')
           if "['gallery'" in liquid_glass or "['archive'" in liquid_glass:
               raise SystemExit('Gallery and archive must not be top-level dock destinations')
-          if "['settings','Настроить'" not in liquid_glass or "['profile','Профиль'" not in liquid_glass:
+          if "['settings','navSettings','Настроить'" not in liquid_glass or "['profile','navProfile','Профиль'" not in liquid_glass:
               raise SystemExit('The dock must expose Configure and Profile')
           if 'id="fileInput"' not in html or 'id="composerAgentCaption"' not in html:
               raise SystemExit('The unified composer is missing its attachment or agent controls')
