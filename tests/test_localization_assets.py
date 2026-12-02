@@ -422,6 +422,9 @@ def test_auto_response_language_detects_more_supported_languages():
         "id": "Halo, apa kabar hari ini? Bisakah kamu membantu saya dengan pertanyaan ini?",
         "th": "สวัสดี วันนี้คุณเป็นอย่างไรบ้าง คุณช่วยฉันตอบคำถามนี้ได้ไหม",
         "vi": "Xin chào, hôm nay bạn khỏe không? Bạn có thể giúp tôi trả lời câu hỏi này không?",
+        "uz": "Assalomu alaykum, bugun ob-havo qanday? Iltimos, yordam bera olasizmi?",
+        "az": "Salam, bu gün hava necədir? Mənə kömək edə bilərsinizmi?",
+        "kk": "Сәлеметсіз бе, бүгін ауа райы қандай? Маған осы мәселе бойынша көмектесе аласыз ба?",
     }
     for expected, message in samples.items():
         assert main.resolve_response_language(
