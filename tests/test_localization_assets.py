@@ -298,3 +298,25 @@ def test_history_media_and_agent_menu_are_localized_for_all_languages():
     for key in keys:
         assert f'data-i18n="{key}"' in html or f'data-i18n-aria-label="{key}"' in html or f'data-i18n-title="{key}"' in html
     assert "data-i18n-title" in source
+
+
+def test_every_static_i18n_attribute_has_a_catalog_entry():
+    import re
+
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    keys = set(re.findall(r'data-i18n(?:-[a-z-]+)?="([^"]+)"', html))
+    catalog_keys = set(re.findall(r'"([A-Za-z][A-Za-z0-9_]*)"', source))
+    assert keys <= catalog_keys, sorted(keys - catalog_keys)
+
+
+def test_required_locales_translate_all_static_interface_keys():
+    import re
+
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    keys = set(re.findall(r'data-i18n(?:-[a-z-]+)?="([^"]+)"', html))
+    for locale in ("ru", "en", "zh-CN", "be"):
+        assert f'"{locale}":[' in source or f"{locale}:{{" in source
+    for key in keys:
+        assert key in source, key
