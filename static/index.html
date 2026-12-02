@@ -138,7 +138,7 @@
         </section>
       </section>
       <section class="settings-category settings-category-context">
-        <div class="settings-category-heading"><span class="settings-category-number">05</span><div><h3 data-i18n="contextData">Контекст и данные</h3><p>Местоположение, память и личная медиатека</p></div></div>
+        <div class="settings-category-heading"><span class="settings-category-number">05</span><div><h3 data-i18n="contextData">Контекст и данные</h3><p data-i18n="contextData">Местоположение, память и личная медиатека</p></div></div>
         <section class="settings-card settings-location-card">
           <div class="settings-card-heading"><span class="settings-card-icon">⌖</span><div><h3 data-i18n="locationHeading">Местоположение</h3><p data-i18n="locationDescription">Локальные рекомендации и информация рядом с тобой</p></div></div>
           <div class="location-setting-row"><div><strong data-i18n="allowLocation">Разрешить использовать местоположение</strong><p class="settings-hint" data-i18n="locationPrivacyNote">Браузер запросит доступ. Координаты сохраняются в настройках аккаунта с точностью примерно до 100 м и используются, когда помогают ответу.</p><div id="locationStatus" class="location-status" role="status" data-i18n="locationOff">Местоположение выключено</div></div><label class="memory-switch"><input id="settingLocationEnabled" type="checkbox" onchange="requestLocationAccess(this.checked)"><span></span></label></div>
@@ -146,7 +146,7 @@
         </section>
         <section class="settings-card settings-memory-card">
           <div class="settings-card-heading"><span class="settings-card-icon">✧</span><div><h3 data-i18n="memoryTitle">Память</h3><p data-i18n="memoryAutoDescription">Что moAI может учитывать в будущих разговорах</p></div></div>
-          <div class="location-setting-row"><div><strong>Использовать сохранённую память</strong><p class="settings-hint" data-i18n="memoryToggleHint">Учитывать полезные сведения из прошлых бесед. Ты можешь в любой момент выключить память или изменить отдельные записи.</p><div id="settingMemoryStatus" class="location-status" role="status" data-i18n="loading">Загружаем состояние памяти…</div></div><label class="memory-switch"><input id="settingMemoryEnabled" type="checkbox" onchange="toggleMemoryFromSettings(this.checked)"><span></span></label></div>
+          <div class="location-setting-row"><div><strong data-i18n="useSavedMemory">Использовать сохранённую память</strong><p class="settings-hint" data-i18n="memoryToggleHint">Учитывать полезные сведения из прошлых бесед. Ты можешь в любой момент выключить память или изменить отдельные записи.</p><div id="settingMemoryStatus" class="location-status" role="status" data-i18n="loading">Загружаем состояние памяти…</div></div><label class="memory-switch"><input id="settingMemoryEnabled" type="checkbox" onchange="toggleMemoryFromSettings(this.checked)"><span></span></label></div>
           <button class="secondary" type="button" onclick="showMemory()">Управление воспоминаниями <span>↗</span></button>
         </section>
         <section id="gallerySettingsMount" class="settings-gallery-mount" aria-label="Медиа-галерея" data-i18n-aria-label="galleryLabel"></section>
@@ -157,7 +157,7 @@
 </div>
 <div id="profileOverlay" class="settings-overlay profile-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="profileTitle" onclick="if(event.target===this)closeProfile()">
   <section class="settings-panel profile-panel">
-    <header class="settings-head"><div><div class="settings-eyebrow">ЛИЧНОЕ ПРОСТРАНСТВО</div><h2 id="profileTitle" data-i18n="profileTitle">Профиль</h2><p class="small" data-i18n="profileSubtitle">Данные аккаунта и безопасность</p></div><button class="secondary" type="button" aria-label="Закрыть профиль" data-i18n-aria-label="closeProfileLabel" data-i18n-aria-label="closeProfileLabel" onclick="closeProfile()">✕</button></header>
+    <header class="settings-head"><div><div class="settings-eyebrow" data-i18n="personalSpace">ЛИЧНОЕ ПРОСТРАНСТВО</div><h2 id="profileTitle" data-i18n="profileTitle">Профиль</h2><p class="small" data-i18n="profileSubtitle">Данные аккаунта и безопасность</p></div><button class="secondary" type="button" aria-label="Закрыть профиль" data-i18n-aria-label="closeProfileLabel" data-i18n-aria-label="closeProfileLabel" onclick="closeProfile()">✕</button></header>
     <section class="profile-content">
       <section class="settings-card profile-account-card">
         <div class="profile-avatar" aria-hidden="true">◉</div>
