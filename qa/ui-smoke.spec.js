@@ -493,7 +493,7 @@ test('iOS 26 glass layer preserves the three visible navigation icons and theme 
   await expect(sheet).toHaveCount(1);
   await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
   await expect(page.locator('link[href*="ios26-glass.css"]')).toHaveCount(0);
-  await expect(sheet).toHaveAttribute('href', /v=37/);
+  await expect(sheet).toHaveAttribute('href', /v=38/);
   const dock = page.locator('#liquidGlassDock');
   const data = await dock.evaluate(el => ({
     display: getComputedStyle(el).display,

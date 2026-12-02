@@ -3029,3 +3029,10 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .audio-message-preview small{color:var(--muted);font-size:11px}
 @media(max-width:600px){.voice-status{flex-wrap:wrap}.voice-meter{order:3;width:100%;flex-basis:100%}.voice-record-actions{margin-left:auto}.audio-message-preview{width:100%}}
 @media(prefers-reduced-motion:reduce){.voice-meter{animation:none}}
+
+/* Dedicated, readable mathematical notation blocks and inline formulas. */
+.msg.assistant .math-display{display:flex;align-items:center;justify-content:center;max-width:100%;margin:16px 0 18px;padding:18px 16px;overflow-x:auto;overflow-y:hidden;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));border-radius:18px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 10%,var(--input)),color-mix(in srgb,var(--input) 92%,transparent));box-shadow:inset 0 1px 0 rgba(255,255,255,.06)}
+.msg.assistant .math-display mjx-container[display="true"]{max-width:100%;margin:0!important;font-size:1.12em;overflow-x:auto;overflow-y:hidden}
+.msg.assistant .math-inline{white-space:normal}
+.msg.assistant mjx-container{color:inherit;max-width:100%}
+@media(max-width:600px){.msg.assistant .math-display{justify-content:flex-start;padding:15px 12px;margin:13px 0 15px}.msg.assistant .math-display mjx-container[display="true"]{font-size:1em}}

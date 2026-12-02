@@ -983,7 +983,7 @@ async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name=
             response = await client.post(
                 transcription_base_url + "/audio/transcriptions",
                 headers=headers,
-                data={"model": transcription_model},
+                data={"model": transcription_model, "prompt": "Transcribe speech verbatim. Write every number as digits, not words. For mathematical expressions, preserve operators and use digits for coefficients, powers, exponents, and numeric values. Do not invent missing symbols."},
                 files={"file": (filename, raw, mime)},
             )
             response.raise_for_status()
