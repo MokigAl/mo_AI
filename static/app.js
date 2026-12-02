@@ -638,7 +638,8 @@ async function handleAudioSelection(event){
 function getSpeechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
 async function startVoiceInput(){
  if(voiceRecognition){voiceRecognition.stop();return}
- if(mediaRecorder?.state==='recording'){mediaRecorder.stop();return}\n if(dictationRecorder?.state==='recording'){dictationRecorder.stop();return}
+ if(mediaRecorder?.state==='recording'){mediaRecorder.stop();return}
+ if(dictationRecorder?.state==='recording'){dictationRecorder.stop();return}
  const SpeechRecognition=getSpeechRecognitionConstructor();
  if(!SpeechRecognition){notify('Web Speech API недоступен. Использую запись с последующей расшифровкой moAI.');return toggleDictationFallback()}
  if(!navigator.mediaDevices?.getUserMedia){notify('Браузер не предоставляет безопасный доступ к микрофону. Проверь HTTPS и настройки сайта.');return}
