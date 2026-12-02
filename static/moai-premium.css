@@ -2693,3 +2693,132 @@ button:disabled{opacity:.52;cursor:not-allowed;transform:none!important}
  .composer #photoAttachBtn,.composer-input-row button{width:36px!important;min-width:36px!important;max-width:36px!important;flex-basis:36px!important;height:36px!important;min-height:36px!important}
 }
 @media(prefers-reduced-motion:reduce){#mediaMenu.media-menu{animation:none!important}}
+
+
+/* Stage 3 — compact navigation and responsive workspace polish.
+   Keep the existing Router, dock controls and viewport/keyboard controller intact. */
+#liquidGlassDock{
+  z-index:180;
+  bottom:calc(7px + env(safe-area-inset-bottom,0px));
+  gap:5px;
+  padding:6px;
+  border-radius:21px;
+  background:color-mix(in srgb,var(--solid) 82%,transparent);
+  border-color:color-mix(in srgb,var(--line) 78%,rgba(255,255,255,.32));
+  box-shadow:0 12px 38px rgba(0,0,0,.18),inset 0 1px 0 rgba(255,255,255,.24);
+}
+#liquidGlassDock button{
+  min-width:104px;
+  min-height:46px;
+  height:46px;
+  border-radius:15px;
+  gap:7px;
+  color:var(--muted);
+  font-size:12px;
+  font-weight:650;
+  letter-spacing:-.01em;
+}
+#liquidGlassDock button svg{
+  width:19px;height:19px;flex:none;
+  stroke-width:1.75;
+}
+#liquidGlassDock button[aria-current=page]{
+  color:var(--accent);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--tint) 95%,transparent),color-mix(in srgb,var(--accent) 6%,transparent));
+  border-color:color-mix(in srgb,var(--accent) 28%,var(--line));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 3px 12px color-mix(in srgb,var(--accent) 10%,transparent);
+}
+#liquidGlassDock button:focus-visible{
+  outline:2px solid var(--accent);
+  outline-offset:2px;
+}
+#liquidGlassDock button:active{transform:scale(.97)}
+/* Balanced vertical rhythm without reducing readable text or touch targets. */
+.messages{gap:16px;padding-top:clamp(14px,2.4vh,24px);padding-bottom:22px}
+.welcome{padding:clamp(14px,3vw,24px)!important}
+.welcome-mark{width:48px;height:48px;margin-bottom:12px;border-radius:16px}
+.welcome-prompts{gap:7px;margin-top:16px}
+.welcome-prompts button{min-height:42px;padding:8px 12px}
+.settings-hub{max-height:min(88dvh,820px);padding:20px 20px 0}
+.settings-hub .settings-head{margin-bottom:6px}
+.settings-hub-content{gap:11px;padding:6px 2px 14px}
+.settings-hub .settings-card{padding:16px;border-radius:18px}
+.settings-hub .settings-card-heading{gap:10px;margin-bottom:12px}
+.settings-hub .settings-card-heading h3{font-size:15px}
+.personality-sliders{gap:13px 18px;margin:14px 0}
+.profile-content{gap:13px;padding:6px 0 20px}
+.profile-account-card{gap:11px;padding:19px!important}
+.composer{padding:8px 9px}
+.composer-input-row{gap:6px!important}
+.composer-input-row #prompt{min-height:42px!important;max-height:150px!important}
+@media(max-width:760px){
+  #liquidGlassDock{
+    width:min(94vw,420px)!important;
+    bottom:calc(5px + env(safe-area-inset-bottom,0px))!important;
+    padding:5px!important;gap:4px!important;border-radius:19px!important;
+  }
+  #liquidGlassDock button{
+    flex:1 1 0;min-width:0!important;min-height:48px!important;height:48px!important;
+    padding:4px 2px!important;flex-direction:column;justify-content:center;gap:3px!important;
+    border-radius:14px!important;font-size:10px!important;
+  }
+  #liquidGlassDock button svg{width:19px;height:19px}
+  #liquidGlassDock button span{font-size:10px!important;line-height:1.1;font-weight:650}
+  .main>.top{min-height:52px;height:52px;padding-inline:11px}
+  .messages{padding:13px 12px 18px;gap:14px}
+  .message-wrap{width:100%}
+  .composer{
+    width:calc(100% - 18px);
+    margin-bottom:calc(76px + env(safe-area-inset-bottom,0px))!important;
+    padding:7px 8px!important;
+    border-radius:19px!important;
+  }
+  .composer-input-row{gap:4px!important}
+  .composer-input-row #prompt{min-height:42px!important;max-height:132px!important;padding:8px 3px!important}
+  .settings-hub{
+    max-height:calc(var(--app-height,100dvh) - env(safe-area-inset-top,0px) - 8px)!important;
+    padding:calc(14px + env(safe-area-inset-top,0px)) 13px 0!important;
+    border-radius:22px 22px 0 0!important;
+  }
+  .settings-hub-content{gap:9px!important;padding-bottom:12px!important}
+  .settings-hub .settings-card{padding:13px!important;border-radius:16px!important}
+  .settings-hub .settings-card-heading{margin-bottom:10px!important}
+  .settings-hub .settings-actions{padding:9px 0 max(10px,env(safe-area-inset-bottom))!important}
+  .profile-panel{
+    max-height:calc(var(--app-height,100dvh) - env(safe-area-inset-top,0px) - 8px)!important;
+    padding:calc(14px + env(safe-area-inset-top,0px)) 13px max(13px,env(safe-area-inset-bottom,0px))!important;
+  }
+  .profile-content{gap:12px;padding-bottom:12px}
+  .profile-account-card{padding:16px!important}
+}
+@media(max-width:390px){
+  #liquidGlassDock{width:calc(100vw - 20px)!important}
+  #liquidGlassDock button{min-height:46px!important;height:46px!important}
+  #liquidGlassDock button svg{width:18px;height:18px}
+  #liquidGlassDock button span{font-size:9.5px!important}
+  .composer .agent-picker{max-width:84px!important}
+  .composer .agent-picker-button{max-width:84px!important}
+  .composer .agent-picker-button .agent-picker-name{max-width:35px}
+}
+@media(max-height:650px) and (max-width:760px){
+  .messages{padding-top:8px;padding-bottom:10px;gap:10px}
+  .welcome{padding:8px!important}
+  .welcome-mark{width:40px;height:40px;margin-bottom:8px}
+  .welcome h1{font-size:24px;margin:5px 0}
+  .welcome p{margin:6px 0;line-height:1.45}
+  .welcome-prompts{margin-top:10px;gap:5px}
+  .welcome-prompts button{min-height:38px}
+}
+@media(max-width:760px){
+  body.keyboard-open #liquidGlassDock,
+  #app.keyboard-open~#liquidGlassDock{display:none!important}
+  body.keyboard-open #app .main>.composer{margin-bottom:max(6px,env(safe-area-inset-bottom,0px))!important}
+  body.keyboard-open #app .main>.messages{scroll-padding-bottom:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  #liquidGlassDock,#liquidGlassDock button,.settings-hub,.settings-hub .settings-card,
+  .profile-panel,.composer,.messages{scroll-behavior:auto!important;animation:none!important;transition:none!important}
+}
+@media(prefers-reduced-transparency:reduce){
+  #liquidGlassDock{background:var(--solid)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
