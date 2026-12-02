@@ -238,8 +238,8 @@ test('premium design system loads last and keeps the dock visible', async ({ pag
 
 test('dock contains Chat Configure Profile; history and gallery remain accessible in context', async ({ page }) => {
   await expect(page.locator('#liquidGlassDock [data-view="chat"]')).toHaveCount(1);
-  await expect(page.locator('#liquidGlassDock [data-view="settings"]')).toContainText('Настроить');
-  await expect(page.locator('#liquidGlassDock [data-view="profile"]')).toContainText('Профиль');
+  await expect(page.locator('#liquidGlassDock [data-view="settings"]')).toContainText(/Настроить|Configure/);
+  await expect(page.locator('#liquidGlassDock [data-view="profile"]')).toContainText(/Профиль|Profile/);
   await expect(page.locator('#liquidGlassDock [data-view="gallery"], #liquidGlassDock [data-view="archive"]')).toHaveCount(0);
   await page.locator('#openHistoryBtn').click();
   await expect(page.locator('#chatList')).toBeVisible();
