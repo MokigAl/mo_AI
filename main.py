@@ -1745,6 +1745,11 @@ class ChatInput(BaseModel):
     audio_name: Optional[str] = Field(default=None, max_length=160)
     edit_message_id: Optional[int] = Field(default=None, gt=0)
 
+class TranscriptionInput(BaseModel):
+    audio_data: str = Field(min_length=32, max_length=28_000_000)
+    audio_mime: str = Field(default="audio/webm", max_length=80)
+    audio_name: str = Field(default="dictation.webm", max_length=160)
+
 
 class EmergencySettingsUpdate(BaseModel):
     region: str = Field(default="", max_length=100)
@@ -4052,6 +4057,14 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
                 (user["id"], chat_id, saved_at, user["id"], chat_id),
             )
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent}
+
+
+@app.post("/api/transcribe")
+async def transcribe(data: TranscriptionInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    enforce_rate_limit(f"transcribe:{user['id']}", window_seconds=60, max_attempts=8)
+    transcript = await transcribe_audio_data(data.audio_data, data.audio_mime, data.audio_name)
+    return {"text": transcript}
 
 
 @app.post("/api/chat")

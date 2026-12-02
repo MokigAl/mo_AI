@@ -358,7 +358,7 @@ test('composer has a compact plus menu and supports text files', async ({ page }
   await expect(page.locator('.composer-input-row #voiceBtn')).toBeVisible();
   await expect(page.locator('.composer-input-row #sendBtn')).toBeVisible();
   await page.locator('#photoAttachBtn').click();
-  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(5);
+  await expect(page.locator('#mediaMenu [role="menuitem"]')).toHaveCount(6);
   await expect(page.locator('#mediaMenu')).toContainText(/Камера|Camera/);
   await expect(page.locator('#mediaMenu')).toContainText(/Фотографии|Photos/);
   await expect(page.locator('#mediaMenu')).toContainText(/Видео|Video/);
@@ -493,7 +493,7 @@ test('iOS 26 glass layer preserves the three visible navigation icons and theme 
   await expect(sheet).toHaveCount(1);
   await expect(page.locator('link[rel="stylesheet"]')).toHaveCount(1);
   await expect(page.locator('link[href*="ios26-glass.css"]')).toHaveCount(0);
-  await expect(sheet).toHaveAttribute('href', /v=36/);
+  await expect(sheet).toHaveAttribute('href', /v=37/);
   const dock = page.locator('#liquidGlassDock');
   const data = await dock.evaluate(el => ({
     display: getComputedStyle(el).display,
