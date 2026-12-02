@@ -2022,7 +2022,7 @@ def public_config():
     }
 
 
-@app.get("/privacy")
+@app.get("/redesign")\ndef react_redesign():\n    """Serve the separately built React interface without replacing the stable legacy entry point."""\n    return FileResponse(STATIC / "react-ui" / "index.html")\n\n\n@app.get("/privacy")
 def privacy_policy():
     return FileResponse(STATIC / "privacy.html")
 
