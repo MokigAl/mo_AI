@@ -124,3 +124,56 @@ def test_memory_and_emergency_notification_preferences_persist(client):
     restored = client.get("/api/settings").json()
     assert restored["emergency_region"] == region
     assert restored["emergency_notifications_enabled"] is True
+
+
+
+def test_personalization_is_injected_into_both_agent_prompts(client, monkeypatch):
+    username = "settings_prompt"
+    password = "strong-password-123"
+    registered = client.post(
+        "/api/register",
+        headers=same_origin(),
+        json={"username": username, "password": password, "turnstile_token": "test-token"},
+    )
+    assert registered.status_code == 200
+    changes = {
+        "response_style": "professional",
+        "response_tone": "direct",
+        "response_format": "structured",
+        "response_length": "concise",
+        "formality_level": 80,
+        "explanation_level": "expert",
+        "custom_instructions": "Сначала сформулируй итог, затем обоснование.",
+    }
+    assert client.patch("/api/settings", headers=same_origin(), json=changes).status_code == 200
+
+    monkeypatch.setattr(main, "MODEL_API_KEY", "test-model-key")
+    monkeypatch.setattr(main, "MODEL_NAME", "test-model")
+    monkeypatch.setattr(main, "anna_provider_config", lambda: ("https://provider.test/v1", "test-key", "anna-test-model"))
+    captured = {}
+
+    async def fake_stream(messages, model, agent):
+        captured[agent] = messages
+        yield "Проверка настроек."
+
+    monkeypatch.setattr(main, "stream_model_completion", fake_stream)
+    for agent in ("anna", "mark"):
+        response = client.post(
+            "/api/chat/stream",
+            headers=same_origin(),
+            json={"message": "Проверь мои настройки ответа", "agent": agent},
+        )
+        assert response.status_code == 200
+
+    for agent, messages in captured.items():
+        system = messages[0]["content"]
+        assert "Предпочитаемый стиль: профессиональный и деловой." in system
+        assert "Длина ответов: кратко и по делу." in system
+        assert "Формат сообщений: структурированные разделы" in system
+        assert "Формальность: 80/100." in system
+        assert "прямой и лаконичный" in system
+        assert "профессиональную терминологию и глубокие технические детали" in system
+        assert "Сначала сформулируй итог, затем обоснование." in system
+        assert "КРАТКИЙ РЕЖИМ" in system
+    assert "ПРИОРИТЕТ АННЫ" in captured["anna"][0]["content"]
+    assert "ПРИОРИТЕТ МАРКА" in captured["mark"][0]["content"]
