@@ -181,3 +181,20 @@ def test_agent_composer_placeholders_have_all_locale_translations():
     assert set(keys) == {"promptPlaceholderAnna", "promptPlaceholderMark"}
     assert all(len(values) == len(keys) for values in packs.values())
     assert "uiText(a==='anna'?'promptPlaceholderAnna':'promptPlaceholderMark'" in app
+
+
+def test_navigation_dock_is_localized_for_all_supported_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    dock = (ROOT / "static" / "liquid-glass.js").read_text(encoding="utf-8")
+    keys_match = re.search(r"const navKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const navPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert set(keys) == {"navLabel", "navChat", "navSettings", "navProfile"}
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert "moai:locale-changed" in dock
+    assert "translate(key,fallback)" in dock
