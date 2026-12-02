@@ -215,3 +215,20 @@ def test_settings_sections_are_localized_in_all_31_languages():
     assert all(len(values) == len(keys) for values in packs.values())
     for key in keys:
         assert f'data-i18n="{key}"' in html
+
+
+def test_memory_and_document_library_labels_are_localized_for_all_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    keys_match = re.search(r"const memoryDocsKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const memoryDocsPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert len(keys) == 21
+    assert all(len(values) == len(keys) for values in packs.values())
+    for key in keys:
+        assert f'data-i18n="{key}"' in html or f'data-i18n-placeholder="{key}"' in html
