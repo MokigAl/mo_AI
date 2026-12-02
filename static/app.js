@@ -678,7 +678,7 @@ async function startVoiceInput(){
 function startSpeechRecognitionSession(Recognition){
  if(!dictationActive||document.hidden)return;
  let recognition;
- try{recognition=new Recognition();voiceRecognition=recognition;recognition.lang=dictationLanguage();recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;}
+ try{recognition=new Recognition();if(!('processLocally' in recognition)){dictationActive=false;voiceRecognition=null;setVoiceButton(false);showDictationStatus('Этот браузер не гарантирует обработку речи на устройстве. Для защиты приватности аудио не отправляется автоматически.','Запустить резервное распознавание');return}recognition.processLocally=true;voiceRecognition=recognition;recognition.lang=dictationLanguage();recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;}
  catch(error){dictationActive=false;setVoiceButton(false);showDictationStatus('Не удалось запустить распознавание речи.','Попробовать резервный режим');return}
  recognition.onstart=()=>{setVoiceButton(true);showDictationStatus('Слушаю… говори');};
  recognition.onresult=event=>{
