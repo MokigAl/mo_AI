@@ -1956,7 +1956,7 @@ def test_transcribe_endpoint_uses_authenticated_configured_provider(client, monk
     response = client.post(
         "/api/transcribe",
         headers=same_origin(),
-        json={"audio_data": "data:audio/webm;base64,QUJDRA==", "audio_mime": "audio/webm", "audio_name": "dictation.webm", "language": "ru"},
+        json={"audio_data": "data:audio/webm;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo=", "audio_mime": "audio/webm", "audio_name": "dictation.webm", "language": "ru"},
     )
     assert response.status_code == 200
     assert response.json() == {"text": "Проверка голосового ввода"}
@@ -1967,6 +1967,6 @@ def test_transcribe_endpoint_rejects_cross_origin(client):
     response = client.post(
         "/api/transcribe",
         headers={"Origin": "https://attacker.example"},
-        json={"audio_data": "data:audio/webm;base64,QUJDRA=="},
+        json={"audio_data": "data:audio/webm;base64,QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVo="},
     )
     assert response.status_code == 403
