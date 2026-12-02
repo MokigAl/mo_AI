@@ -16,3 +16,11 @@ assert.ok(css.includes('body.keyboard-open #liquidGlassDock{display:none!importa
 assert.ok(css.includes('body.keyboard-open #app .main .composer{margin-bottom:8px!important'),'Composer must use a compact keyboard-open margin');
 assert.ok(/app\.js\?v=\d+/.test(html),'JS cache version must be present and versioned');
 console.log('Mobile composer overlap and toolbar cleanup tests passed');
+
+assert.ok(app.includes('window.SpeechRecognition||window.webkitSpeechRecognition'),'Speech recognition must use standard and Safari-prefixed APIs');
+assert.ok(app.includes("toggleAudioRecording('dictation')"),'Unsupported browsers must have server transcription fallback');
+assert.ok(app.includes("toggleAudioRecording('message')"),'Audio-message recording must remain separate from dictation');
+assert.ok(app.includes("api('/api/transcribe'"),'Recorded dictation must be transcribed through the authenticated backend');
+assert.ok(html.includes('data-media-action="record-audio"'),'Audio-message recording must have a separate UI action');
+assert.ok(css.includes('.voice-status')&&css.includes('.voice-wave'),'Voice UI must expose live status and waveform');
+console.log('Voice system separation and fallback tests passed');
