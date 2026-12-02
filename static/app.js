@@ -643,8 +643,9 @@ function startVoiceInput(){
  if(!navigator.mediaDevices?.getUserMedia&&location.protocol!=='https:'&&location.hostname!=='localhost'){notify('Для доступа к микрофону нужен защищённый HTTPS-сайт.');return}
  try{
   const recognition=new SpeechRecognition();voiceRecognition=recognition;
-  recognition.lang=(userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:userSettings.interface_language||'ru').replace('_','-');
-  if(recognition.lang.length===2)recognition.lang+='-'+recognition.lang.toUpperCase();
+  const selectedLanguage=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:userSettings.interface_language||'ru';
+  const speechLocales={ru:'ru-RU',en:'en-US',zh:'zh-CN', 'zh-CN':'zh-CN',be:'be-BY',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-BR',ja:'ja-JP',ko:'ko-KR',ar:'ar-SA',hi:'hi-IN',tr:'tr-TR',it:'it-IT',pl:'pl-PL',uk:'uk-UA',kk:'kk-KZ',uz:'uz-UZ',az:'az-AZ',nl:'nl-NL',sv:'sv-SE',da:'da-DK',fi:'fi-FI',no:'nb-NO',cs:'cs-CZ',ro:'ro-RO',el:'el-GR',he:'he-IL',id:'id-ID',th:'th-TH',vi:'vi-VN'};
+  recognition.lang=speechLocales[selectedLanguage]||selectedLanguage||'ru-RU';
   recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
   const prompt=$('prompt'),baseText=prompt.value.trim(),separator=baseText?' ':'';
   let finalText='';
