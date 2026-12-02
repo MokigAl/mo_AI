@@ -636,43 +636,31 @@ async function handleAudioSelection(event){
  try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
 function getSpeechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
+function resetVoiceInputUi(){const button=$('voiceBtn');if(!button)return;button.classList.remove('listening');button.setAttribute('aria-label','Голосовой ввод');button.title='Голосовой ввод';button.innerHTML=iconSvg('mic')}
+function microphoneErrorMessage(error,action='включить микрофон'){
+ const name=error?.name||'',messages={NotAllowedError:'Браузер не получил доступ к микрофону. Разреши микрофон для сайта moAI в настройках разрешений Яндекс Браузера и Android.',PermissionDeniedError:'Доступ к микрофону запрещён. Разреши микрофон для сайта moAI в настройках браузера.',NotFoundError:'Микрофон не найден. Проверь, что устройство обнаруживает микрофон.',NotReadableError:'Микрофон занят другим приложением или недоступен системе. Закрой приложения, использующие микрофон, и попробуй снова.',OverconstrainedError:'Микрофон не поддерживает запрошенные параметры. Попробуй ещё раз.',SecurityError:'Браузер заблокировал микрофон из-за настроек безопасности. Открой moAI по HTTPS и разреши микрофон.',TypeError:'Браузер не предоставляет доступ к микрофону. Проверь HTTPS и обнови Яндекс Браузер.',AbortError:'Запуск микрофона был прерван. Попробуй ещё раз.'};
+ return messages[name]||'Не удалось '+action+'. '+(error?.message||'Проверь разрешение на микрофон и попробуй ещё раз.');
+}
 async function startVoiceInput(){
- if(voiceRecognition){voiceRecognition.stop();return}
- if(mediaRecorder?.state==='recording'){mediaRecorder.stop();return}
- if(dictationRecorder?.state==='recording'){dictationRecorder.stop();return}
- const SpeechRecognition=getSpeechRecognitionConstructor();
- if(!SpeechRecognition){notify('Web Speech API недоступен. Использую запись с последующей расшифровкой moAI.');return toggleDictationFallback()}
- if(!navigator.mediaDevices?.getUserMedia){notify('Браузер не предоставляет безопасный доступ к микрофону. Проверь HTTPS и настройки сайта.');return}
- if(location.protocol!=='https:'&&location.hostname!=='localhost'){notify('Для доступа к микрофону нужен защищённый HTTPS-сайт.');return}
- let permissionStream;
+ if(voiceRecognition){voiceRecognition.stop();return}if(mediaRecorder?.state==='recording'){mediaRecorder.stop();return}if(dictationRecorder?.state==='recording'){dictationRecorder.stop();return}
+ if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){notify('Для микрофона нужен защищённый HTTPS-сайт и поддержка доступа к аудио. Открой moAI по HTTPS.');return}
+ let permissionStream=null;
+ try{permissionStream=await navigator.mediaDevices.getUserMedia({audio:true});permissionStream.getTracks().forEach(track=>track.stop());permissionStream=null}catch(error){notify(microphoneErrorMessage(error));return}
+ const SpeechRecognition=getSpeechRecognitionConstructor();if(!SpeechRecognition){notify('Браузерное распознавание недоступно. Запускаю голосовой ввод через moAI.');return toggleDictationFallback()}
+ let recognition;
  try{
-  permissionStream=await navigator.mediaDevices.getUserMedia({audio:true});
-  permissionStream.getTracks().forEach(track=>track.stop());permissionStream=null;
-  const recognition=new SpeechRecognition();voiceRecognition=recognition;
+  recognition=new SpeechRecognition();voiceRecognition=recognition;
   const selectedLanguage=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:userSettings.interface_language||'ru';
   const speechLocales={ru:'ru-RU',en:'en-US',zh:'zh-CN','zh-CN':'zh-CN',be:'be-BY',es:'es-ES',fr:'fr-FR',de:'de-DE',pt:'pt-BR',ja:'ja-JP',ko:'ko-KR',ar:'ar-SA',hi:'hi-IN',tr:'tr-TR',it:'it-IT',pl:'pl-PL',uk:'uk-UA',kk:'kk-KZ',uz:'uz-UZ',az:'az-AZ',nl:'nl-NL',sv:'sv-SE',da:'da-DK',fi:'fi-FI',no:'nb-NO',cs:'cs-CZ',ro:'ro-RO',el:'el-GR',he:'he-IL',id:'id-ID',th:'th-TH',vi:'vi-VN'};
   recognition.lang=speechLocales[selectedLanguage]||selectedLanguage||'ru-RU';recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;
-  const prompt=$('prompt'),baseText=prompt.value.trim(),separator=baseText?' ':'';
-  let finalText='';
+  const prompt=$('prompt'),baseText=prompt.value.trim(),separator=baseText?' ':'';let finalText='',fallbackAfterEnd=false,fallbackStarted=false;
+  const startFallback=()=>{if(fallbackStarted)return;fallbackStarted=true;if(voiceRecognition===recognition)voiceRecognition=null;resetVoiceInputUi();hideVoiceStatus();notify('Браузерное распознавание недоступно. Переключаюсь на распознавание moAI.');toggleDictationFallback()};
   recognition.onstart=()=>{$('voiceBtn').classList.add('listening');$('voiceBtn').setAttribute('aria-label','Остановить распознавание');$('voiceBtn').title='Остановить распознавание';$('voiceBtn').innerHTML=iconSvg('square');showVoiceStatus('Слушаю… говори')};
-  recognition.onresult=event=>{
-   let interim='';
-   for(let i=event.resultIndex;i<event.results.length;i++){const transcript=event.results[i][0]?.transcript||'';if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript}
-   prompt.value=baseText+(baseText&&(finalText||interim)?separator:'')+finalText+interim;resizeComposer();
-   try{prompt.setSelectionRange(prompt.value.length,prompt.value.length)}catch{}
-   showVoiceStatus(interim?'Распознаю речь…':'Слушаю…');
-  };
-  recognition.onerror=event=>{
-   const messages={'not-allowed':'Нет доступа к микрофону. Разреши его в настройках браузера.','service-not-allowed':'Браузер запретил распознавание речи.','network':'Сервис браузерного распознавания недоступен. Проверь интернет или попробуй запись с расшифровкой moAI.','no-speech':'Речь не обнаружена. Попробуй ещё раз.','audio-capture':'Микрофон не найден или занят другим приложением.','aborted':'Распознавание остановлено.'};
-   if(event.error!=='aborted')notify(messages[event.error]||'Ошибка распознавания речи: '+event.error);
-  };
-  recognition.onend=()=>{if(voiceRecognition===recognition)voiceRecognition=null;$('voiceBtn').classList.remove('listening');$('voiceBtn').setAttribute('aria-label','Голосовой ввод');$('voiceBtn').title='Голосовой ввод';$('voiceBtn').innerHTML=iconSvg('mic');hideVoiceStatus();resizeComposer()};
+  recognition.onresult=event=>{let interim='';for(let i=event.resultIndex;i<event.results.length;i++){const transcript=event.results[i][0]?.transcript||'';if(event.results[i].isFinal)finalText+=transcript+' ';else interim+=transcript}prompt.value=baseText+(baseText&&(finalText||interim)?separator:'')+finalText+interim;resizeComposer();try{prompt.setSelectionRange(prompt.value.length,prompt.value.length)}catch{}showVoiceStatus(interim?'Распознаю речь…':'Слушаю…')};
+  recognition.onerror=event=>{if(['service-not-allowed','network','language-not-supported'].includes(event.error)){fallbackAfterEnd=true;return}const messages={'not-allowed':'Нет доступа к микрофону. Разреши его в настройках браузера.','no-speech':'Речь не обнаружена. Попробуй ещё раз.','audio-capture':'Микрофон не найден или занят другим приложением.','aborted':'Распознавание остановлено.'};if(event.error!=='aborted')notify(messages[event.error]||'Ошибка распознавания речи: '+event.error)};
+  recognition.onend=()=>{if(voiceRecognition===recognition)voiceRecognition=null;resetVoiceInputUi();hideVoiceStatus();resizeComposer();if(fallbackAfterEnd)startFallback()};
   recognition.start();
- }catch(error){
-  permissionStream?.getTracks().forEach(track=>track.stop());voiceRecognition=null;
-  const message=error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':'Не удалось запустить распознавание речи: '+error.message;
-  notify(message);
- }
+ }catch(error){if(voiceRecognition===recognition)voiceRecognition=null;resetVoiceInputUi();hideVoiceStatus();if(error?.name==='NotAllowedError'){notify(microphoneErrorMessage(error));return}notify('Браузерное распознавание не запустилось. Использую резервное распознавание moAI.');toggleDictationFallback()}
 }
 function showVoiceStatus(message){
  let status=$('voiceStatus');if(!status){status=document.createElement('div');status.id='voiceStatus';status.className='voice-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');$('chatForm').insertBefore(status,$('composerInputRow')||$('prompt').parentElement)}
@@ -745,7 +733,7 @@ async function toggleDictationFallback(){
  try{
   stream=await navigator.mediaDevices.getUserMedia({audio:true});dictationStream=stream;dictationChunks=[];
   const types=['audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
-  const mime=types.find(type=>MediaRecorder.isTypeSupported?.(type));
+  const mime=types.find(type=>{try{return MediaRecorder.isTypeSupported?.(type)}catch{return false}});
   const recorder=new MediaRecorder(stream,mime?{mimeType:mime}:undefined);dictationRecorder=recorder;
   recorder.ondataavailable=e=>{if(e.data?.size)dictationChunks.push(e.data)};
   recorder.onerror=()=>{stream.getTracks().forEach(t=>t.stop());dictationStream=null;dictationRecorder=null;dictationChunks=[];hideVoiceStatus();notify('Не удалось записать речь для распознавания.')};
@@ -766,7 +754,7 @@ async function toggleDictationFallback(){
   const stop=document.createElement('button');stop.type='button';stop.className='voice-action-stop';stop.textContent='Готово';stop.onclick=()=>recorder.stop();$('voiceStatus').append(stop);
  }catch(error){
   stream?.getTracks().forEach(t=>t.stop());dictationStream=null;
-  notify(error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':'Не удалось включить микрофон: '+error.message);
+  notify(microphoneErrorMessage(error,'запустить голосовой ввод'));
  }
 }
 async function toggleAudioRecording(){
@@ -825,7 +813,7 @@ async function toggleAudioRecording(){
  }catch(error){
   stream?.getTracks().forEach(track=>track.stop());releaseMessageRecorder();if(mediaRecorder?.state!=='recording')mediaRecorder=null;
   resetMessageRecorderUi();hideVoiceStatus();
-  const message=error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден.':error.name==='NotReadableError'?'Микрофон занят другим приложением.':'Не удалось включить запись: '+error.message;
+  const message=microphoneErrorMessage(error,'начать запись аудиосообщения');
   notify(message);
  }
 }
