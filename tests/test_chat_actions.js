@@ -24,3 +24,5 @@ assert.ok(app.includes("api('/api/transcribe'"),'Recorded dictation must be tran
 assert.ok(html.includes('data-media-action="record-audio"'),'Audio-message recording must have a separate UI action');
 assert.ok(css.includes('.voice-status')&&css.includes('.voice-wave'),'Voice UI must expose live status and waveform');
 console.log('Voice system separation and fallback tests passed');
+
+assert.ok(!html.includes('onclick="startVoiceInput()"'),'Voice button must not trigger duplicate inline and registered click handlers');
