@@ -143,10 +143,10 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <button class="btn main" id="saveChar">Сохранить характер</button>
   <button class="btn" id="out">Выйти из аккаунта</button>
 </div></div>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js"></script>
 <script>
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
-const sb=supabase.createClient(SB_URL,SB_KEY),$=s=>document.querySelector(s);
+const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
 let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am");
@@ -254,14 +254,16 @@ async function auth(kind){
 }
 $("#login").onclick=()=>auth("in");$("#signup").onclick=()=>auth("up");
 $("#pw").addEventListener("keydown",e=>{if(e.key==="Enter")auth("in")});
-$("#out").onclick=()=>{dr.classList.remove("open");sb.auth.signOut()};
+$("#out").onclick=async()=>{dr.classList.remove("open");const {error}=await sb.auth.signOut({scope:"local"});if(error)toast("Не удалось выйти: "+error.message)};
 sb.auth.onAuthStateChange((ev,s)=>{
-  if(s&&s.user){if(!U||U.id!==s.user.id){U=s.user;setTimeout(boot,0)}}
-  else{U=null;S.chats=[];S.cur=fresh();render();$("#auth").classList.add("show")}
+  if(s&&s.user){if(!U||U.id!==s.user.id){U=s.user;setTimeout(boot,0)}return}
+  if(ev==="INITIAL_SESSION"||ev==="SIGNED_OUT"){U=null;S.chats=[];S.cur=fresh();render();$("#auth").classList.add("show")}
 });
 const saveProfile=()=>sb.from("profiles").upsert({id:U.id,agent:S.agent,character:S.char}).then(r=>{if(r.error)toast("Не удалось сохранить настройки")});
 async function boot(){
-  const [p,c]=await Promise.all([sb.from("profiles").select("agent,character").eq("id",U.id).maybeSingle(),sb.from("chats").select("id,title,agent").order("created_at",{ascending:false})]);
+  const bootUserId=U&&U.id;if(!bootUserId)return;
+  const [p,c]=await Promise.all([sb.from("profiles").select("agent,character").eq("id",bootUserId).maybeSingle(),sb.from("chats").select("id,title,agent").order("created_at",{ascending:false})]);
+  if(!U||U.id!==bootUserId)return;
   S.agent=p.data&&AG[p.data.agent]?p.data.agent:"anna";S.char=(p.data&&p.data.character)||"";
   if(!p.data)saveProfile();
   S.chats=(c.data||[]).map(x=>({id:x.id,title:x.title,agent:AG[x.agent]?x.agent:"anna",msgs:null}));S.cur=fresh();
