@@ -248,3 +248,23 @@ def test_profile_page_labels_are_localized_in_all_31_languages():
     assert all(len(values) == len(keys) for values in packs.values())
     assert all(f'data-i18n="{key}"' in html or f'data-i18n-aria-label="{key}"' in html for key in keys)
     assert "data-i18n-aria-label" in source
+
+
+def test_onboarding_flow_is_localized_for_all_31_languages():
+    import json
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    app = (ROOT / "static" / "app.js").read_text(encoding="utf-8")
+    html = (ROOT / "static" / "index.html").read_text(encoding="utf-8")
+    keys_match = re.search(r"const onboardingKeys=(\[.*?\]);", source)
+    packs_match = re.search(r"const onboardingPacks=(\{.*?\});", source)
+    assert keys_match and packs_match
+    keys = json.loads(keys_match.group(1))
+    packs = json.loads(packs_match.group(1))
+    assert len(packs) == 31
+    assert len(keys) == 14
+    assert all(len(values) == len(keys) for values in packs.values())
+    assert "uiText(step[0],step[1])" in app
+    assert "uiText(step[2],step[3])" in app
+    assert 'data-i18n="onboardingBrand"' in html
+    assert 'data-i18n="onboardingSkip"' in html
