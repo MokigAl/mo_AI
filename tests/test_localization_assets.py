@@ -431,3 +431,27 @@ def test_auto_response_language_detects_more_supported_languages():
             {"interface_language": "ru", "response_language": "auto"},
             message,
         ) == expected
+
+
+def test_runtime_messages_are_localized_in_all_31_languages():
+    import json
+    import re
+
+    source = (ROOT / "static" / "i18n.js").read_text(encoding="utf-8")
+    keys = json.loads(re.search(r"const runtimeUiKeys=(\[.*?\]);", source, re.S).group(1))
+    packs = {}
+    for match in re.finditer(r"const runtimeUiPacks\d*=(\{.*?\});", source, re.S):
+        packs.update(json.loads(match.group(1)))
+    labels = json.loads(re.search(r"const copyResponseLabels=(\{.*?\});", source, re.S).group(1))
+    expected = {
+        "ru", "en", "zh-CN", "be", "es", "fr", "de", "pt", "ja", "ko",
+        "ar", "hi", "tr", "it", "pl", "uk", "kk", "uz", "az", "nl",
+        "sv", "da", "fi", "no", "cs", "ro", "el", "he", "id", "th", "vi",
+    }
+    assert len(keys) == 31
+    assert set(packs) == expected
+    assert set(labels) == expected
+    for locale in expected:
+        assert len(packs[locale]) == len(keys)
+        assert all(isinstance(value, str) and value.strip() for value in packs[locale])
+        assert labels[locale].strip()
