@@ -408,3 +408,23 @@ def test_localization_asset_and_service_worker_cache_versions_are_current():
     assert "/static/i18n.js?v=16" in html
     assert "moai-static-v50" in worker
     assert "moai-static-v50" in workflow
+
+
+def test_auto_response_language_detects_more_supported_languages():
+    import sys
+    sys.path.insert(0, str(ROOT))
+    import main
+
+    samples = {
+        "kk": "Сәлеметсіз бе, бүгін ауа райы қандай? Маған осы мәселе бойынша көмектесе аласыз ба?",
+        "tr": "Merhaba, bugün nasılsın? Bu konuda bana yardımcı olabilir misin?",
+        "nl": "Hallo, hoe gaat het vandaag? Kun je me hiermee helpen?",
+        "id": "Halo, apa kabar hari ini? Bisakah kamu membantu saya dengan pertanyaan ini?",
+        "th": "สวัสดี วันนี้คุณเป็นอย่างไรบ้าง คุณช่วยฉันตอบคำถามนี้ได้ไหม",
+        "vi": "Xin chào, hôm nay bạn khỏe không? Bạn có thể giúp tôi trả lời câu hỏi này không?",
+    }
+    for expected, message in samples.items():
+        assert main.resolve_response_language(
+            {"interface_language": "ru", "response_language": "auto"},
+            message,
+        ) == expected
