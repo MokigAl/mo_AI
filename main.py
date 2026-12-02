@@ -957,7 +957,7 @@ def transcription_provider_config():
     return "", "", ""
 
 
-async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name="voice-message.webm"):
+async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name="voice-message.webm", language=None):
     transcription_base_url, transcription_api_key, transcription_model = transcription_provider_config()
     if not transcription_base_url or not transcription_model:
         raise HTTPException(
@@ -983,7 +983,7 @@ async def transcribe_audio_data(audio_data, audio_mime="audio/webm", audio_name=
             response = await client.post(
                 transcription_base_url + "/audio/transcriptions",
                 headers=headers,
-                data={"model": transcription_model},
+                data={"model": transcription_model, **({"language": language} if language and re.fullmatch(r"[a-z]{2,3}", str(language).lower()) else {})},
                 files={"file": (filename, raw, mime)},
             )
             response.raise_for_status()
@@ -1744,6 +1744,12 @@ class ChatInput(BaseModel):
     audio_mime: Optional[str] = Field(default=None, max_length=80)
     audio_name: Optional[str] = Field(default=None, max_length=160)
     edit_message_id: Optional[int] = Field(default=None, gt=0)
+
+class TranscriptionInput(BaseModel):
+    audio_data: str = Field(min_length=32, max_length=28_000_000)
+    audio_mime: str = Field(default="audio/webm", max_length=80)
+    audio_name: str = Field(default="dictation.webm", max_length=160)
+    language: Optional[str] = Field(default=None, max_length=8)
 
 
 class EmergencySettingsUpdate(BaseModel):
@@ -4052,6 +4058,14 @@ async def _chat_request(data: ChatInput, request: Request, background_tasks: Bac
                 (user["id"], chat_id, saved_at, user["id"], chat_id),
             )
     return {"answer": answer, "chat_id": chat_id, "message_id": message_id, "agent": agent}
+
+
+@app.post("/api/transcribe")
+async def transcribe(data: TranscriptionInput, request: Request, user=Depends(current_user)):
+    check_same_origin(request)
+    enforce_rate_limit(f"transcribe:{user['id']}", window_seconds=60, max_attempts=8)
+    transcript = await transcribe_audio_data(data.audio_data, data.audio_mime, data.audio_name, data.language)
+    return {"text": transcript}
 
 
 @app.post("/api/chat")

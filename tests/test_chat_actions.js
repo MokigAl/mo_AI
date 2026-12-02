@@ -16,3 +16,16 @@ assert.ok(css.includes('body.keyboard-open #liquidGlassDock{display:none!importa
 assert.ok(css.includes('body.keyboard-open #app .main .composer{margin-bottom:8px!important'),'Composer must use a compact keyboard-open margin');
 assert.ok(/app\.js\?v=\d+/.test(html),'JS cache version must be present and versioned');
 console.log('Mobile composer overlap and toolbar cleanup tests passed');
+
+assert.ok(app.includes('window.SpeechRecognition||window.webkitSpeechRecognition'),'SpeechRecognition and webkitSpeechRecognition must be supported');
+assert.ok(app.includes('recognition.interimResults=true'),'Interim speech results must be enabled');
+assert.ok(app.includes("'processLocally' in recognition")&&app.includes('recognition.processLocally=true'),'Browser recognition must be forced on-device where supported');
+assert.ok(app.includes('await uiConfirm(')&&app.includes('dictationRemoteAllowed=true'),'Browser-hosted recognition must require explicit consent when local processing is unavailable');
+assert.ok(app.includes('recognition.continuous=true'),'Speech sessions must support continuous dictation');
+assert.ok(app.includes("api('/api/transcribe'"),'Unsupported browser fallback must use moAI transcription endpoint');
+assert.ok(html.includes('id="voiceBtn"')&&!html.includes('onclick="startVoiceInput()"'),'Voice button must have exactly one click handler');
+assert.ok(app.includes("recognition.lang=dictationLanguage()"),'Speech recognition must use the configured language');
+assert.ok(app.includes("document.addEventListener('visibilitychange'"),'Dictation must stop safely when the tab is hidden');
+assert.ok(css.includes('.voice-status')&&css.includes('.voice-wave'),'Dictation must expose listening state and waveform');
+assert.ok(!app.includes("selectedAudio={data,mime:type.split(';')[0],name:'dictation"),'Dictation must not be stored as an audio message attachment');
+console.log('Speech-to-text dictation checks passed');

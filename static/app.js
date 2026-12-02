@@ -635,7 +635,127 @@ async function handleAudioSelection(event){
  if(!file.type.startsWith('audio/')&&!/\.(mp3|m4a|wav|ogg|webm|aac)$/i.test(file.name)){notify('Выбери аудиофайл MP3, M4A, WAV, OGG, WebM или AAC.');return}
  try{const mime=file.type.startsWith('audio/')?file.type:({mp3:'audio/mpeg',m4a:'audio/mp4',wav:'audio/wav',ogg:'audio/ogg',webm:'audio/webm',aac:'audio/aac'}[file.name.split('.').pop().toLowerCase()]||'audio/mpeg');const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось прочитать аудиофайл.'));reader.readAsDataURL(file)});const payload=data.slice(data.indexOf(',')+1);selectedAudio={data:'data:'+mime+';base64,'+payload,mime,name:file.name};renderSelectedImages()}catch(error){notify(error.message)}
 }
-function startVoiceInput(){return toggleAudioRecording()}
+let dictationActive=false,dictationFinalText='',dictationBaseText='',dictationRestartTimer=null,dictationFailure=null,dictationRecorder=null,dictationStream=null,dictationChunks=[],dictationDiscardOnStop=false,dictationRemoteAllowed=false;
+function speechRecognitionConstructor(){return window.SpeechRecognition||window.webkitSpeechRecognition||null}
+function dictationLanguage(){
+ const browserLanguage=(navigator.language||'ru-RU').toLowerCase().startsWith('ru')?(navigator.language||'ru-RU'):'ru-RU';const preferred=userSettings.response_language&&userSettings.response_language!=='auto'?userSettings.response_language:(userSettings.interface_language&&userSettings.interface_language!=='auto'?userSettings.interface_language:browserLanguage);
+ return String(preferred||'ru-RU').replace('_','-');
+}
+function setVoiceButton(active){
+ const button=$('voiceBtn');if(!button)return;
+ button.classList.toggle('listening',active);button.setAttribute('aria-label',active?'Остановить распознавание':'Голосовой ввод');button.title=active?'Остановить распознавание':'Голосовой ввод';button.innerHTML=iconSvg(active?'square':'mic');
+}
+function showDictationStatus(message,actionLabel=''){
+ let status=$('dictationStatus');
+ if(!status){status=document.createElement('div');status.id='dictationStatus';status.className='voice-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');$('chatForm').insertBefore(status,$('composerInputRow')||$('prompt').parentElement)}
+ status.replaceChildren();
+ const dot=document.createElement('span');dot.className='voice-pulse';dot.setAttribute('aria-hidden','true');
+ const text=document.createElement('span');text.className='voice-status-text';text.textContent=message;
+ const wave=document.createElement('span');wave.className='voice-wave';wave.setAttribute('aria-hidden','true');for(let i=0;i<5;i++){const bar=document.createElement('i');wave.append(bar)}
+ status.append(dot,text,wave);
+ if(actionLabel){const action=document.createElement('button');action.type='button';action.className='voice-fallback-action';action.textContent=actionLabel;action.addEventListener('click',()=>startDictationFallback(true));status.append(action)}
+}
+function hideDictationStatus(){$('dictationStatus')?.remove()}
+function updateDictationText(interim=''){
+ const prompt=$('prompt');const spoken=(dictationFinalText+interim).trim();
+ prompt.value=dictationBaseText+(dictationBaseText&&spoken?' ':'')+spoken;resizeComposer();prompt.setSelectionRange(prompt.value.length,prompt.value.length);
+}
+function stopDictation(){
+ dictationActive=false;dictationRemoteAllowed=false;clearTimeout(dictationRestartTimer);dictationRestartTimer=null;
+ const recognition=voiceRecognition;voiceRecognition=null;
+ try{recognition?.stop()}catch{}
+ if(dictationRecorder&&dictationRecorder.state!=='inactive'){dictationRecorder.stop();return}
+ dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;setVoiceButton(false);hideDictationStatus();
+}
+async function startVoiceInput(){
+ if(dictationActive||voiceRecognition){stopDictation();return}
+ if(dictationRecorder&&dictationRecorder.state==='recording'){dictationRecorder.stop();return}
+ const Recognition=speechRecognitionConstructor();
+ if(!Recognition){showDictationStatus('В этом браузере нет встроенного распознавания. Для резервного режима аудио будет отправлено настроенному провайдеру moAI.','Запустить резервное распознавание');return}
+ let probe;
+ try{probe=new Recognition()}catch{probe=null}
+ dictationRemoteAllowed=false;
+ if(probe&&!('processLocally' in probe)){
+  const approved=await uiConfirm('Этот браузер не умеет гарантировать распознавание прямо на устройстве. Его встроенная служба может передавать аудио своему поставщику. Разрешить браузерное распознавание? Если нет, можно отдельно выбрать защищённый резервный режим moAI.');
+  if(!approved){showDictationStatus('Браузерное распознавание не запущено.','Использовать резервный режим moAI');return}
+  dictationRemoteAllowed=true;
+ }
+ dictationBaseText=$('prompt').value.trim();dictationFinalText='';dictationFailure=null;dictationActive=true;
+ startSpeechRecognitionSession(Recognition);
+}
+function startSpeechRecognitionSession(Recognition){
+ if(!dictationActive||document.hidden)return;
+ let recognition;
+ try{recognition=new Recognition();if('processLocally' in recognition)recognition.processLocally=true;else if(!dictationRemoteAllowed){dictationActive=false;voiceRecognition=null;setVoiceButton(false);showDictationStatus('Локальное распознавание недоступно.','Запустить резервное распознавание');return}voiceRecognition=recognition;recognition.lang=dictationLanguage();recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=1;}
+ catch(error){dictationActive=false;setVoiceButton(false);showDictationStatus('Не удалось запустить распознавание речи.','Попробовать резервный режим');return}
+ recognition.onstart=()=>{setVoiceButton(true);showDictationStatus('Слушаю… говори');};
+ recognition.onresult=event=>{
+  let interim='';
+  for(let i=event.resultIndex;i<event.results.length;i++){const result=event.results[i],transcript=result[0]?.transcript||'';if(result.isFinal)dictationFinalText+=transcript+' ';else interim+=transcript}
+  updateDictationText(interim);showDictationStatus(interim?'Распознаю речь…':'Слушаю…');
+ };
+ recognition.onerror=event=>{
+  const errors={
+   'not-allowed':'Доступ к микрофону запрещён. Разреши микрофон для сайта в настройках браузера.',
+   'service-not-allowed':'Служба распознавания речи недоступна в браузере.',
+   'audio-capture':'Микрофон не найден или занят другим приложением.',
+   'network':'Потеряно соединение со службой распознавания. Проверь интернет.',
+   'no-speech':'Речь не обнаружена. Попробуй говорить ближе к микрофону.',
+   'aborted':'Распознавание прервано.'
+  };
+  if(event.error==='no-speech'){showDictationStatus('Речь не обнаружена. Продолжаю слушать…');return}
+  dictationFailure=event.error;
+  if(event.error!=='aborted')notify(errors[event.error]||'Ошибка распознавания речи: '+event.error);
+ };
+ recognition.onend=()=>{
+  if(voiceRecognition===recognition)voiceRecognition=null;
+  if(!dictationActive)return;
+  if(document.hidden){dictationActive=false;setVoiceButton(false);showDictationStatus('Распознавание остановлено: вкладка скрыта. Нажми микрофон, чтобы продолжить.');return}
+  if(dictationFailure){
+   dictationActive=false;setVoiceButton(false);showDictationStatus('Встроенное распознавание остановилось.','Перейти на резервное распознавание');
+   if(dictationFailure==='not-allowed'||dictationFailure==='audio-capture')hideDictationStatus();
+   return;
+  }
+  dictationRestartTimer=setTimeout(()=>startSpeechRecognitionSession(Recognition),350);
+ };
+ try{recognition.start()}catch(error){voiceRecognition=null;dictationActive=false;setVoiceButton(false);showDictationStatus('Браузер не смог запустить распознавание.','Попробовать резервный режим')}
+}
+async function startDictationFallback(userInitiated=false){
+ if(!userInitiated)return;
+ const approved=await uiConfirm('Резервная диктовка запишет речь и отправит аудио только настроенному провайдеру распознавания moAI. Продолжить?');
+ if(!approved)return;
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('В этом браузере недоступна запись для резервного распознавания.');return}
+ dictationBaseText=$('prompt').value.trim();dictationFinalText='';dictationChunks=[];dictationFailure=null;dictationDiscardOnStop=false;
+ try{
+  dictationStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  const formats=['audio/mp4;codecs=mp4a.40.2','audio/mp4','audio/webm;codecs=opus','audio/webm','audio/ogg;codecs=opus'];
+  const mimeType=formats.find(type=>MediaRecorder.isTypeSupported?.(type));
+  dictationRecorder=new MediaRecorder(dictationStream,mimeType?{mimeType}:undefined);
+  const recorder=dictationRecorder;
+  recorder.ondataavailable=event=>{if(event.data?.size)dictationChunks.push(event.data)};
+  recorder.onerror=()=>{dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationRecorder=null;dictationChunks=[];dictationActive=false;setVoiceButton(false);hideDictationStatus();notify('Запись для диктовки прервалась. Проверь микрофон.')};
+  recorder.onstop=async()=>{
+   dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationRecorder=null;setVoiceButton(false);
+   if(dictationDiscardOnStop){dictationDiscardOnStop=false;dictationChunks=[];hideDictationStatus();return}
+   showDictationStatus('Обрабатываю речь…');
+   const blob=new Blob(dictationChunks,{type:recorder.mimeType||'audio/webm'});dictationChunks=[];
+   if(!blob.size){hideDictationStatus();notify('Аудио не записалось. Попробуй ещё раз.');return}
+   if(blob.size>18*1024*1024){hideDictationStatus();notify('Запись слишком длинная (больше 18 МБ).');return}
+   try{
+    const audioData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result||''));reader.onerror=()=>reject(Error('Не удалось подготовить аудио.'));reader.readAsDataURL(blob)});
+    const result=await api('/api/transcribe',{method:'POST',timeoutMs:150000,body:JSON.stringify({audio_data:audioData,audio_mime:blob.type.split(';')[0],audio_name:'dictation.'+(blob.type.includes('mp4')?'m4a':'webm'),language:dictationLanguage().split('-')[0]})});
+    dictationFinalText=(result.text||'').trim();updateDictationText();hideDictationStatus();notify(dictationFinalText?'Речь добавлена в поле сообщения.':'Речь не распознана.');
+   }catch(error){hideDictationStatus();notify(error.message||'Сервис распознавания речи недоступен.')}
+  };
+  dictationActive=true;setVoiceButton(true);showDictationStatus('Записываю речь для резервной расшифровки… Нажми ■, чтобы закончить.');recorder.start(500);
+ }catch(error){
+  dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null;dictationActive=false;setVoiceButton(false);hideDictationStatus();
+  const message=error.name==='NotAllowedError'?'Нет доступа к микрофону. Разреши его в настройках браузера.':error.name==='NotFoundError'?'Микрофон не найден на устройстве.':error.name==='NotReadableError'?'Микрофон занят другим приложением.':'Не удалось включить микрофон: '+error.message;notify(message);
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&(dictationActive||voiceRecognition)){if(voiceRecognition){dictationActive=false;try{voiceRecognition.stop()}catch{}voiceRecognition=null;setVoiceButton(false);showDictationStatus('Распознавание остановлено при сворачивании вкладки. Нажми микрофон, чтобы продолжить.')}else if(dictationRecorder?.state==='recording'){dictationDiscardOnStop=true;dictationRecorder.stop();showDictationStatus('Запись остановлена: вкладка скрыта. Нажми микрофон, чтобы начать заново.')}}});
+window.addEventListener('pagehide',()=>{dictationActive=false;clearTimeout(dictationRestartTimer);try{voiceRecognition?.abort()}catch{}voiceRecognition=null;if(dictationRecorder?.state==='recording'){dictationDiscardOnStop=true;dictationRecorder.stop()}dictationStream?.getTracks().forEach(track=>track.stop());dictationStream=null});
+
 async function toggleAudioRecording(){
  if(mediaRecorder&&mediaRecorder.state==='recording'){mediaRecorder.stop();return}
  if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){notify('Запись аудио не поддерживается этим браузером. Можно прикрепить готовый аудиофайл.');return}
@@ -1236,7 +1356,7 @@ $('mediaMenu')?.querySelectorAll('[data-media-action]').forEach(item=>item.addEv
 $('messages').addEventListener('scroll',()=>{if($('messages').scrollTop<120)loadOlderMessages()},{passive:true});
 $('messages').addEventListener('click',event=>{const action=event.target.closest('[data-prompt]');if(!action)return;const prompt=$('prompt');prompt.value=action.dataset.prompt||'';resizeComposer();prompt.focus()});
 $('authForm').addEventListener('submit',authSubmit);$('chatForm').addEventListener('submit',send);$('prompt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('chatForm').requestSubmit()}});$('chatSearch').addEventListener('input',searchChats);function resizeComposer(){const area=$('prompt');area.style.height='auto';area.style.height=Math.min(area.scrollHeight,180)+'px'}
-$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').addEventListener('click',toggleAudioRecording);$('sendBtn').innerHTML=iconSvg('send');
+$('prompt').addEventListener('input',resizeComposer);$('voiceBtn').innerHTML=iconSvg('mic');$('voiceBtn').addEventListener('click',startVoiceInput);$('sendBtn').innerHTML=iconSvg('send');
 document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();if(window.matchMedia('(max-width:760px)').matches){if(window.moAIExperience?.Router)window.moAIExperience.Router.go('history');else toggleHistory(true)}else toggleSidebarCollapsed(false);$('chatSearch').focus();$('chatSearch').select()}});
 
 // moAI AI chat engine.
