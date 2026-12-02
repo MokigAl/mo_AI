@@ -19,6 +19,7 @@ console.log('Mobile composer overlap and toolbar cleanup tests passed');
 
 assert.ok(app.includes('window.SpeechRecognition||window.webkitSpeechRecognition'),'SpeechRecognition and webkitSpeechRecognition must be supported');
 assert.ok(app.includes('recognition.interimResults=true'),'Interim speech results must be enabled');
+assert.ok(app.includes("'processLocally' in recognition")&&app.includes('recognition.processLocally=true'),'Browser recognition must be forced on-device; remote browser services are not used silently');
 assert.ok(app.includes('recognition.continuous=true'),'Speech sessions must support continuous dictation');
 assert.ok(app.includes("api('/api/transcribe'"),'Unsupported browser fallback must use moAI transcription endpoint');
 assert.ok(html.includes('id="voiceBtn"')&&!html.includes('onclick="startVoiceInput()"'),'Voice button must have exactly one click handler');
