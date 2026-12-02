@@ -2978,3 +2978,30 @@ button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Full-screen Configure and Profile surfaces use translucent system material too.
+   Higher-specificity selectors intentionally override the legacy opaque page shell. */
+#settingsOverlay.settings-overlay,
+#profileOverlay.settings-overlay{
+  background:color-mix(in srgb,var(--bg) 28%,transparent)!important;
+  -webkit-backdrop-filter:blur(16px) saturate(145%)!important;
+  backdrop-filter:blur(16px) saturate(145%)!important;
+}
+#settingsOverlay .settings-panel.settings-hub,
+#profileOverlay .settings-panel.profile-panel{
+  position:relative;
+  isolation:isolate;
+  background-color:color-mix(in srgb,var(--panel) 82%,transparent)!important;
+  background-image:var(--ios-glass-material)!important;
+  border:1px solid var(--ios-glass-edge)!important;
+  box-shadow:var(--ios-glass-shadow)!important;
+  -webkit-backdrop-filter:blur(28px) saturate(185%) contrast(1.03)!important;
+  backdrop-filter:blur(28px) saturate(185%) contrast(1.03)!important;
+}
+#settingsOverlay .settings-head,
+#profileOverlay .settings-head{
+  background:color-mix(in srgb,var(--panel) 72%,transparent)!important;
+  -webkit-backdrop-filter:blur(22px) saturate(165%)!important;
+  backdrop-filter:blur(22px) saturate(165%)!important;
+}
