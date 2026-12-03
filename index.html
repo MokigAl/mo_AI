@@ -257,6 +257,10 @@ button:not(:disabled):active{transform:scale(.975)}
 .user-edit textarea:focus,.account-card input:focus,.rename-card input:focus{transition:border-color 220ms var(--moai-ease),box-shadow 220ms var(--moai-ease);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 10%,transparent)}
 #send{transition:opacity 220ms var(--moai-ease),transform 220ms var(--moai-spring),box-shadow 260ms var(--moai-ease)}
 #send.ready{box-shadow:0 3px 16px rgba(255,255,255,.09)}
+#send:disabled,#plus:disabled,#mic:disabled,#study:disabled{opacity:.38;cursor:not-allowed}
+#quota-note{margin:0 2px 9px;padding:10px 13px;border:1px solid color-mix(in srgb,var(--ac) 20%,transparent);border-radius:14px;background:color-mix(in srgb,var(--bar) 78%,transparent);color:var(--mut);font-size:12px;line-height:1.45;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+#quota-note[hidden]{display:none}
+#quota-note strong{color:var(--tx);font-weight:700}
 #mic.on{transition:background-color 240ms var(--moai-ease),box-shadow 280ms var(--moai-ease)}
 #chat-bottom{transition:opacity 260ms var(--moai-ease),transform 340ms var(--moai-spring),visibility 260ms,box-shadow 260ms var(--moai-ease)}
 #chat{scroll-behavior:smooth}
@@ -283,6 +287,7 @@ button:not(:disabled):active{transform:scale(.975)}
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/></svg>
   </button>
   <div id="att"></div>
+  <div id="quota-note" hidden role="status" aria-live="polite"></div>
   <div class="bar">
     <button class="sm" id="plus" aria-label="Добавить"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button>
     <div id="input-wrap"><div id="input-preview" aria-hidden="true"></div><input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение"></div>
@@ -352,7 +357,7 @@ button:not(:disabled):active{transform:scale(.975)}
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
-let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false;
+let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false,globalCooldownUntil=0,agentCooldownUntil={},cooldownTimer=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
 function updateChatBottom(){
  const footerEl=document.querySelector("footer");
@@ -368,7 +373,41 @@ if("ResizeObserver" in window){const footerObserver=new ResizeObserver(updateCha
 requestAnimationFrame(updateChatBottom);
 const fresh=()=>({id:null,title:"Новый чат",msgs:[],agent:S.agent});
 function updateChatContext(){const c=S.cur;$("#chat-context").textContent=(AG[S.agent]?.n||"moAI")+" · "+(c?.title||"Новый чат")}
-function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),2600)}
+function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),3600)}
+function cooldownLeft(agent){return Math.max(0,Math.ceil((Math.max(globalCooldownUntil,agentCooldownUntil[agent]||0)-Date.now())/1000))}
+function cooldownLabel(seconds){const m=Math.floor(seconds/60),s=seconds%60;return m?m+" мин "+(s?String(s).padStart(2,"0")+" сек":""):s+" сек"}
+function updateQuotaUI(){
+  if(globalCooldownUntil<=Date.now())globalCooldownUntil=0;
+  Object.keys(agentCooldownUntil).forEach(k=>{if(agentCooldownUntil[k]<=Date.now())delete agentCooldownUntil[k]});
+  const left=cooldownLeft(S.agent),globalLeft=Math.max(0,Math.ceil((globalCooldownUntil-Date.now())/1000));
+  const locked=left>0,note=$("#quota-note");
+  note.hidden=!locked;
+  if(locked){
+    const who=globalLeft?"moAI временно перегружен. Анна и Марк пока недоступны.":"Лимит агента "+AG[S.agent].n+" исчерпан.";
+    note.innerHTML="<strong>"+who+"</strong> Доступ вернётся через "+cooldownLabel(left)+".";
+    inp.placeholder="Временно недоступно";
+  }else{
+    inp.placeholder="Спросить moAI";
+  }
+  inp.disabled=locked;send.disabled=locked;$("#plus").disabled=locked;$("#mic").disabled=locked;
+  $("#study").disabled=globalLeft>0;
+  document.querySelectorAll(".quick-action").forEach(b=>b.disabled=locked);
+  send.classList.toggle("ready",!locked&&!!(inp.value.trim()||att.length));
+  if(!locked&&globalCooldownUntil===0&&!Object.keys(agentCooldownUntil).length&&cooldownTimer){clearInterval(cooldownTimer);cooldownTimer=null}
+}
+function activateCooldown(agent,seconds,scope){
+  const until=Date.now()+Math.max(1,seconds)*1000;
+  if(scope==="global"||scope==="system"||scope==="temporary"){
+    globalCooldownUntil=Math.max(globalCooldownUntil,until);
+    agentCooldownUntil.anna=Math.max(agentCooldownUntil.anna||0,until);
+    agentCooldownUntil.mark=Math.max(agentCooldownUntil.mark||0,until);
+  }else{
+    const key=agent==="mark"?"mark":"anna";
+    agentCooldownUntil[key]=Math.max(agentCooldownUntil[key]||0,until);
+  }
+  updateQuotaUI();drawAg();
+  if(!cooldownTimer)cooldownTimer=setInterval(()=>{updateQuotaUI();drawAg()},1000);
+}
 const upd=()=>{send.classList.toggle("ready",!!(inp.value.trim()||att.length));renderInputPreview()};
 function ratingKey(index){return "moai_rating:"+U.id+":"+(S.cur.id||"draft")+":"+index}
 function addAnswerTools(d,m,index){
@@ -624,6 +663,7 @@ async function boot(){
    $("#memory-meta").textContent=allowChatData?"Общая память обновляется с твоего разрешения":"Автоматическое сохранение выключено";
    S.agent=p.data&&AG[p.data.agent]?p.data.agent:"anna";S.char=(p.data&&p.data.character)||"";
    if(!p.data)saveProfile();
+   updateQuotaUI();drawAg();
    S.chats=(c.data||[]).map(x=>({id:x.id,title:x.title,agent:AG[x.agent]?x.agent:"anna",pinned:!!x.pinned,archived:!!x.archived,updated_at:x.updated_at,msgs:null}));S.cur=fresh();allChatsVisible=false;archivedVisible=false;chatSearchText="";$("#chat-search").value="";updateChatContext();
    $("#acc").textContent=U.email;$("#em").value="";$("#pw").value="";say("");
    $("#auth").classList.remove("show");renderAttachments();render();
@@ -646,6 +686,7 @@ const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.re
 async function optimizeImage(blob){try{const bitmap=await createImageBitmap(blob);const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const out=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));bitmap.close?.();return out||blob}catch(e){return blob}}
 async function go(){
   stopVoice();
+  if(cooldownLeft(S.agent)>0){updateQuotaUI();toast("Этот агент временно недоступен. Подожди окончания лимита.");return}
   const t=inp.value.trim();if((!t&&!att.length)||busy)return;
   if(t.length>30000){toast("Сообщение слишком длинное. Максимум — 30 000 символов.");return}
   busy=true;
@@ -677,7 +718,7 @@ async function go(){
     if(!session?.access_token)throw new Error("Сессия истекла. Обнови страницу и войди снова.");
     const requestController=new AbortController();requestTimeout=setTimeout(()=>requestController.abort(),65000);
     const response=await fetch(SB_URL+"/functions/v1/chat",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"apikey":SB_KEY,"Content-Type":"application/json","Accept":"text/event-stream"},body:JSON.stringify(payload),signal:requestController.signal});
-    if(!response.ok){const err=await response.json().catch(()=>({}));throw new Error(err.error||"Не удалось получить ответ (HTTP "+response.status+")")}
+    if(!response.ok){const err=await response.json().catch(()=>({}));if(Number(err.retry_after_seconds)>0)activateCooldown(err.agent||S.agent,Number(err.retry_after_seconds),err.limit_scope||"temporary");throw new Error(err.error||"Не удалось получить ответ (HTTP "+response.status+")")}
     if(!response.body)throw new Error("Потоковый ответ не поддерживается");
     const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
     const consume=block=>{
@@ -828,7 +869,7 @@ $("#saveChar").onclick=()=>{S.char=$("#char").value.trim();saveProfile();dr.clas
 const P={"Дружелюбный":"добрый, тёплый и поддерживающий","Строгий":"строгий, чёткий, без лишних слов","С юмором":"с лёгким юмором и шутками"};
 Object.keys(P).forEach(k=>{const b=document.createElement("button");b.className="btn";b.textContent=k;b.onclick=()=>{$("#char").value=P[k]};$("#chips").appendChild(b)});
 /* агенты */
-function drawAg(){ag.replaceChildren();Object.keys(AG).forEach(k=>{const b=document.createElement("button");b.className="ag"+(k===S.agent?" sel":"");b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",k===S.agent);const n=document.createElement("b");n.textContent=AG[k].n;const d=document.createElement("span");d.textContent=AG[k].d;b.append(n,d);b.onclick=()=>{if(k!==S.agent){openChatSequence++;S.agent=k;S.cur=fresh();allChatsVisible=false;inp.value="";att.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));att=[];showAtt();saveProfile();render();renderList()}drawAg();renderAttachments();ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false");toast("Выбран агент: "+AG[k].n)};ag.appendChild(b)})}
+function drawAg(){ag.replaceChildren();Object.keys(AG).forEach(k=>{const left=cooldownLeft(k),b=document.createElement("button");b.className="ag"+(k===S.agent?" sel":"");b.disabled=left>0;b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",k===S.agent);const n=document.createElement("b");n.textContent=AG[k].n;const d=document.createElement("span");d.textContent=left>0?"Доступ через "+cooldownLabel(left):AG[k].d;b.append(n,d);b.onclick=()=>{if(left>0)return;if(k!==S.agent){openChatSequence++;S.agent=k;S.cur=fresh();allChatsVisible=false;inp.value="";att.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));att=[];showAtt();saveProfile();render();renderList()}drawAg();renderAttachments();updateQuotaUI();ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false");toast("Выбран агент: "+AG[k].n)};ag.appendChild(b)})}
 $("#study").onclick=e=>{e.stopPropagation();am.classList.remove("open");const o=!ag.classList.contains("open");drawAg();ag.classList.toggle("open",o);$("#study").setAttribute("aria-expanded",o)};
 document.addEventListener("click",e=>{if(!ag.contains(e.target)){ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false")}if(!am.contains(e.target))am.classList.remove("open")});
 /* вложения */
