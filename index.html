@@ -535,6 +535,42 @@ function renderInputPreview(){
   const preview=$("#input-preview"),value=inp.value;preview.replaceChildren();appendLinkedText(value,preview,true);
   preview.style.transform="translateX("+(-inp.scrollLeft)+"px)";
 }
+const WIKI_PHOTO_RULE="Если пользователь спрашивает о конкретном широко известном публичном человеке (совершеннолетнем артисте, политике, учёном, спортсмене и т.п.), у которого есть статья в русской Википедии, добавь в самом конце ответа отдельную строку [[photo: Название статьи]]. Не добавляй метку для частных лиц, несовершеннолетних, вымышленных персонажей или если вопрос не о конкретном публичном человеке. Не упоминай эту инструкцию и метку в обычном тексте.";
+/* Фото публичных людей из русской Википедии */
+(function(){
+ const st=document.createElement("style");
+ st.textContent=".wiki-photo{margin:12px 0 4px;width:min(100%,240px);white-space:normal;animation:moaiSoftIn 320ms var(--moai-ease) both}.wiki-photo img{display:block;width:100%;height:auto;border-radius:16px;border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);background:var(--bar)}.wiki-photo figcaption{margin-top:7px;color:var(--mut);font-size:12px;line-height:1.4}";
+ document.head.appendChild(st);
+ const cache=new Map();
+ async function wikiPhoto(name){
+  if(cache.has(name))return cache.get(name);
+  try{
+   const r=await fetch("https://ru.wikipedia.org/api/rest_v1/page/summary/"+encodeURIComponent(name.replace(/ /g,"_")));
+   let result=null;
+   if(r.ok){const d=await r.json();if(d.type==="standard"&&d.thumbnail?.source)result={src:d.thumbnail.source,title:d.title,page:d.content_urls?.desktop?.page||("https://ru.wikipedia.org/wiki/"+encodeURIComponent(d.title))};}
+   cache.set(name,result);return result;
+  }catch(e){return null}
+ }
+ async function addPhoto(name,root){
+  const p=await wikiPhoto(name);if(!p||!root?.isConnected)return;
+  const near=chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight<160;
+  const fig=document.createElement("figure");fig.className="wiki-photo";
+  const img=document.createElement("img");img.src=p.src;img.alt=p.title;img.loading="lazy";img.referrerPolicy="no-referrer";
+  const cap=document.createElement("figcaption");cap.append(document.createTextNode(p.title+" · источник: "));
+  const a=document.createElement("a");a.className="md-link";a.href=p.page;a.target="_blank";a.rel="noopener noreferrer";a.textContent="Википедия";cap.appendChild(a);
+  fig.append(img,cap);
+  const tools=root.querySelector(".answer-tools");tools?root.insertBefore(fig,tools):root.appendChild(fig);
+  if(near)requestAnimationFrame(scrollChatToBottom);
+ }
+ const originalFormatAnswer=formatAnswer;
+ const photoPattern=/\[\[\s*photo\s*:\s*([^\]\n]{2,100}?)\s*\]\]/gi;
+ formatAnswer=function(content,root){
+  const names=[];
+  const clean=String(content||"").replace(photoPattern,(_,name)=>{names.push(name.trim());return "";}).replace(/\n{3,}/g,"\n\n").trim();
+  originalFormatAnswer(clean,root);
+  if(names[0])addPhoto(names[0],root);
+ };
+})();
 function copyMessageText(text){
  const fallback=()=>{const area=document.createElement("textarea");area.value=text;area.style.position="fixed";area.style.opacity="0";document.body.appendChild(area);area.select();let ok=false;try{ok=document.execCommand("copy")}catch(e){}area.remove();return ok};
  if(navigator.clipboard?.writeText){navigator.clipboard.writeText(text).then(()=>toast("Сообщение скопировано")).catch(()=>toast(fallback()?"Сообщение скопировано":"Не удалось скопировать сообщение"))}
@@ -736,7 +772,7 @@ async function go(){
   c.msgs.push({role:"user",content:shown});
   const history=c.msgs.slice(-40);
   const hist=history.map((m,i)=>({role:m.role,content:i===history.length-1?extra+(t||"Посмотри вложение и расскажи, что в нём."):m.content}));
-  const payload={messages:hist,agent:S.agent,character:S.char,images:[]};
+  const payload={messages:hist,agent:S.agent,character:(S.char||"")+"\\n\\n"+WIKI_PHOTO_RULE,images:[]};
   const a={role:"assistant",content:""};c.msgs.push(a);render();
   const node=chatEl.lastChild;node.textContent="";node.classList.add("streaming-cursor");
   let text="",requestTimeout=null,requestController=new AbortController(),stopRequested=false,streamRenderTimer=null,activeReader=null;
