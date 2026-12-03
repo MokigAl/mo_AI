@@ -421,14 +421,20 @@ async function go(){
   c.msgs.push({role:"user",content:shown});
   const hist=c.msgs.map((m,i)=>({role:m.role,content:i===c.msgs.length-1?extra+(t||"Посмотри вложение и расскажи, что в нём."):m.content}));
   const a={role:"assistant",content:""};c.msgs.push(a);render();
-  const node=chatEl.lastChild;node.textContent="…";
+  const node=chatEl.lastChild;node.textContent="";node.classList.add("streaming-cursor");
   let text="";
   try{
     const images=[];for(const item of A.filter(x=>x.img)){const optimized=await optimizeImage(item.blob);images.push({mimeType:optimized.type||"image/jpeg",data:await b64(optimized)});}
-    const r=await sb.functions.invoke("chat",{body:{messages:hist,agent:S.agent,character:S.char,images}});
-    if(r.error||!r.data||!r.data.text)throw 0;text=r.data.text;
-  }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast("Не получилось получить ответ. Попробуй ещё раз.");busy=false;return}
-  A.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
+    const sr=await sb.auth.getSession(),session=sr.data?.session;if(!session?.access_token)throw new Error("Сессия истекла. Войди в moAI заново.");
+    const response=await fetch(SB_URL+"/functions/v1/chat",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({messages:hist,agent:S.agent,character:S.char,images})});
+    if(!response.ok){const err=await response.json().catch(()=>({}));throw new Error(err.error||"Не удалось получить ответ")}
+    if(!response.body)throw new Error("Потоковый ответ не поддерживается");
+    const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+    const consume=raw=>{const line=raw.split("\n").find(x=>x.startsWith("data:"));if(!line)return;let ev;try{ev=JSON.parse(line.slice(5).trim())}catch(e){return}if(ev.error)throw new Error(ev.error);if(typeof ev.delta==="string"){text+=ev.delta;a.content=text;node.replaceChildren();node.classList.add("streaming-cursor");formatAnswer(text,node);scrollChatToBottom()}};
+    while(true){const {value,done}=await reader.read();if(done)break;buffer+=decoder.decode(value,{stream:true}).replace(/\r\n/g,"\n");let boundary;while((boundary=buffer.indexOf("\n\n"))!==-1){consume(buffer.slice(0,boundary));buffer=buffer.slice(boundary+2)}}
+    if(buffer.trim())consume(buffer);if(!text.trim())throw new Error("Модель не вернула текстовый ответ");
+  }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast(e.message||"Не получилось получить ответ");busy=false;return}
+  A.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));a.content=text;node.classList.remove("streaming-cursor");node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||(A[0]&&A[0].name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent,pinned,archived,updated_at").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;c.pinned=!!r.data.pinned;c.archived=!!r.data.archived;c.updated_at=r.data.updated_at;S.chats.unshift(c);updateChatContext()}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]).select("id,role");if(r2.error)throw 0;if(r2.data?.length===2){c.msgs[c.msgs.length-2].id=r2.data[0].id;c.msgs[c.msgs.length-1].id=r2.data[1].id;}
