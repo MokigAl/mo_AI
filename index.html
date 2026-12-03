@@ -72,6 +72,17 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .answer-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .answer-tools button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 @media(hover:hover){.answer-tools button:hover{color:var(--tx);opacity:1}.answer-tools button.selected:hover{color:var(--ac)}}
+/* Геолокация и МЧС — единая стеклянная панель moAI */
+.geo-bar{display:flex;flex-wrap:wrap;gap:8px;padding:2px 16px 7px;align-items:center;min-height:42px}
+.geo-chip,.mchs-chip{display:inline-flex;align-items:center;gap:8px;min-height:34px;background:color-mix(in srgb,var(--bar) 78%,transparent);color:var(--tx);border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);border-radius:999px;padding:7px 11px;font-size:11px;font-weight:700;cursor:pointer;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:background .16s,border-color .16s,opacity .16s}
+.geo-chip:active,.mchs-chip:active{background:color-mix(in srgb,var(--ac) 12%,var(--bar))}
+.geo-chip .dot-live{width:7px;height:7px;border-radius:50%;background:var(--mut);box-shadow:none;flex:none}
+.geo-chip:not(.off) .dot-live{background:#3ddc97;box-shadow:0 0 0 3px color-mix(in srgb,#3ddc97 20%,transparent)}
+.mchs-chip[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ac) 25%,transparent);background:color-mix(in srgb,var(--ac) 9%,var(--bar))}
+.geo-meta{min-width:0;flex:1 1 100%;padding-left:2px;color:var(--mut);font-size:10px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.geo-meta:empty{display:none}
+@media(min-width:440px){.geo-meta{flex:1 1 130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
+@media(prefers-reduced-motion:reduce){.geo-chip,.mchs-chip{transition:none}}
 /* Карточки поиска — единый стиль moAI */
 .sources-row{display:flex;flex-direction:column;gap:10px;width:100%;max-width:100%;margin:14px 0 4px;min-width:0}
 .sources-heading{font-size:11px;font-weight:800;letter-spacing:.045em;color:var(--mut);margin:2px 0 0}
@@ -299,6 +310,13 @@ button:not(:disabled):active{transform:scale(.975)}
   </button>
   <div class="brand"><h1>moAI</h1><div id="chat-context">Новый чат</div></div>
 </header>
+<div class="geo-bar" role="group" aria-label="Геолокация и официальные предупреждения">
+  <button type="button" class="geo-chip off" id="geo-btn" aria-pressed="false" title="Включить геолокацию. Для определения региона координаты будут отправлены в OpenStreetMap; moAI получит только название места.">
+    <span class="dot-live" aria-hidden="true"></span><span id="geo-label">Гео: выкл</span>
+  </button>
+  <button type="button" class="mchs-chip" id="mchs-btn" aria-pressed="true" title="Учитывать официальные источники МЧС при запросах об угрозах. Не заменяет экстренные оповещения.">МЧС: вкл</button>
+  <span class="geo-meta" id="geo-meta" aria-live="polite">Регион не определён</span>
+</div>
 <main id="chat" aria-live="polite"></main>
 <button id="chat-bottom" type="button" aria-label="Перейти к последнему сообщению" title="Вниз">
   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg>
@@ -381,6 +399,54 @@ const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefr
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
 let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false,globalCooldownUntil=0,agentCooldownUntil={},cooldownTimer=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
+const geoBtn=$("#geo-btn"),geoLabel=$("#geo-label"),geoMeta=$("#geo-meta"),mchsBtn=$("#mchs-btn");
+let geoContext="",geoEnabled=false;
+let mchsEnabled=localStorage.getItem("moai_mchs_enabled")!=="false";
+function renderGeoState(){
+  geoBtn.classList.toggle("off",!geoEnabled);
+  geoBtn.setAttribute("aria-pressed",String(geoEnabled));
+  geoLabel.textContent=geoEnabled?"Гео: вкл":"Гео: выкл";
+  mchsBtn.setAttribute("aria-pressed",String(mchsEnabled));
+  mchsBtn.textContent=mchsEnabled?"МЧС: вкл":"МЧС: выкл";
+}
+renderGeoState();
+geoBtn.addEventListener("click",()=>{
+  if(geoEnabled){geoEnabled=false;geoContext="";geoMeta.textContent="Геолокация выключена";renderGeoState();return}
+  if(!navigator.geolocation){geoMeta.textContent="Браузер не поддерживает геолокацию";return}
+  geoMeta.textContent="Ожидаю разрешение на геолокацию…";
+  navigator.geolocation.getCurrentPosition(async position=>{
+    const {latitude,longitude}=position.coords;
+    geoMeta.textContent="Определяю населённый пункт…";
+    try{
+      const url="https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat="+encodeURIComponent(latitude)+"&lon="+encodeURIComponent(longitude)+"&zoom=10&accept-language=ru";
+      const response=await fetch(url,{headers:{Accept:"application/json"}});
+      if(!response.ok)throw new Error("Геокодер недоступен");
+      const data=await response.json(),a=data.address||{};
+      const place=a.city||a.town||a.village||a.municipality||a.county||a.state_district||"";
+      const region=a.state||a.region||"";
+      const parts=[place,region].filter((v,i,arr)=>v&&arr.indexOf(v)===i);
+      if(!parts.length)throw new Error("Не удалось определить регион");
+      geoContext=parts.join(", ");
+      geoEnabled=true;
+      geoMeta.textContent=geoContext;
+      renderGeoState();
+    }catch(error){
+      geoEnabled=false;geoContext="";
+      geoMeta.textContent="Не удалось определить регион. Попробуй ещё раз.";
+      renderGeoState();
+    }
+  },error=>{
+    geoEnabled=false;geoContext="";
+    const messages={1:"Разреши доступ к геолокации в браузере.",2:"Местоположение сейчас недоступно.",3:"Время ожидания геолокации истекло."};
+    geoMeta.textContent=messages[error.code]||"Не удалось получить геолокацию.";
+    renderGeoState();
+  },{enableHighAccuracy:false,timeout:12000,maximumAge:300000});
+});
+mchsBtn.addEventListener("click",()=>{
+  mchsEnabled=!mchsEnabled;
+  localStorage.setItem("moai_mchs_enabled",String(mchsEnabled));
+  renderGeoState();
+});
 /* Поле ввода растёт вместе с текстом */
 (function(){
 const wrap=document.getElementById("input-wrap");
@@ -821,7 +887,7 @@ async function go(){
   c.msgs.push({role:"user",content:shown});
   const history=c.msgs.slice(-40);
   const hist=history.map((m,i)=>({role:m.role,content:i===history.length-1?extra+(t||"Посмотри вложение и расскажи, что в нём."):m.content}));
-  const payload={messages:hist,agent:S.agent,character:(S.char||"")+"\\n\\n"+WIKI_PHOTO_RULE,images:[]};
+  const payload={messages:hist,agent:S.agent,character:(S.char||"")+"\\n\\n"+WIKI_PHOTO_RULE,images:[],locationContext:geoEnabled?geoContext:"",mchsEnabled};
   const a={role:"assistant",content:""};c.msgs.push(a);render();
   const node=chatEl.lastChild;node.textContent="";node.classList.add("streaming-cursor");
   let text="",researchData=null,requestTimeout=null,requestController=new AbortController(),stopRequested=false,streamRenderTimer=null,activeReader=null;
