@@ -79,6 +79,9 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .geo-chip .dot-live{width:7px;height:7px;border-radius:50%;background:var(--mut);box-shadow:none;flex:none}
 .geo-chip:not(.off) .dot-live{background:#3ddc97;box-shadow:0 0 0 3px color-mix(in srgb,#3ddc97 20%,transparent)}
 .mchs-chip[aria-pressed="true"]{border-color:color-mix(in srgb,var(--ac) 25%,transparent);background:color-mix(in srgb,var(--ac) 9%,var(--bar))}
+.push-chip{display:inline-flex;align-items:center;min-height:34px;padding:7px 11px;border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);border-radius:999px;background:color-mix(in srgb,var(--bar) 78%,transparent);color:var(--tx);font-size:11px;font-weight:700;cursor:pointer;backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px)}
+.push-chip[aria-pressed="true"]{border-color:color-mix(in srgb,#3ddc97 28%,transparent);background:color-mix(in srgb,#3ddc97 9%,var(--bar))}
+.push-chip:disabled{opacity:.5;cursor:not-allowed}
 .geo-meta{min-width:0;flex:1 1 100%;padding-left:2px;color:var(--mut);font-size:10px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
 .geo-meta:empty{display:none}
 @media(min-width:440px){.geo-meta{flex:1 1 130px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}}
@@ -321,6 +324,7 @@ button:not(:disabled):active{transform:scale(.975)}
     <span class="dot-live" aria-hidden="true"></span><span id="geo-label">Гео: выкл</span>
   </button>
   <button type="button" class="mchs-chip" id="mchs-btn" aria-pressed="true" title="Учитывать официальные источники МЧС при запросах об угрозах. Не заменяет экстренные оповещения.">МЧС: вкл</button>
+  <button type="button" class="push-chip" id="push-btn" aria-pressed="false" title="Включить push-уведомления moAI на этом устройстве">Push: выкл</button>
   <span class="geo-meta" id="geo-meta" aria-live="polite">Регион не определён</span>
 </div>
 <main id="chat" aria-live="polite"></main>
@@ -405,7 +409,9 @@ const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefr
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
 let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false,globalCooldownUntil=0,agentCooldownUntil={},cooldownTimer=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
-const geoBtn=$("#geo-btn"),geoLabel=$("#geo-label"),geoMeta=$("#geo-meta"),mchsBtn=$("#mchs-btn");
+const geoBtn=$("#geo-btn"),geoLabel=$("#geo-label"),geoMeta=$("#geo-meta"),mchsBtn=$("#mchs-btn"),pushBtn=$("#push-btn");
+const VAPID_PUBLIC_KEY="BGbAXSzs5jcZipI868olRSzcdqffx7T72plLQ2L8kIjzM1RJGPJ8d4E0PO9WO5wn8huOQHf8sheUwa66XUczYM8";
+let pushEnabled=false;
 let geoContext="",geoEnabled=false;
 let mchsEnabled=localStorage.getItem("moai_mchs_enabled")!=="false";
 function renderGeoState(){
@@ -452,7 +458,57 @@ mchsBtn.addEventListener("click",()=>{
   mchsEnabled=!mchsEnabled;
   localStorage.setItem("moai_mchs_enabled",String(mchsEnabled));
   renderGeoState();
+  if(U?.id)sb.from("push_subscriptions").update({mchs_enabled:mchsEnabled,updated_at:new Date().toISOString()}).eq("user_id",U.id).then(({error})=>{if(error)toast("Не удалось обновить настройки push")});
 });
+
+function renderPushState(){
+  pushBtn.disabled=!U?.id;
+  pushBtn.setAttribute("aria-pressed",String(pushEnabled));
+  pushBtn.textContent=!U?.id?"Push: вход":pushEnabled?"Push: вкл":"Push: выкл";
+  pushBtn.title=!U?.id?"Войди в moAI, чтобы управлять уведомлениями":pushEnabled?"Отключить push-уведомления на этом устройстве":"Включить push-уведомления на этом устройстве";
+}
+function b64ToBytes(value){
+  const padded=value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4);
+  return Uint8Array.from(atob(padded),c=>c.charCodeAt(0));
+}
+async function refreshPushState(){
+  if(!U?.id){pushEnabled=false;renderPushState();return}
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)){pushEnabled=false;renderPushState();return}
+  try{const reg=await navigator.serviceWorker.getRegistration("/");const sub=reg?await reg.pushManager.getSubscription():null;pushEnabled=!!sub}catch(e){pushEnabled=false}
+  renderPushState();
+}
+pushBtn.addEventListener("click",async()=>{
+  if(!U?.id){toast("Сначала войди в аккаунт moAI.");return}
+  if(!window.isSecureContext){toast("Push работает только на защищённом HTTPS-сайте.");return}
+  if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){toast("Этот браузер не поддерживает push-уведомления.");return}
+  const isIOS=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+  if(isIOS&&!navigator.standalone&&!window.matchMedia("(display-mode: standalone)").matches){toast("На iPhone сначала добавь moAI на экран «Домой» и открой как приложение.");return}
+  pushBtn.disabled=true;pushBtn.textContent="Подключаем…";
+  try{
+    const reg=await navigator.serviceWorker.register("/sw.js",{scope:"/"});
+    await navigator.serviceWorker.ready;
+    let subscription=await reg.pushManager.getSubscription();
+    if(subscription){
+      const {error}=await sb.from("push_subscriptions").delete().eq("user_id",U.id).eq("endpoint",subscription.endpoint);
+      if(error)throw error;
+      await subscription.unsubscribe();
+      pushEnabled=false;toast("Push-уведомления отключены");
+    }else{
+      const permission=Notification.permission==="default"?await Notification.requestPermission():Notification.permission;
+      if(permission!=="granted")throw new Error(permission==="denied"?"Разрешение на уведомления заблокировано в настройках браузера.":"Разрешение на уведомления не получено.");
+      subscription=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64ToBytes(VAPID_PUBLIC_KEY)});
+      const value=subscription.toJSON(),keys=value.keys||{};
+      if(!value.endpoint||!keys.p256dh||!keys.auth)throw new Error("Браузер вернул неполную push-подписку.");
+      const place=geoEnabled?geoContext.split(",").map(x=>x.trim()):[];
+      const {error}=await sb.from("push_subscriptions").upsert({user_id:U.id,endpoint:value.endpoint,p256dh:keys.p256dh,auth:keys.auth,city:place[0]||null,region:place[1]||null,mchs_enabled:mchsEnabled,lat:null,lon:null,updated_at:new Date().toISOString()},{onConflict:"endpoint"});
+      if(error){await subscription.unsubscribe();throw error}
+      pushEnabled=true;toast("Push-подписка сохранена на этом устройстве");
+    }
+  }catch(error){toast(error.message||"Не удалось изменить push-подписку")}
+  finally{pushBtn.disabled=false;renderPushState()}
+});
+renderPushState();
+
 /* Поле ввода растёт вместе с текстом */
 (function(){
 const wrap=document.getElementById("input-wrap");
@@ -797,8 +853,7 @@ $("#delete-account-confirm-button").onclick=async()=>{
  error.textContent="";
  if(password.length<6){error.textContent="Введи пароль аккаунта.";return}
  if(phrase!=="УДАЛИТЬ"){error.textContent="Для подтверждения напиши УДАЛИТЬ.";return}
- button.disabled=true;button.textContent="Удаляем…";
- try{
+ button.disabled=true;button.textContent="Удаляем…"; try{
   const {data,error:sessionError}=await sb.auth.getSession();
   if(sessionError||!data?.session?.access_token)throw new Error("Сессия истекла. Войди снова.");
   const response=await fetch(SB_URL+"/functions/v1/delete-account",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+data.session.access_token,"Content-Type":"application/json"},body:JSON.stringify({password})});
@@ -850,7 +905,7 @@ async function boot(){
    updateQuotaUI();drawAg();
    S.chats=(c.data||[]).map(x=>({id:x.id,title:x.title,agent:AG[x.agent]?x.agent:"anna",pinned:!!x.pinned,archived:!!x.archived,updated_at:x.updated_at,msgs:null}));S.cur=fresh();allChatsVisible=false;archivedVisible=false;chatSearchText="";$("#chat-search").value="";updateChatContext();
    $("#acc").textContent=U.email;$("#em").value="";$("#pw").value="";say("");
-   $("#auth").classList.remove("show");renderAttachments();render();
+   $("#auth").classList.remove("show");renderAttachments();render();refreshPushState();
   }catch(error){
    if(!U||U.id!==bootUserId)return;
    toast("Не удалось загрузить данные аккаунта: "+(error.message||"ошибка сервера"));
