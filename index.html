@@ -68,9 +68,10 @@ footer{padding:8px 12px 14px}
 .quick-actions::-webkit-scrollbar{display:none}
 .quick-action{flex:none;padding:8px 12px;border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);border-radius:999px;background:color-mix(in srgb,var(--bar) 78%,transparent);color:var(--tx);font-size:12px;font-weight:700;white-space:nowrap}
 .quick-action:active{background:var(--btn);border-color:color-mix(in srgb,var(--ac) 32%,transparent)}
-.message-actions{position:relative;display:flex;align-items:center;margin-top:5px}
+.message-wrap.user{align-self:flex-end;display:flex;flex-direction:column;align-items:flex-end;width:fit-content;max-width:88%}
+.message-wrap.user .m.u{align-self:auto;max-width:100%;width:100%}
+.message-actions{position:relative;display:flex;align-items:center;margin-top:4px}
 .message-actions.user{justify-content:flex-end}
-.message-actions.assistant{justify-content:flex-start}
 .message-more{width:29px;height:27px;display:grid;place-items:center;padding:0;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--mut);opacity:.72;transition:background .16s,border-color .16s,color .16s,opacity .16s}
 .message-more:active,.message-more[aria-expanded="true"]{background:color-mix(in srgb,var(--tx) 8%,transparent);border-color:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--tx);opacity:1}
 .message-more svg{width:17px;height:17px;fill:currentColor}
@@ -292,6 +293,7 @@ function addAnswerTools(d,m,index){
     if(kind!=="copy")b.dataset.rating=kind;
     tools.appendChild(b);
   };
+  make("copy","Скопировать ответ",'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>');
   make("up","Полезный ответ",'<path d="M7 10v11H3V10z"/><path d="M7 10l5-7a2 2 0 0 1 2 2l-1 5h6a2 2 0 0 1 2 2l-1 7a2 2 0 0 1-2 2H7"/>');
   make("down","Неполезный ответ",'<path d="M7 14V3H3v11z"/><path d="M7 14l5 7a2 2 0 0 0 2-2l-1-5h6a2 2 0 0 0 2-2l-1-7a2 2 0 0 0-2-2H7"/>');
   d.appendChild(tools);
@@ -386,7 +388,7 @@ function addMessageActions(d,m,index){
 document.addEventListener("click",()=>document.querySelectorAll(".message-menu").forEach(x=>{x.hidden=true;x.previousElementSibling?.setAttribute("aria-expanded","false")}));
 function editUserMessage(index,m){
  if(busy||!S.cur)return;
- const d=chatEl.children[index],editor=document.createElement("div");editor.className="user-edit";
+ const d=chatEl.children[index]?.querySelector(".m.u"),editor=document.createElement("div");editor.className="user-edit";if(!d)return;
  const area=document.createElement("textarea");area.value=m.content;
  const actions=document.createElement("div");actions.className="user-edit-actions";
  const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>render();
@@ -399,8 +401,12 @@ function editUserMessage(index,m){
 }
 function bubble(m,index){
  const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");
- if(m.role==="assistant")formatAnswer(m.content,d);else appendLinkedText(m.content,d,false);
- addMessageActions(d,m,index);addAnswerTools(d,m,index);chatEl.appendChild(d);
+ if(m.role==="assistant"){
+  formatAnswer(m.content,d);addAnswerTools(d,m,index);chatEl.appendChild(d);return;
+ }
+ const wrap=document.createElement("div");wrap.className="message-wrap user";
+ appendLinkedText(m.content,d,false);wrap.appendChild(d);
+ addMessageActions(wrap,m,index);chatEl.appendChild(wrap);
 }
 function render(){
  chatEl.replaceChildren();
