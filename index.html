@@ -696,15 +696,27 @@ function renderList(){
   row.append(open,more,menu);return row;
  };
  const group=(title,items,emptyText)=>{const section=document.createElement("section");section.className="list-group";const heading=document.createElement("div");heading.className="list-group-title";heading.textContent=title;section.appendChild(heading);if(!items.length){const empty=document.createElement("div");empty.className="sub";empty.textContent=emptyText;section.appendChild(empty)}items.forEach(c=>section.appendChild(makeRow(c)));l.appendChild(section)};
- const active=S.chats.filter(c=>!c.archived&&matches(c));
- ["anna","mark"].forEach(agent=>{const chats=active.filter(c=>(c.agent||"anna")===agent),pinned=chats.filter(c=>c.pinned),ordinary=chats.filter(c=>!c.pinned),recent=ordinary.slice(0,3);if(S.cur?.id&&S.cur.agent===agent&&!recent.includes(S.cur)&&!S.cur.archived&&!S.cur.pinned)recent.push(S.cur);const visible=q||allChatsVisible?ordinary:recent;if(pinned.length)group(AG[agent].n.toLocaleUpperCase("ru-RU")+" · ЗАКРЕПЛЁННЫЕ",pinned,"");group(AG[agent].n.toLocaleUpperCase("ru-RU"),visible,chats.length?"Нет совпадений":"Пока нет чатов")});
- const hidden=active.filter(c=>!c.pinned).length-["anna","mark"].reduce((n,a)=>{const z=active.filter(c=>(c.agent||"anna")===a&&!c.pinned);return n+(q||allChatsVisible?z.length:Math.min(3,z.length))},0);
+ const active=S.chats.filter(c=>!c.archived&&matches(c)).sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));
+ const pinned=active.filter(c=>c.pinned),ordinary=active.filter(c=>!c.pinned);
+ if(pinned.length)group("ЗАКРЕПЛЁННЫЕ",pinned,"");
+ ["anna","mark"].forEach(agent=>{const chats=ordinary.filter(c=>(c.agent||"anna")===agent),recent=chats.slice(0,3);if(S.cur?.id&&S.cur.agent===agent&&!recent.includes(S.cur)&&!S.cur.archived&&!S.cur.pinned)recent.push(S.cur);const visible=q||allChatsVisible?chats:recent;group(AG[agent].n.toLocaleUpperCase("ru-RU"),visible,chats.length?"Нет совпадений":"Пока нет чатов")});
+ const hidden=ordinary.length-["anna","mark"].reduce((n,a)=>{const z=ordinary.filter(c=>(c.agent||"anna")===a);return n+(q||allChatsVisible?z.length:Math.min(3,z.length))},0);
  if(!q&&(hidden>0||allChatsVisible)){const b=document.createElement("button");b.type="button";b.className="list-more";b.textContent=allChatsVisible?"Свернуть список":"Показать все чаты";b.setAttribute("aria-expanded",String(allChatsVisible));b.onclick=()=>{allChatsVisible=!allChatsVisible;renderList()};l.appendChild(b)}
  const archived=S.chats.filter(c=>c.archived&&matches(c));
  if(archived.length||archivedVisible){const b=document.createElement("button");b.type="button";b.className="list-more archive-toggle";b.textContent=(archivedVisible?"Скрыть архив":"Архив")+" · "+S.chats.filter(c=>c.archived).length;b.setAttribute("aria-expanded",String(archivedVisible));b.onclick=()=>{archivedVisible=!archivedVisible;renderList()};l.appendChild(b);if(archivedVisible||q)group("АРХИВ",archived,"В архиве пока пусто")}
  if(q&&!active.length&&!archived.length){const empty=document.createElement("div");empty.className="sub";empty.textContent="Чаты не найдены";l.appendChild(empty)}
 }
-async function changeChatField(c,field,value){const {error}=await sb.from("chats").update({[field]:value}).eq("id",c.id);if(error){toast("Не удалось изменить чат");return}c[field]=value;if(field==="archived"&&value)archivedVisible=false;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));renderList();toast(field==="pinned"?(value?"Чат закреплён":"Чат откреплён"):(value?"Чат перемещён в архив":"Чат возвращён из архива"))}
+async function changeChatField(c,field,value){
+ if(!c?.id||!U?.id){toast("Не удалось изменить чат: нет активной сессии");return}
+ const {data,error}=await sb.from("chats").update({[field]:value}).eq("id",c.id).eq("user_id",U.id).select("id,pinned,archived").maybeSingle();
+ if(error){console.error("changeChatField",error);toast("Не удалось изменить чат: "+(error.message||"ошибка сохранения"));return}
+ if(!data){toast("Изменение не сохранено: чат не найден или нет доступа");return}
+ c[field]=data[field];
+ if(field==="archived"&&value)archivedVisible=false;
+ S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));
+ renderList();
+ toast(field==="pinned"?(value?"Чат закреплён":"Чат откреплён"):(value?"Чат перемещён в архив":"Чат возвращён из архива"));
+}
 async function openChat(c){
  dr.classList.remove("open");
  if(c.msgs===null){
