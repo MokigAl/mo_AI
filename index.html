@@ -97,7 +97,15 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 #auth h1{font-size:44px;margin:0 0 8px}
 #auth input{background:var(--bar);border:0;border-radius:14px;padding:14px;color:var(--tx);font:inherit;font-size:16px}
 #amsg{min-height:20px;margin:0;font-size:14px;color:#ff8a8a}
-.sub{color:var(--mut);font-size:14px;overflow-wrap:anywhere;padding:4px 6px}
+ .sub{color:var(--mut);font-size:14px;overflow-wrap:anywhere;padding:4px 6px}
+#memory-box{display:flex;flex-direction:column;gap:9px}
+#memory-box textarea{min-height:150px;line-height:1.55}
+#memory-meta{font-size:12px;color:var(--mut);padding:0 5px}
+#memory-agents{display:flex;gap:7px}
+#memory-agents .btn{flex:1;text-align:center;padding:9px 10px}
+#memory-agents .btn.active{background:var(--btn);box-shadow:inset 0 0 0 1px var(--ac)}
+.memory-actions{display:flex;gap:8px}
+.memory-actions .btn{flex:1;text-align:center}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -137,6 +145,19 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <button class="btn main" id="new">Новый чат</button>
   <h2>Чаты</h2>
   <div class="list" id="list"></div>
+  <h2>Память агентов</h2>
+  <div id="memory-box">
+    <div class="chips" id="memory-agents">
+      <button class="btn active" data-memory-agent="anna">Анна</button>
+      <button class="btn" data-memory-agent="mark">Марк</button>
+    </div>
+    <textarea id="memory-text" placeholder="Здесь появятся важные факты, которые агент запомнил о пользователе."></textarea>
+    <div id="memory-meta">Память обновляется автоматически после диалогов</div>
+    <div class="memory-actions">
+      <button class="btn main" id="memory-save">Сохранить</button>
+      <button class="btn" id="memory-clear">Очистить</button>
+    </div>
+  </div>
   <h2>Характер moAI</h2>
   <textarea id="char" placeholder="Опиши, как moAI должен общаться: тон, стиль, роль"></textarea>
   <div class="chips" id="chips"></div>
@@ -148,7 +169,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
-let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt;
+let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt,memoryAgent="anna";
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am");
 const fresh=()=>({id:null,title:"Новый чат",msgs:[],agent:S.agent});
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),2600)}
@@ -310,7 +331,34 @@ function renderList(){const l=$("#list");l.replaceChildren();
   });
 }
 async function openChat(c){dr.classList.remove("open");if(c.msgs===null){const r=await sb.from("messages").select("role,content").eq("chat_id",c.id).order("id");c.msgs=r.data||[]}S.cur=c;S.agent=c.agent||"anna";saveProfile();drawAg();renderAttachments();render()}
-$("#menu").onclick=()=>{$("#char").value=S.char;renderList();dr.classList.add("open")};
+$("#menu").onclick=()=>{$("#char").value=S.char;renderList();dr.classList.add("open");loadMemory(S.agent)};
+async function loadMemory(agent){
+  memoryAgent=agent;
+  document.querySelectorAll("[data-memory-agent]").forEach(b=>b.classList.toggle("active",b.dataset.memoryAgent===agent));
+  const field=$("#memory-text"),meta=$("#memory-meta");
+  field.value="";field.disabled=true;meta.textContent="Загружаем память…";
+  const {data,error}=await sb.from("agent_memories").select("content,updated_at").eq("agent",agent).eq("user_id",U.id).maybeSingle();
+  if(memoryAgent!==agent)return;
+  field.disabled=false;
+  if(error){meta.textContent="Не удалось загрузить память";toast("Ошибка загрузки памяти");return}
+  field.value=data?.content||"";
+  meta.textContent=data?.updated_at?"Обновлено: "+new Date(data.updated_at).toLocaleString("ru-RU"):"Пока нет сохранённых воспоминаний";
+}
+document.querySelectorAll("[data-memory-agent]").forEach(b=>b.onclick=()=>loadMemory(b.dataset.memoryAgent));
+$("#memory-save").onclick=async()=>{
+  const content=$("#memory-text").value.trim();
+  if(content.length>6000){toast("Память не должна превышать 6000 символов");return}
+  const {error}=await sb.from("agent_memories").upsert({user_id:U.id,agent:memoryAgent,content,updated_at:new Date().toISOString()},{onConflict:"user_id,agent"});
+  if(error){toast("Не удалось сохранить память");return}
+  $("#memory-meta").textContent="Сохранено только для агента "+AG[memoryAgent].n;
+  toast("Память сохранена");
+};
+$("#memory-clear").onclick=async()=>{
+  if(!confirm("Удалить всю память агента "+AG[memoryAgent].n+"?"))return;
+  const {error}=await sb.from("agent_memories").delete().eq("user_id",U.id).eq("agent",memoryAgent);
+  if(error){toast("Не удалось удалить память");return}
+  $("#memory-text").value="";$("#memory-meta").textContent="Память очищена";toast("Память удалена");
+};
 dr.onclick=e=>{if(e.target===dr)dr.classList.remove("open")};
 $("#new").onclick=()=>{S.cur=fresh();inp.value="";att=null;showAtt();render();renderList();dr.classList.remove("open")};
 $("#saveChar").onclick=()=>{S.char=$("#char").value.trim();saveProfile();dr.classList.remove("open");toast("Характер сохранён")};
