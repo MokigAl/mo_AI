@@ -20,7 +20,12 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 #chat-context{max-width:min(72vw,520px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mut);font-size:12px;font-weight:600;line-height:1.35}
 .dot{position:absolute;top:7px;right:7px;width:10px;height:10px;border-radius:50%;background:var(--ac)}
 #menu{width:44px;height:44px}
-#chat{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:14px}
+#chat{flex:1;overflow-y:auto;padding:8px 16px;display:flex;flex-direction:column;gap:14px;scroll-behavior:smooth;overscroll-behavior:contain}
+#chat-bottom{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom,0px));transform:translate(-50%,8px);width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--bar) 82%,transparent);border:1px solid color-mix(in srgb,var(--tx) 14%,transparent);box-shadow:0 6px 24px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.07);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);opacity:0;visibility:hidden;pointer-events:none;z-index:3;transition:opacity .18s ease,transform .18s ease,visibility .18s}
+#chat-bottom.visible{opacity:1;visibility:visible;pointer-events:auto;transform:translate(-50%,0)}
+#chat-bottom svg{width:24px;height:24px;stroke:var(--tx);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#chat-bottom:active{background:color-mix(in srgb,var(--bar) 96%,var(--ac));transform:translate(-50%,1px) scale(.96)}
+@media(prefers-reduced-motion:reduce){#chat{scroll-behavior:auto}#chat-bottom{transition:none}}
 .m{max-width:88%;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5;font-size:16px}
 .u{align-self:flex-end;background:var(--bar);padding:10px 16px;border-radius:20px}
 .a{align-self:flex-start;max-width:96%;line-height:1.68;padding:14px 16px 13px;border-radius:18px;background:color-mix(in srgb,var(--bar) 62%,transparent);border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);box-shadow:0 5px 22px rgba(0,0,0,.045);overflow:hidden}
@@ -135,6 +140,9 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <div class="brand"><h1>moAI</h1><div id="chat-context">Новый чат</div></div>
 </header>
 <main id="chat" aria-live="polite"></main>
+<button id="chat-bottom" type="button" aria-label="Перейти к последнему сообщению" title="Вниз">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg>
+</button>
 <footer>
   <button class="round" id="study" aria-label="Выбрать агента" aria-haspopup="true" aria-expanded="false">
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/></svg>
@@ -187,7 +195,11 @@ const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_t
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
 let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt,memoryAgent="anna",allChatsVisible=false;
-const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am");
+const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
+function updateChatBottom(){const distance=chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight;chatBottom.classList.toggle("visible",chatEl.scrollHeight>chatEl.clientHeight+40&&distance>100)}
+function scrollChatToBottom(){chatEl.scrollTo({top:chatEl.scrollHeight,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
+chatEl.addEventListener("scroll",updateChatBottom,{passive:true});
+chatBottom.addEventListener("click",scrollChatToBottom);
 const fresh=()=>({id:null,title:"Новый чат",msgs:[],agent:S.agent});
 function updateChatContext(){const c=S.cur;$("#chat-context").textContent=(AG[S.agent]?.n||"moAI")+" · "+(c?.title||"Новый чат")}
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),2600)}
@@ -296,7 +308,7 @@ function bubble(m,index){
   if(m.role==="assistant")formatAnswer(m.content,d);else appendLinkedText(m.content,d,false);
   addAnswerTools(d,m,index);chatEl.appendChild(d);
 }
-function render(){updateChatContext();chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight}
+function render(){updateChatContext();chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom()}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
 async function auth(kind){
@@ -346,7 +358,7 @@ async function go(){
     const r=await sb.functions.invoke("chat",{body:{messages:hist,agent:S.agent,character:S.char,image}});
     if(r.error||!r.data||!r.data.text)throw 0;text=r.data.text;
   }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast("Не получилось получить ответ. Попробуй ещё раз.");busy=false;return}
-  a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;
+  a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||(A&&A.name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;S.chats.unshift(c);updateChatContext()}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]);if(r2.error)throw 0;
