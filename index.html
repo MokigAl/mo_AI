@@ -91,7 +91,7 @@ footer{padding:8px 12px 14px}
 #input-preview{z-index:1;pointer-events:none;color:var(--tx);transform:translateX(0);will-change:transform}
 #input-preview .typed-link{color:var(--ac);text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--ac) 55%,transparent);text-decoration-thickness:1px;text-underline-offset:3px}
 #inp::placeholder{color:var(--mut)}
-#send{background:#fff;opacity:.45;transition:opacity .15s}
+#send{background:#fff;opacity:.45;transition:opacity .15s;position:relative;z-index:2;pointer-events:auto;touch-action:manipulation}
 #send.ready{opacity:1}
 #toast{position:fixed;left:50%;bottom:calc(110px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#fff;color:#111;padding:10px 16px;border-radius:14px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s;max-width:86vw;text-align:center}
 #toast.show{opacity:1}
@@ -197,7 +197,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
     <div id="input-wrap"><div id="input-preview" aria-hidden="true"></div><input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение"></div>
     
     <button class="sm" id="mic" aria-label="Голосовой ввод"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
-    <button class="sm" id="send" aria-label="Отправить"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 3L3 10.5l7 3 3 7z"/><path d="M21 3L10 13.5"/></svg></button>
+    <button type="button" class="sm" id="send" aria-label="Отправить"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 3L3 10.5l7 3 3 7z"/><path d="M21 3L10 13.5"/></svg></button>
   </div>
   <div class="quick-actions" id="quick-actions">
     <button type="button" class="quick-action" data-quick="summary">Суммаризируй</button>
@@ -411,7 +411,13 @@ async function boot(){
 inp.addEventListener("input",upd);
 inp.addEventListener("scroll",renderInputPreview);
 inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
-send.addEventListener("click",go);
+send.addEventListener("click",e=>{
+ e.preventDefault();
+ if(!U){toast("Войди в moAI, чтобы отправлять сообщения");return}
+ if(busy){toast("Подожди, moAI ещё отвечает");return}
+ if(!inp.value.trim()&&!att.length){inp.focus();toast("Напиши сообщение или добавь файл");return}
+ go();
+});
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(b)});
 async function optimizeImage(blob){try{const bitmap=await createImageBitmap(blob);const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const out=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));bitmap.close?.();return out||blob}catch(e){return blob}}
 async function go(){
