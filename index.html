@@ -126,6 +126,14 @@ footer{padding:8px 12px 14px}
 textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:0;border-radius:14px;padding:12px;font:inherit;font-size:15px;resize:vertical}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
 .chips .btn{border-radius:999px;padding:8px 14px;font-size:14px}
+#rename-modal{position:fixed;inset:0;z-index:12;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(0,0,0,.58);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#rename-modal.open{display:flex}
+.rename-card{width:min(100%,340px);padding:18px;border:1px solid color-mix(in srgb,var(--tx) 10%,transparent);border-radius:20px;background:#1b1e27;box-shadow:0 18px 55px rgba(0,0,0,.4);display:flex;flex-direction:column;gap:14px}
+.rename-card h2{margin:0;color:var(--tx);font-size:16px;font-weight:800}
+.rename-card input{width:100%;height:44px;padding:0 12px;border:1px solid color-mix(in srgb,var(--tx) 10%,transparent);border-radius:12px;background:var(--in);color:var(--tx);font:inherit;font-size:15px;outline:none}
+.rename-card input:focus{border-color:color-mix(in srgb,var(--ac) 60%,transparent)}
+.rename-buttons{display:flex;gap:8px;justify-content:flex-end}
+.rename-buttons .btn{padding:10px 14px;font-size:14px}
 #auth{position:fixed;inset:0;z-index:10;background:var(--bg);display:none;align-items:center;justify-content:center;padding:24px}
 #auth.show{display:flex}
 #auth .box{width:min(100%,360px);display:flex;flex-direction:column;gap:12px}
@@ -173,6 +181,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 <input id="pw" type="password" placeholder="Пароль (от 6 символов)" autocomplete="current-password" aria-label="Пароль">
 <button class="btn main" id="login">Войти</button><button class="btn" id="signup">Создать аккаунт</button></div></div>
 <div id="toast" role="status"></div>
+<div id="rename-modal" aria-hidden="true"><div class="rename-card" role="dialog" aria-modal="true" aria-labelledby="rename-heading"><h2 id="rename-heading">Переименовать чат</h2><input id="rename-input" type="text" maxlength="80" autocomplete="off" aria-label="Название чата"><div class="rename-buttons"><button class="btn" id="rename-cancel" type="button">Отмена</button><button class="btn main" id="rename-save" type="button">Сохранить</button></div></div></div>
 <div id="ag" role="menu" aria-label="Агент"></div>
 <div id="am" role="menu" aria-label="Вложения"></div>
 <input type="file" id="fImg" accept="image/*" hidden>
@@ -208,7 +217,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
-let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt,memoryAgent="anna",allChatsVisible=false,archivedVisible=false,chatSearchText="";
+let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt,memoryAgent="anna",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
 function updateChatBottom(){const distance=chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight;chatBottom.classList.toggle("visible",chatEl.scrollHeight>chatEl.clientHeight+40&&distance>100)}
 function scrollChatToBottom(){chatEl.scrollTo({top:chatEl.scrollHeight,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
@@ -391,7 +400,7 @@ function renderList(){
   const menu=document.createElement("div");menu.className="chat-actions";menu.hidden=true;
   const action=(label,fn,danger=false)=>{const b=document.createElement("button");b.type="button";b.className="chat-action"+(danger?" danger":"");b.textContent=label;b.onclick=async e=>{e.stopPropagation();menu.hidden=true;more.setAttribute("aria-expanded","false");await fn()};menu.appendChild(b)};
   action(c.pinned?"Открепить":"Закрепить",()=>changeChatField(c,"pinned",!c.pinned));
-  action("Переименовать",async()=>{const name=prompt("Новое название чата",c.title);if(name===null)return;const title=name.trim().slice(0,80);if(!title){toast("Название не может быть пустым");return}const {error}=await sb.from("chats").update({title}).eq("id",c.id);if(error){toast("Не удалось переименовать чат");return}c.title=title;if(S.cur?.id===c.id)updateChatContext();renderList();toast("Название изменено")});
+  action("Переименовать",()=>showRename(c));
   action(c.archived?"Вернуть из архива":"Архивировать",()=>changeChatField(c,"archived",!c.archived));
   action("Удалить",async()=>{if(!confirm("Удалить чат «"+c.title+"» и всю его историю? Это действие нельзя отменить."))return;const {error}=await sb.from("chats").delete().eq("id",c.id);if(error){toast("Не удалось удалить чат");return}S.chats=S.chats.filter(x=>x.id!==c.id);if(S.cur?.id===c.id){S.cur=fresh();render();updateChatContext()}renderList();toast("Чат удалён")},true);
   more.onclick=e=>{e.stopPropagation();const was=!menu.hidden;document.querySelectorAll(".chat-actions").forEach(x=>x.hidden=true);document.querySelectorAll(".chat-more").forEach(x=>x.setAttribute("aria-expanded","false"));menu.hidden=was;more.setAttribute("aria-expanded",String(!was))};
@@ -409,6 +418,12 @@ function renderList(){
 async function changeChatField(c,field,value){const {error}=await sb.from("chats").update({[field]:value}).eq("id",c.id);if(error){toast("Не удалось изменить чат");return}c[field]=value;if(field==="archived"&&value)archivedVisible=false;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));renderList();toast(field==="pinned"?(value?"Чат закреплён":"Чат откреплён"):(value?"Чат перемещён в архив":"Чат возвращён из архива"))}
 async function openChat(c){dr.classList.remove("open");if(c.msgs===null){const r=await sb.from("messages").select("role,content").eq("chat_id",c.id).order("id");c.msgs=r.data||[]}S.cur=c;S.agent=c.agent||"anna";allChatsVisible=false;saveProfile();drawAg();renderAttachments();render();renderList()}
 $("#menu").onclick=()=>{$("#char").value=S.char;allChatsVisible=false;renderList();dr.classList.add("open");loadMemory(S.agent)};
+function showRename(c){renameTarget=c;$("#rename-input").value=c.title;$("#rename-modal").classList.add("open");$("#rename-modal").setAttribute("aria-hidden","false");setTimeout(()=>{$("#rename-input").focus();$("#rename-input").select()},0)}
+function closeRename(){renameTarget=null;$("#rename-modal").classList.remove("open");$("#rename-modal").setAttribute("aria-hidden","true")}
+$("#rename-cancel").onclick=closeRename;
+$("#rename-modal").addEventListener("click",e=>{if(e.target.id==="rename-modal")closeRename()});
+$("#rename-save").onclick=async()=>{if(!renameTarget)return;const c=renameTarget,title=$("#rename-input").value.trim().slice(0,80);if(!title){toast("Название не может быть пустым");return}const {error}=await sb.from("chats").update({title}).eq("id",c.id);if(error){toast("Не удалось переименовать чат");return}c.title=title;if(S.cur?.id===c.id)updateChatContext();closeRename();renderList();toast("Название изменено")};
+$("#rename-input").addEventListener("keydown",e=>{if(e.key==="Enter")$("#rename-save").click();if(e.key==="Escape")closeRename()});
 $("#chat-search").addEventListener("input",e=>{chatSearchText=e.target.value;renderList()});
 async function loadMemory(agent){
   memoryAgent=agent;
