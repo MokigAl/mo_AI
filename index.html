@@ -819,6 +819,7 @@ async function addFiles(fileList){
   const isImage=f.type.startsWith("image/"),isPdf=f.type==="application/pdf"||f.name.toLowerCase().endsWith(".pdf");
   if(S.agent==="mark"&&!isImage){toast("Марк принимает только изображения");continue}
   if(isImage){
+   if(att.filter(x=>x.img).length>=3){toast("Можно прикрепить не больше 3 изображений за раз");continue}
    if(f.size>8e6){toast("Изображение больше 8 МБ: "+f.name);continue}
    att.push({name:f.name||"Фото",blob:f,img:true});added++;continue;
   }
