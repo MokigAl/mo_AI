@@ -101,7 +101,21 @@ footer{padding:8px 12px 14px}
 .btn{background:var(--btn);padding:12px 14px;border-radius:14px;text-align:left;font-size:15px}
 .btn.main{background:#fff;color:#111;font-weight:800;text-align:center}
 .list{display:flex;flex-direction:column;gap:6px}
+.chat-search{width:100%;height:42px;padding:0 13px;border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);border-radius:13px;background:var(--in);color:var(--tx);font:inherit;font-size:14px;outline:none}
+.chat-search::placeholder{color:var(--mut)}
+.chat-search:focus{border-color:color-mix(in srgb,var(--ac) 55%,transparent)}
 .list-group{display:flex;flex-direction:column;gap:4px}
+.chat-row{position:relative;display:flex;align-items:center;gap:4px;min-width:0;border-radius:13px}
+.chat-open{flex:1;min-width:0;background:transparent;padding:10px;text-align:left;font-size:14px;border-radius:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+.chat-open.cur{background:var(--btn)}
+.chat-pin{display:inline-block;margin-left:8px;color:var(--mut);font-size:10px;vertical-align:1px}
+.chat-more{width:34px;height:34px;flex:none;border-radius:10px;background:transparent;color:var(--mut);font-size:20px;line-height:1}
+.chat-more:active,.chat-more[aria-expanded="true"]{background:var(--btn);color:var(--tx)}
+.chat-actions{position:absolute;right:4px;top:38px;z-index:8;min-width:176px;padding:5px;border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);border-radius:13px;background:#20222a;box-shadow:0 10px 28px rgba(0,0,0,.32);display:flex;flex-direction:column;gap:2px}
+.chat-actions[hidden]{display:none}
+.chat-action{padding:9px 10px;text-align:left;border-radius:9px;background:transparent;font-size:13px;color:var(--tx)}
+.chat-action:active{background:var(--btn)}
+.chat-action.danger{color:#ff8585}
 .list-group-title{padding:10px 6px 3px;color:var(--mut);font-size:12px;font-weight:800;letter-spacing:.04em}
 .list .btn{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:transparent;padding:10px 10px;position:relative;transition:background .16s ease}
 .list .btn.cur{background:var(--btn)}
@@ -168,6 +182,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <div class="sub" id="acc"></div>
   <button class="btn main" id="new">Новый чат</button>
   <h2>Чаты</h2>
+  <input id="chat-search" class="chat-search" type="search" placeholder="Поиск по чатам" autocomplete="off" aria-label="Поиск по чатам">
   <div class="list" id="list"></div>
   <h2>Память агентов</h2>
   <div id="memory-box">
@@ -193,7 +208,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
-let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt,memoryAgent="anna",allChatsVisible=false;
+let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=null,tt,memoryAgent="anna",allChatsVisible=false,archivedVisible=false,chatSearchText="";
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
 function updateChatBottom(){const distance=chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight;chatBottom.classList.toggle("visible",chatEl.scrollHeight>chatEl.clientHeight+40&&distance>100)}
 function scrollChatToBottom(){chatEl.scrollTo({top:chatEl.scrollHeight,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
@@ -328,11 +343,11 @@ sb.auth.onAuthStateChange((ev,s)=>{
 const saveProfile=()=>sb.from("profiles").upsert({id:U.id,agent:S.agent,character:S.char}).then(r=>{if(r.error)toast("Не удалось сохранить настройки")});
 async function boot(){
   const bootUserId=U&&U.id;if(!bootUserId)return;
-  const [p,c]=await Promise.all([sb.from("profiles").select("agent,character").eq("id",bootUserId).maybeSingle(),sb.from("chats").select("id,title,agent").order("created_at",{ascending:false})]);
+  const [p,c]=await Promise.all([sb.from("profiles").select("agent,character").eq("id",bootUserId).maybeSingle(),sb.from("chats").select("id,title,agent,pinned,archived,updated_at").order("updated_at",{ascending:false})]);
   if(!U||U.id!==bootUserId)return;
   S.agent=p.data&&AG[p.data.agent]?p.data.agent:"anna";S.char=(p.data&&p.data.character)||"";
   if(!p.data)saveProfile();
-  S.chats=(c.data||[]).map(x=>({id:x.id,title:x.title,agent:AG[x.agent]?x.agent:"anna",msgs:null}));S.cur=fresh();allChatsVisible=false;updateChatContext();
+  S.chats=(c.data||[]).map(x=>({id:x.id,title:x.title,agent:AG[x.agent]?x.agent:"anna",pinned:!!x.pinned,archived:!!x.archived,updated_at:x.updated_at,msgs:null}));S.cur=fresh();allChatsVisible=false;archivedVisible=false;chatSearchText="";$("#chat-search").value="";updateChatContext();
   $("#acc").textContent=U.email;$("#em").value="";$("#pw").value="";say("");
   $("#auth").classList.remove("show");renderAttachments();render();
 }
@@ -359,36 +374,42 @@ async function go(){
   }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast("Не получилось получить ответ. Попробуй ещё раз.");busy=false;return}
   a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
   try{
-    if(!c.id){const r=await sb.from("chats").insert({title:(t||(A&&A.name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;S.chats.unshift(c);updateChatContext()}
+    if(!c.id){const r=await sb.from("chats").insert({title:(t||(A&&A.name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent,pinned,archived,updated_at").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;c.pinned=!!r.data.pinned;c.archived=!!r.data.archived;c.updated_at=r.data.updated_at;S.chats.unshift(c);updateChatContext()}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]);if(r2.error)throw 0;
+    const stamp=new Date().toISOString();const meta=await sb.from("chats").update({updated_at:stamp}).eq("id",c.id);if(meta.error)throw meta.error;c.updated_at=stamp;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));
   }catch(e){toast("Ответ получен, но чат не сохранился")}
   busy=false;renderList();
 }
 /* меню */
-function renderList(){const l=$("#list");l.replaceChildren();
-  const recentLimit=5;let hidden=0;
-  ["anna","mark"].forEach(agent=>{
-    const group=document.createElement("section");group.className="list-group";
-    const heading=document.createElement("div");heading.className="list-group-title";heading.textContent=AG[agent].n.toLocaleUpperCase("ru-RU");group.appendChild(heading);
-    const chats=S.chats.filter(c=>(c.agent||"anna")===agent);
-    const recent=chats.slice(0,recentLimit);
-    if(S.cur?.id&&S.cur.agent===agent&&!recent.includes(S.cur)){recent.push(S.cur)}
-    const visible=allChatsVisible?chats:Array.from(new Set(recent));
-    hidden+=Math.max(0,chats.length-visible.filter(c=>chats.includes(c)).length);
-    if(!chats.length){const empty=document.createElement("div");empty.className="sub";empty.textContent="Пока нет чатов";group.appendChild(empty)}
-    visible.forEach(c=>{const b=document.createElement("button");b.className="btn"+(c.id&&S.cur?.id===c.id?" cur":"");b.textContent=c.title;b.setAttribute("aria-current",c.id&&S.cur?.id===c.id?"page":"false");b.onclick=()=>openChat(c);group.appendChild(b)});
-    l.appendChild(group);
-  });
-  if(hidden>0||allChatsVisible){
-    const more=document.createElement("button");more.type="button";more.className="list-more";
-    more.textContent=allChatsVisible?"Свернуть список":"Показать все чаты";
-    more.setAttribute("aria-expanded",String(allChatsVisible));
-    more.onclick=()=>{allChatsVisible=!allChatsVisible;renderList()};
-    l.appendChild(more);
-  }
+function renderList(){
+ const l=$("#list");l.replaceChildren();const q=chatSearchText.trim().toLocaleLowerCase("ru-RU"),matches=c=>!q||c.title.toLocaleLowerCase("ru-RU").includes(q);
+ const makeRow=c=>{
+  const row=document.createElement("div");row.className="chat-row";
+  const open=document.createElement("button");open.type="button";open.className="chat-open"+(c.id&&S.cur?.id===c.id?" cur":"");open.textContent=c.title;open.setAttribute("aria-current",c.id&&S.cur?.id===c.id?"page":"false");open.onclick=()=>openChat(c);
+  if(c.pinned){const pin=document.createElement("span");pin.className="chat-pin";pin.textContent="Закреплён";open.appendChild(pin)}
+  const more=document.createElement("button");more.type="button";more.className="chat-more";more.textContent="···";more.setAttribute("aria-label","Действия с чатом");more.setAttribute("aria-expanded","false");
+  const menu=document.createElement("div");menu.className="chat-actions";menu.hidden=true;
+  const action=(label,fn,danger=false)=>{const b=document.createElement("button");b.type="button";b.className="chat-action"+(danger?" danger":"");b.textContent=label;b.onclick=async e=>{e.stopPropagation();menu.hidden=true;more.setAttribute("aria-expanded","false");await fn()};menu.appendChild(b)};
+  action(c.pinned?"Открепить":"Закрепить",()=>changeChatField(c,"pinned",!c.pinned));
+  action("Переименовать",async()=>{const name=prompt("Новое название чата",c.title);if(name===null)return;const title=name.trim().slice(0,80);if(!title){toast("Название не может быть пустым");return}const {error}=await sb.from("chats").update({title}).eq("id",c.id);if(error){toast("Не удалось переименовать чат");return}c.title=title;if(S.cur?.id===c.id)updateChatContext();renderList();toast("Название изменено")});
+  action(c.archived?"Вернуть из архива":"Архивировать",()=>changeChatField(c,"archived",!c.archived));
+  action("Удалить",async()=>{if(!confirm("Удалить чат «"+c.title+"» и всю его историю? Это действие нельзя отменить."))return;const {error}=await sb.from("chats").delete().eq("id",c.id);if(error){toast("Не удалось удалить чат");return}S.chats=S.chats.filter(x=>x.id!==c.id);if(S.cur?.id===c.id){S.cur=fresh();render();updateChatContext()}renderList();toast("Чат удалён")},true);
+  more.onclick=e=>{e.stopPropagation();const was=!menu.hidden;document.querySelectorAll(".chat-actions").forEach(x=>x.hidden=true);document.querySelectorAll(".chat-more").forEach(x=>x.setAttribute("aria-expanded","false"));menu.hidden=was;more.setAttribute("aria-expanded",String(!was))};
+  row.append(open,more,menu);return row;
+ };
+ const group=(title,items,emptyText)=>{const section=document.createElement("section");section.className="list-group";const heading=document.createElement("div");heading.className="list-group-title";heading.textContent=title;section.appendChild(heading);if(!items.length){const empty=document.createElement("div");empty.className="sub";empty.textContent=emptyText;section.appendChild(empty)}items.forEach(c=>section.appendChild(makeRow(c)));l.appendChild(section)};
+ const active=S.chats.filter(c=>!c.archived&&matches(c));
+ ["anna","mark"].forEach(agent=>{const chats=active.filter(c=>(c.agent||"anna")===agent),pinned=chats.filter(c=>c.pinned),ordinary=chats.filter(c=>!c.pinned),recent=ordinary.slice(0,5);if(S.cur?.id&&S.cur.agent===agent&&!recent.includes(S.cur)&&!S.cur.archived&&!S.cur.pinned)recent.push(S.cur);const visible=q||allChatsVisible?ordinary:recent;if(pinned.length)group(AG[agent].n.toLocaleUpperCase("ru-RU")+" · ЗАКРЕПЛЁННЫЕ",pinned,"");group(AG[agent].n.toLocaleUpperCase("ru-RU"),visible,chats.length?"Нет совпадений":"Пока нет чатов")});
+ const hidden=active.filter(c=>!c.pinned).length-["anna","mark"].reduce((n,a)=>{const z=active.filter(c=>(c.agent||"anna")===a&&!c.pinned);return n+(q||allChatsVisible?z.length:Math.min(5,z.length))},0);
+ if(!q&&(hidden>0||allChatsVisible)){const b=document.createElement("button");b.type="button";b.className="list-more";b.textContent=allChatsVisible?"Свернуть список":"Показать все чаты";b.setAttribute("aria-expanded",String(allChatsVisible));b.onclick=()=>{allChatsVisible=!allChatsVisible;renderList()};l.appendChild(b)}
+ const archived=S.chats.filter(c=>c.archived&&matches(c));
+ if(archived.length||archivedVisible){const b=document.createElement("button");b.type="button";b.className="list-more archive-toggle";b.textContent=(archivedVisible?"Скрыть архив":"Архив")+" · "+S.chats.filter(c=>c.archived).length;b.setAttribute("aria-expanded",String(archivedVisible));b.onclick=()=>{archivedVisible=!archivedVisible;renderList()};l.appendChild(b);if(archivedVisible||q)group("АРХИВ",archived,"В архиве пока пусто")}
+ if(q&&!active.length&&!archived.length){const empty=document.createElement("div");empty.className="sub";empty.textContent="Чаты не найдены";l.appendChild(empty)}
 }
+async function changeChatField(c,field,value){const {error}=await sb.from("chats").update({[field]:value}).eq("id",c.id);if(error){toast("Не удалось изменить чат");return}c[field]=value;if(field==="archived"&&value)archivedVisible=false;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));renderList();toast(field==="pinned"?(value?"Чат закреплён":"Чат откреплён"):(value?"Чат перемещён в архив":"Чат возвращён из архива"))}
 async function openChat(c){dr.classList.remove("open");if(c.msgs===null){const r=await sb.from("messages").select("role,content").eq("chat_id",c.id).order("id");c.msgs=r.data||[]}S.cur=c;S.agent=c.agent||"anna";allChatsVisible=false;saveProfile();drawAg();renderAttachments();render();renderList()}
 $("#menu").onclick=()=>{$("#char").value=S.char;allChatsVisible=false;renderList();dr.classList.add("open");loadMemory(S.agent)};
+$("#chat-search").addEventListener("input",e=>{chatSearchText=e.target.value;renderList()});
 async function loadMemory(agent){
   memoryAgent=agent;
   document.querySelectorAll("[data-memory-agent]").forEach(b=>b.classList.toggle("active",b.dataset.memoryAgent===agent));
@@ -417,7 +438,7 @@ $("#memory-clear").onclick=async()=>{
   $("#memory-text").value="";$("#memory-meta").textContent="Память очищена";toast("Память удалена");
 };
 dr.onclick=e=>{if(e.target===dr)dr.classList.remove("open")};
-$("#new").onclick=()=>{S.cur=fresh();allChatsVisible=false;inp.value="";att=null;showAtt();render();renderList();dr.classList.remove("open")};
+$("#new").onclick=()=>{S.cur=fresh();allChatsVisible=false;archivedVisible=false;inp.value="";att=null;showAtt();render();renderList();dr.classList.remove("open")};
 $("#saveChar").onclick=()=>{S.char=$("#char").value.trim();saveProfile();dr.classList.remove("open");toast("Характер сохранён")};
 const P={"Дружелюбный":"добрый, тёплый и поддерживающий","Строгий":"строгий, чёткий, без лишних слов","С юмором":"с лёгким юмором и шутками"};
 Object.keys(P).forEach(k=>{const b=document.createElement("button");b.className="btn";b.textContent=k;b.onclick=()=>{$("#char").value=P[k]};$("#chips").appendChild(b)});
