@@ -216,43 +216,47 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 #amsg.success{color:#8bd6a7}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 
-/* Единая мягкая анимация интерфейса moAI */
-button:not(:disabled){-webkit-tap-highlight-color:transparent;transition:background-color .18s ease,border-color .18s ease,color .18s ease,opacity .18s ease,box-shadow .2s ease}
-button:not(:disabled):not(#chat-bottom):active{transform:scale(.975)}
+/* moAI motion system — мягкие, согласованные переходы */
+:root{--moai-ease:cubic-bezier(.22,.75,.22,1);--moai-spring:cubic-bezier(.2,.85,.25,1);--moai-fast:180ms;--moai-mid:320ms;--moai-slow:420ms}
+button:not(:disabled){-webkit-tap-highlight-color:transparent;transition:background-color var(--moai-fast) var(--moai-ease),border-color var(--moai-fast) var(--moai-ease),color var(--moai-fast) var(--moai-ease),opacity var(--moai-fast) var(--moai-ease),box-shadow var(--moai-mid) var(--moai-ease),transform var(--moai-fast) var(--moai-spring)}
+button:not(:disabled):active{transform:scale(.975)}
 @media(hover:hover){
- button:not(:disabled):not(.message-more):hover{filter:brightness(1.07)}
- .round:hover,.sm:hover{box-shadow:0 4px 16px rgba(0,0,0,.2)}
+ button:not(:disabled):not(.message-more):hover{filter:brightness(1.045)}
+ .round:hover,.sm:hover{box-shadow:0 5px 18px rgba(0,0,0,.2)}
 }
-.round,.sm,.quick-action,.chat-open,.chat-more,.chat-action,.btn,.ag,.att-item,.message-menu button{transition:background-color .18s ease,border-color .18s ease,color .18s ease,opacity .18s ease,box-shadow .2s ease,transform .2s cubic-bezier(.2,.8,.2,1)}
-@keyframes moaiMessageIn{from{opacity:0;transform:translateY(7px) scale(.995)}to{opacity:1;transform:translateY(0) scale(1)}}
-#chat>.m,.message-wrap.user{animation:moaiMessageIn .24s cubic-bezier(.2,.75,.25,1) both;transform-origin:bottom}
-@keyframes moaiSoftIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
-.chat-row{animation:moaiSoftIn .18s ease both}
-.att-item{animation:moaiSoftIn .2s ease both}
-.quick-action{transition:background-color .18s ease,border-color .18s ease,transform .18s ease,box-shadow .18s ease}
-.quick-action:active{transform:scale(.97)}
-#dr{display:block;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .24s ease,visibility .24s}
-#dr.open{opacity:1;visibility:visible;pointer-events:auto}
-#panel{transform:translateX(-18px);transition:transform .28s cubic-bezier(.2,.8,.2,1);will-change:transform}
-#dr.open #panel{transform:translateX(0)}
-#ag,#am{display:flex;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(9px) scale(.98);transform-origin:bottom left;transition:opacity .18s ease,transform .2s cubic-bezier(.2,.8,.2,1),visibility .18s;will-change:transform,opacity}
-#ag.open,#am.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0) scale(1)}
-#rename-modal,.account-modal{display:flex;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,visibility .2s;will-change:opacity}
-#rename-modal.open,.account-modal.open{opacity:1;visibility:visible;pointer-events:auto}
-.rename-card,.account-card{transform:translateY(10px) scale(.985);transition:transform .24s cubic-bezier(.2,.8,.2,1)}
-#rename-modal.open .rename-card,.account-modal.open .account-card{transform:translateY(0) scale(1)}
-#auth.show .box{animation:moaiSoftIn .28s cubic-bezier(.2,.8,.2,1) both}
-#toast{transform:translate(-50%,8px);transition:opacity .2s ease,transform .22s cubic-bezier(.2,.8,.2,1)}
-#toast.show{transform:translate(-50%,0)}
-.message-menu,.chat-actions{transform-origin:top right;animation:moaiMenuIn .14s ease both}
-@keyframes moaiMenuIn{from{opacity:0;transform:translateY(-4px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-.user-edit textarea:focus,.account-card input:focus,.rename-card input:focus{transition:border-color .18s ease,box-shadow .18s ease;box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 9%,transparent)}
-#send{transition:opacity .18s ease,transform .18s ease,box-shadow .18s ease}
-#send.ready{box-shadow:0 2px 12px rgba(255,255,255,.08)}
-#mic.on{transition:background-color .2s ease,box-shadow .2s ease}
+.round,.sm,.quick-action,.chat-open,.chat-more,.chat-action,.btn,.ag,.att-item,.message-menu button{transition:background-color var(--moai-fast) var(--moai-ease),border-color var(--moai-fast) var(--moai-ease),color var(--moai-fast) var(--moai-ease),opacity var(--moai-fast) var(--moai-ease),box-shadow var(--moai-mid) var(--moai-ease),transform var(--moai-mid) var(--moai-spring)}
+@keyframes moaiMessageIn{0%{opacity:0;transform:translate3d(0,11px,0) scale(.992);filter:blur(2px)}65%{filter:blur(0)}100%{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+#chat>.m,.message-wrap.user{animation:moaiMessageIn 440ms var(--moai-spring) both;transform-origin:bottom}
+@keyframes moaiSoftIn{from{opacity:0;transform:translate3d(0,9px,0);filter:blur(1.5px)}to{opacity:1;transform:translate3d(0,0,0);filter:blur(0)}}
+.chat-row{animation:moaiSoftIn 300ms var(--moai-ease) both}
+.chat-row:nth-child(2){animation-delay:18ms}.chat-row:nth-child(3){animation-delay:36ms}.chat-row:nth-child(4){animation-delay:54ms}.chat-row:nth-child(5){animation-delay:72ms}
+.att-item{animation:moaiSoftIn 320ms var(--moai-ease) both}
+.quick-action{transition:background-color 220ms var(--moai-ease),border-color 220ms var(--moai-ease),transform 240ms var(--moai-spring),box-shadow 240ms var(--moai-ease)}
+.quick-action:active{transform:scale(.975)}
+#dr{display:block;opacity:0;visibility:hidden;pointer-events:none;background:rgba(0,0,0,0);backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);transition:opacity var(--moai-mid) var(--moai-ease),background-color var(--moai-mid) var(--moai-ease),backdrop-filter var(--moai-mid) var(--moai-ease),visibility var(--moai-mid)}
+#dr.open{opacity:1;visibility:visible;pointer-events:auto;background:rgba(0,0,0,.55);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px)}
+#panel{transform:translate3d(-28px,0,0);opacity:.88;transition:transform 420ms var(--moai-spring),opacity 360ms var(--moai-ease);will-change:transform,opacity}
+#dr.open #panel{transform:translate3d(0,0,0);opacity:1}
+#ag,#am{display:flex;opacity:0;visibility:hidden;pointer-events:none;transform:translate3d(0,12px,0) scale(.965);transform-origin:bottom left;transition:opacity 240ms var(--moai-ease),transform 320ms var(--moai-spring),visibility 240ms;will-change:transform,opacity}
+#ag.open,#am.open{opacity:1;visibility:visible;pointer-events:auto;transform:translate3d(0,0,0) scale(1)}
+#rename-modal,.account-modal{display:flex;opacity:0;visibility:hidden;pointer-events:none;transition:opacity 280ms var(--moai-ease),visibility 280ms;background-color:rgba(0,0,0,0);backdrop-filter:blur(0);-webkit-backdrop-filter:blur(0);will-change:opacity}
+#rename-modal.open,.account-modal.open{opacity:1;visibility:visible;pointer-events:auto;background-color:rgba(0,0,0,.58);backdrop-filter:blur(7px);-webkit-backdrop-filter:blur(7px)}
+.rename-card,.account-card{transform:translate3d(0,14px,0) scale(.975);opacity:.92;transition:transform 360ms var(--moai-spring),opacity 280ms var(--moai-ease)}
+#rename-modal.open .rename-card,.account-modal.open .account-card{transform:translate3d(0,0,0) scale(1);opacity:1}
+#auth.show .box{animation:moaiSoftIn 420ms var(--moai-spring) both}
+#toast{transform:translate(-50%,12px) scale(.97);opacity:0;transition:opacity 240ms var(--moai-ease),transform 320ms var(--moai-spring)}
+#toast.show{transform:translate(-50%,0) scale(1);opacity:1}
+.message-menu,.chat-actions{transform-origin:top right;animation:moaiMenuIn 220ms var(--moai-spring) both}
+@keyframes moaiMenuIn{from{opacity:0;transform:translate3d(0,-7px,0) scale(.97);filter:blur(1px)}to{opacity:1;transform:translate3d(0,0,0) scale(1);filter:blur(0)}}
+.user-edit textarea:focus,.account-card input:focus,.rename-card input:focus{transition:border-color 220ms var(--moai-ease),box-shadow 220ms var(--moai-ease);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 10%,transparent)}
+#send{transition:opacity 220ms var(--moai-ease),transform 220ms var(--moai-spring),box-shadow 260ms var(--moai-ease)}
+#send.ready{box-shadow:0 3px 16px rgba(255,255,255,.09)}
+#mic.on{transition:background-color 240ms var(--moai-ease),box-shadow 280ms var(--moai-ease)}
+#chat-bottom{transition:opacity 260ms var(--moai-ease),transform 340ms var(--moai-spring),visibility 260ms,box-shadow 260ms var(--moai-ease)}
+#chat{scroll-behavior:smooth}
 @media(prefers-reduced-motion:reduce){
- *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
- #dr,#panel,#ag,#am,#rename-modal,.account-modal,.rename-card,.account-card{transform:none!important}
+ *,*::before,*::after{animation-duration:.01ms!important;animation-delay:0ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important;filter:none!important}
+ #dr,#panel,#ag,#am,#rename-modal,.account-modal,.rename-card,.account-card,#toast,#chat-bottom{transform:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 }
 </style>
 </head>
