@@ -380,6 +380,14 @@ function bubble(m,index){
  if(m.role==="assistant")formatAnswer(m.content,d);else{appendLinkedText(m.content,d,false);addUserTools(d,m,index)}
  addAnswerTools(d,m,index);chatEl.appendChild(d);
 }
+function render(){
+ chatEl.replaceChildren();
+ const messages=Array.isArray(S.cur?.msgs)?S.cur.msgs:[];
+ messages.forEach((message,index)=>bubble(message,index));
+ updateChatContext();
+ updateChatBottom();
+ chatEl.scrollTop=chatEl.scrollHeight;
+}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
 async function auth(kind){
@@ -520,7 +528,15 @@ function renderList(){
  if(q&&!active.length&&!archived.length){const empty=document.createElement("div");empty.className="sub";empty.textContent="Чаты не найдены";l.appendChild(empty)}
 }
 async function changeChatField(c,field,value){const {error}=await sb.from("chats").update({[field]:value}).eq("id",c.id);if(error){toast("Не удалось изменить чат");return}c[field]=value;if(field==="archived"&&value)archivedVisible=false;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));renderList();toast(field==="pinned"?(value?"Чат закреплён":"Чат откреплён"):(value?"Чат перемещён в архив":"Чат возвращён из архива"))}
-async function openChat(c){dr.classList.remove("open");if(c.msgs===null){const r=await sb.from("messages").select("id,role,content").eq("chat_id",c.id).order("id");c.msgs=r.data||[]}S.cur=c;S.agent=c.agent||"anna";allChatsVisible=false;saveProfile();drawAg();renderAttachments();render();renderList()}
+async function openChat(c){
+ dr.classList.remove("open");
+ if(c.msgs===null){
+  const {data,error}=await sb.from("messages").select("id,role,content").eq("chat_id",c.id).order("id");
+  if(error){toast("Не удалось загрузить сообщения: "+(error.message||"ошибка базы"));return}
+  c.msgs=data||[];
+ }
+ S.cur=c;S.agent=c.agent||"anna";allChatsVisible=false;saveProfile();drawAg();renderAttachments();render();renderList();
+}
 $("#menu").onclick=()=>{$("#char").value=S.char;allChatsVisible=false;renderList();dr.classList.add("open");loadMemory()};
 function showRename(c){renameTarget=c;$("#rename-input").value=c.title;$("#rename-modal").classList.add("open");$("#rename-modal").setAttribute("aria-hidden","false");setTimeout(()=>{$("#rename-input").focus();$("#rename-input").select()},0)}
 function closeRename(){renameTarget=null;$("#rename-modal").classList.remove("open");$("#rename-modal").setAttribute("aria-hidden","true")}
