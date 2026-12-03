@@ -98,8 +98,6 @@ footer{padding:8px 12px 14px}
 .att-item.image{width:120px;height:86px;padding:6px}
 .att-item.image span{position:absolute;left:6px;right:6px;bottom:6px;padding:3px 5px;border-radius:7px;background:rgba(0,0,0,.62);font-size:10px}
 .att-item button{position:absolute;right:5px;top:5px;background:var(--in);width:24px;height:24px;border-radius:50%;flex:none;color:var(--tx);font-size:17px;line-height:1}
-.voice-lang{height:34px;min-width:34px;padding:0 7px;border-radius:11px;background:var(--in);color:var(--mut);font:800 11px Manrope,system-ui,sans-serif;flex:none}
-.voice-lang:active{background:var(--btn);color:var(--tx)}
 body.file-drag:after{content:"Перетащи файлы сюда";position:fixed;inset:12px;z-index:30;display:grid;place-items:center;border:2px dashed color-mix(in srgb,var(--ac) 75%,transparent);border-radius:24px;background:rgba(15,17,23,.88);color:var(--tx);font:800 18px Manrope,system-ui,sans-serif;pointer-events:none;backdrop-filter:blur(8px)}
 #dr{position:fixed;inset:0;display:none;background:rgba(0,0,0,.55);z-index:5}
 #dr.open{display:block}
@@ -179,7 +177,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <div class="bar">
     <button class="sm" id="plus" aria-label="Добавить"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button>
     <div id="input-wrap"><div id="input-preview" aria-hidden="true"></div><input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение"></div>
-    <button class="voice-lang" id="voice-lang" type="button" aria-label="Язык диктовки: русский" title="Переключить язык диктовки">RU</button>
+    
     <button class="sm" id="mic" aria-label="Голосовой ввод"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></button>
     <button class="sm" id="send" aria-label="Отправить"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#111" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M21 3L3 10.5l7 3 3 7z"/><path d="M21 3L10 13.5"/></svg></button>
   </div>
@@ -534,8 +532,6 @@ let recognition=null,listening=false,voiceRequested=false,micBase="",restartTime
 const mic=$("#mic");
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let voiceLanguage="ru-RU";
-const voiceLangButton=$("#voice-lang");
-voiceLangButton.onclick=()=>{voiceLanguage=voiceLanguage==="ru-RU"?"en-US":"ru-RU";voiceLangButton.textContent=voiceLanguage==="ru-RU"?"RU":"EN";voiceLangButton.setAttribute("aria-label","Язык диктовки: "+(voiceLanguage==="ru-RU"?"русский":"английский"));if(recognition){const resume=voiceRequested;clearTimeout(restartTimer);recognition.lang=voiceLanguage;if(resume){micBase=inp.value.trim();try{recognition.stop()}catch(e){setMicState(false);voiceRequested=false}}}toast("Язык диктовки: "+(voiceLanguage==="ru-RU"?"русский":"английский"))};
 function normalizeSpokenNumbers(text){
   const units={"ноль":0,"один":1,"одна":1,"одно":1,"одну":1,"два":2,"две":2,"три":3,"четыре":4,"пять":5,"шесть":6,"семь":7,"восемь":8,"девять":9};
   const teens={"десять":10,"одиннадцать":11,"двенадцать":12,"тринадцать":13,"четырнадцать":14,"пятнадцать":15,"шестнадцать":16,"семнадцать":17,"восемнадцать":18,"девятнадцать":19};
