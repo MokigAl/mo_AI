@@ -7,9 +7,11 @@
 <div id="app" class="app hidden"><div id="scrim" class="scrim" onclick="moAIExperience.Router.go('chat')"></div><aside id="sidebar" class="side glass ios-sidebar">
  <div class="ios-sidebar-head"><div class="ios-brand">moAI</div><button class="ios-sidebar-search" type="button" onclick="document.getElementById('chatSearch').focus()" aria-label="Поиск"><svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg></button><button class="secondary drawer-close" type="button" aria-label="Закрыть меню" onclick="moAIExperience.Router.go('chat')">✕</button></div>
  <nav class="ios-sidebar-nav" aria-label="Основная навигация">
+  <button type="button" class="ios-nav-item" onclick="showMemory()"><svg viewBox="0 0 24 24"><path d="M12 4v16M12 6a4 4 0 0 0-7 2 4 4 0 0 0 1 7 4 4 0 0 0 6 4M12 6a4 4 0 0 1 7 2 4 4 0 0 1-1 7 4 4 0 0 1-6 4"/></svg><span>Память</span></button>
+
   <button type="button" class="ios-nav-item" onclick="openGallerySettings()"><svg viewBox="0 0 24 24"><path d="M12 3 14.5 9.5 21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5Z"/><circle cx="18.5" cy="5.5" r="2"/></svg><span>Изображения</span></button>
   <button type="button" class="ios-nav-item" onclick="showDocumentLibrary()"><svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V21H6z"/><path d="M14 3.5V8h4M9 12h6M9 16h6"/></svg><span>Библиотека</span></button>
-  <button type="button" class="ios-nav-item active" onclick="openFullSettings()"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg><span>Настроить</span></button>
+  <button type="button" class="ios-nav-item active" onclick="openFullSettings()"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 17h16"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="17" r="2.2"/></svg><span>Настройки</span></button>
   <button type="button" class="ios-nav-item" onclick="showEmergencyCenter()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v6m9 3h-6m-3 9v-6m-9-3h6"/></svg><span>Обзор</span></button>
  </nav>
  <section class="ios-chat-section ios-pinned-section"><h3>Закреплено</h3><div id="pinnedChatList" class="ios-chat-list"></div></section>
@@ -234,7 +236,7 @@
   <div class="onboarding-actions"><button class="secondary" type="button" onclick="skipOnboarding()" data-i18n="onboardingSkip">Пропустить</button><button id="onboardingNext" class="primary" type="button" onclick="nextOnboarding()" data-i18n="onboardingNext">Далее</button></div>
  </section>
 </div>
-<script src="/static/core/api.js?v=2" defer></script><script src="/static/i18n.js?v=16" defer></script><script src="/static/core/markdown.js?v=4" defer></script><script src="/static/app.js?v=99" defer></script><script src="/static/liquid-glass.js?v=14" defer></script><script src="/static/app-experience.js?v=22" defer></script><script>
+<script src="/static/core/api.js?v=2" defer></script><script src="/static/i18n.js?v=16" defer></script><script src="/static/core/markdown.js?v=4" defer></script><script src="/static/app.js?v=99" defer></script><script src="/static/liquid-glass.js?v=15" defer></script><script src="/static/app-experience.js?v=23" defer></script><script>
 document.addEventListener('DOMContentLoaded',()=>{
  const brand=document.getElementById('minimalBrandButton'),menu=document.getElementById('minimalBrandMenu'),study=document.getElementById('studyModeButton'),send=document.getElementById('sendBtn'),attach=document.getElementById('photoAttachBtn');
  if(brand&&menu){brand.addEventListener('click',()=>{const open=menu.classList.toggle('hidden')===false;brand.setAttribute('aria-expanded',String(open))});document.addEventListener('click',e=>{if(!menu.contains(e.target)&&!brand.contains(e.target)){menu.classList.add('hidden');brand.setAttribute('aria-expanded','false')}});menu.addEventListener('click',()=>{menu.classList.add('hidden');brand.setAttribute('aria-expanded','false')})}
