@@ -273,28 +273,6 @@ button:not(:disabled):active{transform:scale(.975)}
  #dr,#panel,#ag,#am,#rename-modal,.account-modal,.rename-card,.account-card,#toast,#chat-bottom{transform:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 }
 
-/* moAI research — встроенные glass-компоненты */
-.research-bar{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 8px;align-items:center}
-.research-toggle{display:inline-flex;align-items:center;gap:8px;background:color-mix(in srgb,var(--bar) 82%,transparent);color:var(--tx);border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);border-radius:999px;padding:8px 12px;font-size:13px;font-weight:600;box-shadow:inset 0 1px 0 rgba(255,255,255,.035);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);transition:background .18s,border-color .18s,opacity .18s}
-.research-toggle:active{background:color-mix(in srgb,var(--bar) 96%,var(--ac));border-color:color-mix(in srgb,var(--ac) 25%,transparent)}
-.research-toggle input{accent-color:var(--ac);width:15px;height:15px;margin:0}
-.research-hint{color:var(--mut);font-size:12px;font-weight:600}
-.research-bar[hidden]{display:none}
-.src-card,.img-card{background:color-mix(in srgb,var(--bar) 88%,transparent);border:1px solid color-mix(in srgb,var(--tx) 10%,transparent);border-radius:16px;overflow:hidden;max-width:min(100%,420px);box-shadow:inset 0 1px 0 rgba(255,255,255,.025);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);animation:moaiSoftIn 240ms var(--moai-ease) both}
-.src-card{padding:10px 12px}
-.src-card a{color:var(--ac);text-decoration:none;font-weight:700;font-size:13px;overflow-wrap:anywhere}
-.src-card p{margin:6px 0 0;color:var(--mut);font-size:12px;line-height:1.45}
-.src-domain{display:block;margin-top:5px;color:var(--mut);font-size:10px;overflow-wrap:anywhere}
-.img-card img{display:block;width:100%;height:auto;max-height:220px;object-fit:cover;background:var(--in)}
-.img-meta{padding:8px 10px;font-size:11px;color:var(--mut);line-height:1.4}
-.img-meta b{color:var(--tx);font-weight:700}
-.sources-row{display:flex;flex-direction:column;gap:8px;margin-top:10px;max-width:88%;align-self:flex-start;width:100%}
-.sources-heading{font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mut);padding:0 2px 1px}
-.sources-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
-.sources-grid .img-card{min-width:0;width:100%;max-width:none}
-.sources-grid .img-card img{height:112px}
-@media(max-width:420px){.sources-row{max-width:96%}.sources-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.sources-grid .img-card img{height:100px}}
-
 </style>
 </head>
 <body>
@@ -315,13 +293,6 @@ button:not(:disabled):active{transform:scale(.975)}
   </button>
   <div id="att"></div>
   <div id="quota-note" hidden role="status" aria-live="polite"></div>
-  <div class="research-bar" id="research-bar" hidden>
-    <label class="research-toggle" for="research-enabled">
-      <input id="research-enabled" type="checkbox">
-      <span>Поиск в интернете</span>
-    </label>
-    <span class="research-hint" id="research-hint">Дополнительные источники и ссылки в ответе</span>
-  </div>
   <div class="bar">
     <button class="sm" id="plus" aria-label="Добавить"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button>
     <div id="input-wrap"><div id="input-preview" aria-hidden="true"></div><input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение"></div>
@@ -392,7 +363,7 @@ document.head.appendChild(Object.assign(document.createElement("style"),{textCon
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
-let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],researchEnabled=false,tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false,globalCooldownUntil=0,agentCooldownUntil={},cooldownTimer=null;
+let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false,globalCooldownUntil=0,agentCooldownUntil={},cooldownTimer=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
 /* Поле ввода растёт вместе с текстом */
 (function(){
@@ -834,7 +805,7 @@ async function go(){
   c.msgs.push({role:"user",content:shown});
   const history=c.msgs.slice(-40);
   const hist=history.map((m,i)=>({role:m.role,content:i===history.length-1?extra+(t||"Посмотри вложение и расскажи, что в нём."):m.content}));
-  const payload={messages:hist,agent:S.agent,character:(S.char||"")+"\\n\\n"+WIKI_PHOTO_RULE,images:[],...(S.agent==="anna"&&researchEnabled?{search_web:true}:{})};
+  const payload={messages:hist,agent:S.agent,character:(S.char||"")+"\\n\\n"+WIKI_PHOTO_RULE,images:[]};
   const a={role:"assistant",content:""};c.msgs.push(a);render();
   const node=chatEl.lastChild;node.textContent="";node.classList.add("streaming-cursor");
   let text="",researchData=null,requestTimeout=null,requestController=new AbortController(),stopRequested=false,streamRenderTimer=null,activeReader=null;
@@ -1013,19 +984,7 @@ $("#new").onclick=()=>{openChatSequence++;S.cur=fresh();allChatsVisible=false;ar
 $("#saveChar").onclick=()=>{S.char=$("#char").value.trim();saveProfile();dr.classList.remove("open");toast("Характер сохранён")};
 const P={"Дружелюбный":"добрый, тёплый и поддерживающий","Строгий":"строгий, чёткий, без лишних слов","С юмором":"с лёгким юмором и шутками"};
 Object.keys(P).forEach(k=>{const b=document.createElement("button");b.className="btn";b.textContent=k;b.onclick=()=>{$("#char").value=P[k]};$("#chips").appendChild(b)});
-/* Веб-поиск Анны */
-function renderResearchBar(){
- const bar=$("#research-bar"),toggle=$("#research-enabled");
- if(!bar||!toggle)return;
- const visible=S.agent==="anna";
- bar.hidden=!visible;
- toggle.checked=researchEnabled&&visible;
- toggle.disabled=busy;
-}
-$("#research-enabled")?.addEventListener("change",e=>{
- researchEnabled=!!e.target.checked;
- renderResearchBar();
-});
+/* Источники поиска — часть ответа агента */
 function renderResearchCards(root,data){
  if(!root||!data)return;
  const hits=Array.isArray(data.hits)?data.hits.slice(0,8):[];
@@ -1068,7 +1027,7 @@ function renderResearchCards(root,data){
  if(wrap.children.length)root.appendChild(wrap);
 }
 /* агенты */
-function drawAg(){ag.replaceChildren();renderResearchBar();Object.keys(AG).forEach(k=>{const left=cooldownLeft(k),b=document.createElement("button");b.className="ag"+(k===S.agent?" sel":"");b.disabled=left>0;b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",k===S.agent);const n=document.createElement("b");n.textContent=AG[k].n;const d=document.createElement("span");d.textContent=left>0?"Доступ через "+cooldownLabel(left):AG[k].d;b.append(n,d);b.onclick=()=>{if(left>0)return;if(k!==S.agent){openChatSequence++;S.agent=k;S.cur=fresh();allChatsVisible=false;inp.value="";att.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));att=[];showAtt();saveProfile();render();renderList()}drawAg();renderAttachments();updateQuotaUI();ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false");toast("Выбран агент: "+AG[k].n)};ag.appendChild(b)})}
+function drawAg(){ag.replaceChildren();Object.keys(AG).forEach(k=>{const left=cooldownLeft(k),b=document.createElement("button");b.className="ag"+(k===S.agent?" sel":"");b.disabled=left>0;b.setAttribute("role","menuitemradio");b.setAttribute("aria-checked",k===S.agent);const n=document.createElement("b");n.textContent=AG[k].n;const d=document.createElement("span");d.textContent=left>0?"Доступ через "+cooldownLabel(left):AG[k].d;b.append(n,d);b.onclick=()=>{if(left>0)return;if(k!==S.agent){openChatSequence++;S.agent=k;S.cur=fresh();allChatsVisible=false;inp.value="";att.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));att=[];showAtt();saveProfile();render();renderList()}drawAg();renderAttachments();updateQuotaUI();ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false");toast("Выбран агент: "+AG[k].n)};ag.appendChild(b)})}
 $("#study").onclick=e=>{e.stopPropagation();am.classList.remove("open");const o=!ag.classList.contains("open");drawAg();ag.classList.toggle("open",o);$("#study").setAttribute("aria-expanded",o)};
 document.addEventListener("click",e=>{if(!ag.contains(e.target)){ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false")}if(!am.contains(e.target))am.classList.remove("open")});
 /* вложения */
