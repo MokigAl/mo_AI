@@ -1944,3 +1944,23 @@ def test_agent_chat_history_is_scoped_to_the_selected_chat_and_agent(client, mon
         json={"message": "Не переключай чат", "chat_id": anna_chat, "agent": "mark"},
     )
     assert rejected.status_code == 409
+
+
+def test_anna_vision_provider_prefers_gemini_then_zai(monkeypatch):
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "gemini-test-key")
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "zai-test-key")
+    assert main.anna_vision_provider_config() == (
+        main.ANNA_GEMINI_BASE_URL,
+        "gemini-test-key",
+        main.ANNA_GEMINI_MODEL,
+    )
+
+    monkeypatch.setattr(main, "ANNA_GEMINI_API_KEY", "")
+    assert main.anna_vision_provider_config() == (
+        main.ANNA_ZAI_BASE_URL,
+        "zai-test-key",
+        main.ANNA_ZAI_MODEL,
+    )
+
+    monkeypatch.setattr(main, "ANNA_ZAI_API_KEY", "")
+    assert main.anna_vision_provider_config() == ("", "", "")

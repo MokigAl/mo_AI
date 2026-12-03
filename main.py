@@ -79,6 +79,15 @@ VAPID_PUBLIC_KEY = os.getenv("VAPID_PUBLIC_KEY", "").strip()
 VAPID_PRIVATE_KEY = os.getenv("VAPID_PRIVATE_KEY", "").strip()
 VAPID_SUBJECT = os.getenv("VAPID_SUBJECT", "").strip()
 
+def anna_vision_provider_config():
+    """Select an explicitly configured vision-capable provider for Anna image requests."""
+    if ANNA_GEMINI_API_KEY:
+        return ANNA_GEMINI_BASE_URL, ANNA_GEMINI_API_KEY, ANNA_GEMINI_MODEL
+    if ANNA_ZAI_API_KEY:
+        return ANNA_ZAI_BASE_URL, ANNA_ZAI_API_KEY, ANNA_ZAI_MODEL
+    return "", "", ""
+
+
 def anna_provider_config():
     """Prefer private moAI, then Gemini, then the separately configured Z.AI backup."""
     if MOAI_MODEL_BASE_URL and MOAI_MODEL_API_KEY:
@@ -186,8 +195,15 @@ def retry_delay(response, attempt):
 async def request_model_completion(client, messages, model, agent="mark", temperature=0.7):
     """Request a completion, retry transient overloads, and fail over Anna from Gemini to Z.AI."""
     if agent == "anna":
-        base_url, api_key, configured_model = anna_provider_config()
+        has_image_input = any(
+            isinstance(item.get("content"), list)
+            and any(isinstance(part, dict) and part.get("type") == "image_url" for part in item["content"])
+            for item in messages
+        )
+        base_url, api_key, configured_model = anna_vision_provider_config() if has_image_input else anna_provider_config()
         if not base_url or not api_key:
+            if has_image_input:
+                raise RuntimeError("Для анализа изображений Анной подключи ANNA_GEMINI_API_KEY или ANNA_ZAI_API_KEY. Текущий частный провайдер принимает только текст.")
             raise RuntimeError("Anna has no configured model provider.")
         model = configured_model
     else:
