@@ -1008,6 +1008,14 @@ if(SpeechRecognition){
   mic.onclick=()=>toast("Этот браузер не поддерживает голосовой ввод. Открой moAI в Safari или Chrome и проверь обновления браузера.");
 }
 
-</script>
+/* кнопка «Новый чат» в шапке */
+(function(){
+const st=document.createElement("style");st.textContent="#new-chat-top{width:44px;height:44px;margin-left:auto}";document.head.appendChild(st);
+const b=document.createElement("button");b.type="button";b.className="round";b.id="new-chat-top";
+b.setAttribute("aria-label","Новый чат");b.title="Новый чат";
+b.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5.5"/><path d="M4.5 8.5l7.5 5 3-2"/><circle cx="18" cy="6" r="3.6"/><path d="M18 4.4v3.2M16.4 6h3.2"/></svg>';
+b.onclick=()=>$("#new").click();
+document.querySelector("header").appendChild(b);
+})();</script>
 </body>
 </html>
