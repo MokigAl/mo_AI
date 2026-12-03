@@ -1078,12 +1078,24 @@ function renderResearchCards(root,data){
   hits.forEach(hit=>{
    try{
     const url=new URL(hit.url);if(!["http:","https:"].includes(url.protocol))return;
-    const card=document.createElement("article");card.className="src-card";
-    const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";link.textContent=String(hit.title||url.hostname).slice(0,150);
-    const domain=document.createElement("span");domain.className="src-domain";domain.textContent=url.hostname.replace(/^www\./,"");
-    card.append(link,domain);
-    if(hit.snippet){const p=document.createElement("p");p.textContent=String(hit.snippet).slice(0,400);card.appendChild(p)}
-    wrap.appendChild(card);
+    const titleText=String(hit.title||url.hostname).slice(0,150);
+    const snippetText=String(hit.snippet||"").slice(0,400);
+    const isMchs=mchsEnabled&&/(^|\\.)mchs\\.gov\\.ru$/i.test(url.hostname)&&/(предупрежд|внимание|угроз|опасност|шторм|оперативн.*прогноз|чс|чрезвычайн)/i.test(titleText+" "+snippetText);
+    if(isMchs){
+     const card=document.createElement("article");card.className="alert-card";
+     const heading=document.createElement("h4");heading.textContent=titleText;
+     const p=document.createElement("p");p.textContent=snippetText||"Официальная публикация МЧС России. Открой источник, чтобы проверить подробности и дату.";
+     const source=document.createElement("div");source.className="src";
+     const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";link.textContent="Открыть источник МЧС";
+     source.appendChild(link);card.append(heading,p,source);wrap.appendChild(card);
+    }else{
+     const card=document.createElement("article");card.className="src-card";
+     const link=document.createElement("a");link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";link.textContent=titleText;
+     const domain=document.createElement("span");domain.className="src-domain";domain.textContent=url.hostname.replace(/^www\\./,"");
+     card.append(link,domain);
+     if(snippetText){const p=document.createElement("p");p.textContent=snippetText;card.appendChild(p)}
+     wrap.appendChild(card);
+    }
    }catch(e){}
   });
  }
