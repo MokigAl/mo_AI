@@ -61,7 +61,8 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .a .md-hr{border:0;height:1px;background:linear-gradient(90deg,color-mix(in srgb,var(--ac) 42%,transparent),color-mix(in srgb,var(--tx) 8%,transparent) 75%,transparent);margin:16px 0}
 .a strong{font-weight:700;color:var(--tx)}
 .a em{color:color-mix(in srgb,var(--tx) 86%,var(--ac))}
-.retry-inline{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:7px 12px;border:1px solid var(--line);border-radius:999px;background:rgba(255,255,255,.045);color:var(--tx);font:inherit;font-size:12px;cursor:pointer}.retry-inline:active{background:rgba(255,255,255,.1)}
+.retry-inline{display:inline-flex;align-items:center;gap:6px;margin-top:10px;padding:7px 12px;border:1px solid color-mix(in srgb,var(--tx) 12%,transparent);border-radius:999px;background:color-mix(in srgb,var(--bar) 72%,transparent);color:var(--tx);font:inherit;font-size:12px;font-weight:650;cursor:pointer;transition:background .16s,border-color .16s}.retry-inline:active{background:color-mix(in srgb,var(--ac) 14%,var(--bar));border-color:color-mix(in srgb,var(--ac) 28%,transparent)}
+.streaming-controls{display:flex;align-items:center;gap:8px;margin-top:3px;min-height:34px}.streaming-controls .retry-inline{margin-top:0}.streaming-controls button:disabled{opacity:.65;cursor:default}
 .answer-tools{display:flex;align-items:center;gap:10px;margin-top:5px;padding:0;border:0}
 .answer-tools button{width:30px;height:30px;border-radius:50%;padding:0;background:transparent;color:var(--mut);display:grid;place-items:center;opacity:.78;transition:color .15s,opacity .15s,background .15s}
 .answer-tools button:active{background:rgba(255,255,255,.07);opacity:1}
@@ -438,6 +439,12 @@ function addAnswerTools(d,m,index){
   make("down","Неполезный ответ",'<path d="M7 14V3H3v11z"/><path d="M7 14l5 7a2 2 0 0 0 2-2l-1-5h6a2 2 0 0 0 2-2l-1-7a2 2 0 0 0-2-2H7"/>');
   d.appendChild(tools);
 }
+function hideOpenMarkdown(value){
+  let text=String(value||"");
+  for(const marker of ["```","**","__","`"]){const count=text.split(marker).length-1;if(count%2){const at=text.lastIndexOf(marker);text=text.slice(0,at)+text.slice(at+marker.length)}}
+  for(const marker of ["*","_"]){const escaped=marker==="*"?/(?<!\*)\*(?!\*)/g:/(?<!_)_(?!_)/g;const matches=text.match(escaped)||[];if(matches.length%2){const at=text.lastIndexOf(marker);if(at>=0)text=text.slice(0,at)+text.slice(at+1)}}
+  return text;
+}
 function inlineFormat(text,parent){
   const re=/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)|\*\*([^*]+)\*\*|__([^_]+)__|\*([^*]+)\*|_([^_]+)_|`([^`]+)`/g;
   let last=0,match;
@@ -685,6 +692,14 @@ send.addEventListener("click",e=>{
 });
 const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result.split(",")[1]);r.onerror=no;r.readAsDataURL(b)});
 async function optimizeImage(blob){try{const bitmap=await createImageBitmap(blob);const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const out=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));bitmap.close?.();return out||blob}catch(e){return blob}}
+async function repeatLastAnswer(chat,assistantMessage){
+ if(busy)return;
+ const aiIndex=chat.msgs.indexOf(assistantMessage),userMessage=chat.msgs[aiIndex-1];
+ if(aiIndex!==chat.msgs.length-1||assistantMessage.role!=="assistant"||userMessage?.role!=="user"){toast("Повторить можно только последний ответ");return}
+ if(userMessage.content.startsWith("📎 ")){toast("Повтор ответа для сообщений с файлами пока недоступен");return}
+ if(chat.id&&userMessage.id){const {error}=await sb.from("messages").delete().eq("chat_id",chat.id).eq("user_id",U.id).gte("id",userMessage.id);if(error){toast("Не удалось подготовить повтор ответа");return}}
+ const prompt=userMessage.content;chat.msgs.splice(aiIndex-1,2);inp.value=prompt;upd();render();go();
+}
 async function go(){
   stopVoice();
   if(cooldownLeft(S.agent)>0){updateQuotaUI();toast("Этот агент временно недоступен. Подожди окончания лимита.");return}
@@ -713,11 +728,16 @@ async function go(){
   const payload={messages:hist,agent:S.agent,character:S.char,images:[]};
   const a={role:"assistant",content:""};c.msgs.push(a);render();
   const node=chatEl.lastChild;node.textContent="";node.classList.add("streaming-cursor");
-  let text="",requestTimeout=null;
+  let text="",requestTimeout=null,requestController=new AbortController(),stopRequested=false,streamRenderTimer=null;
+  const streamControls=document.createElement("div");streamControls.className="streaming-controls";
+  const stopButton=document.createElement("button");stopButton.type="button";stopButton.className="retry-inline";stopButton.textContent="Остановить";stopButton.setAttribute("aria-label","Остановить генерацию ответа");
+  stopButton.onclick=()=>{if(stopRequested)return;stopRequested=true;stopButton.disabled=true;stopButton.textContent="Останавливаем…";requestController.abort()};
+  streamControls.appendChild(stopButton);chatEl.appendChild(streamControls);
+  const renderStreaming=()=>{if(streamRenderTimer)return;streamRenderTimer=setTimeout(()=>{streamRenderTimer=null;node.replaceChildren();formatAnswer(hideOpenMarkdown(text),node);node.classList.add("streaming-cursor");scrollChatToBottom()},75)};
   try{
     for(const item of A.filter(x=>x.img)){const optimized=await optimizeImage(item.blob);if(optimized.size>4000000)throw new Error("После сжатия изображение всё ещё слишком большое. Уменьши его или выбери другое.");payload.images.push({mimeType:optimized.type||"image/jpeg",data:await b64(optimized)});}
     if(!session?.access_token)throw new Error("Сессия истекла. Обнови страницу и войди снова.");
-    const requestController=new AbortController();requestTimeout=setTimeout(()=>requestController.abort(),65000);
+    requestTimeout=setTimeout(()=>requestController.abort(),65000);
     const response=await fetch(SB_URL+"/functions/v1/chat",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"apikey":SB_KEY,"Content-Type":"application/json","Accept":"text/event-stream"},body:JSON.stringify(payload),signal:requestController.signal});
     if(!response.ok){const err=await response.json().catch(()=>({}));if(Number(err.retry_after_seconds)>0)activateCooldown(err.agent||S.agent,Number(err.retry_after_seconds),err.limit_scope||"temporary");throw new Error(err.error||"Не удалось получить ответ (HTTP "+response.status+")")}
     if(!response.body)throw new Error("Потоковый ответ не поддерживается");
@@ -727,7 +747,7 @@ async function go(){
       if(!data||data==="[DONE]")return;
       let ev;try{ev=JSON.parse(data)}catch(e){throw new Error("Сервер прислал повреждённый фрагмент ответа")}
       if(ev.error)throw new Error(ev.error);
-      if(typeof ev.delta==="string"&&ev.delta){text+=ev.delta;a.content=text;node.textContent=text;node.classList.add("streaming-cursor");scrollChatToBottom()}
+      if(typeof ev.delta==="string"&&ev.delta){text+=ev.delta;a.content=text;renderStreaming()}
     };
     while(true){
       const part=await reader.read();if(part.done)break;
@@ -741,20 +761,30 @@ async function go(){
     buffer+=decoder.decode();if(buffer.trim())consume(buffer);
     if(!text.trim())throw new Error("Модель не вернула текстовый ответ");
   }catch(e){
-    if(requestTimeout)clearTimeout(requestTimeout);
-    a.content=text||"Не удалось получить ответ.";node.classList.remove("streaming-cursor");node.replaceChildren();if(text)formatAnswer(text,node);else node.textContent=a.content;
-    const retry=document.createElement("button");retry.type="button";retry.className="retry-inline";retry.textContent="↻ Повторить";
-    retry.onclick=()=>{if(busy)return;c.msgs.splice(-2);inp.value=t;att=A;showAtt();go()};
-    node.appendChild(retry);addAnswerTools(node,a,c.msgs.length-1);busy=false;renderList();
-    toast(e.name==="AbortError"?"Ответ не пришёл за 65 секунд. Сообщение пока не сохранено — нажми «Повторить».":(e.message||"Не получилось получить ответ. Сообщение пока не сохранено — нажми «Повторить»."));
-    return;
+    if(streamRenderTimer)clearTimeout(streamRenderTimer);
+    streamControls.remove();
+    if(!(stopRequested&&text.trim())){
+      if(requestTimeout)clearTimeout(requestTimeout);
+      a.content=text||"Не удалось получить ответ.";node.classList.remove("streaming-cursor");node.replaceChildren();if(text)formatAnswer(text,node);else node.textContent=a.content;
+      const retry=document.createElement("button");retry.type="button";retry.className="retry-inline";retry.textContent="↻ Повторить";
+      retry.onclick=()=>{if(busy)return;c.msgs.splice(-2);inp.value=t;att=A;showAtt();go()};
+      node.appendChild(retry);addAnswerTools(node,a,c.msgs.length-1);busy=false;renderList();
+      toast(stopRequested?"Генерация остановлена. Ответ не успел начаться.":e.name==="AbortError"?"Ответ не пришёл за 65 секунд. Сообщение пока не сохранено — нажми «Повторить».":(e.message||"Не получилось получить ответ. Сообщение пока не сохранено — нажми «Повторить»."));
+      return;
+    }
   }
+  if(streamRenderTimer)clearTimeout(streamRenderTimer);
   if(requestTimeout)clearTimeout(requestTimeout);
-  A.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));a.content=text;node.classList.remove("streaming-cursor");node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
+  streamControls.remove();
+  A.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));a.content=text;node.classList.remove("streaming-cursor");node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);
+  if(c.msgs[c.msgs.length-1]===a){const repeat=document.createElement("button");repeat.type="button";repeat.className="retry-inline";repeat.textContent="↻ Повторить ответ";repeat.onclick=()=>repeatLastAnswer(c,a);node.appendChild(repeat)}
+  chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
+  const isNewChat=!c.id;
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||(A[0]&&A[0].name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent,pinned,archived,updated_at").single();if(r.error)throw r.error;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;c.pinned=!!r.data.pinned;c.archived=!!r.data.archived;c.updated_at=r.data.updated_at;S.chats.unshift(c);updateChatContext()}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]).select("id,role");if(r2.error)throw r2.error;if(r2.data?.length===2){c.msgs[c.msgs.length-2].id=r2.data[0].id;c.msgs[c.msgs.length-1].id=r2.data[1].id;}
     const stamp=new Date().toISOString();const meta=await sb.from("chats").update({updated_at:stamp}).eq("id",c.id);if(meta.error)throw meta.error;c.updated_at=stamp;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));
+    if(isNewChat){try{const titleResponse=await fetch(SB_URL+"/functions/v1/chat",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"apikey":SB_KEY,"Content-Type":"application/json"},body:JSON.stringify({action:"title",agent:S.agent,chat_id:c.id,fallback_title:c.title,title_messages:c.msgs.slice(0,2).map(m=>({role:m.role,content:m.content.slice(0,5000)}))})});if(titleResponse.ok){const titleResult=await titleResponse.json();if(typeof titleResult.title==="string"&&titleResult.title.trim()){c.title=titleResult.title.trim();updateChatContext()}}}catch(titleError){console.warn("Automatic chat title skipped",titleError)}}
   }catch(e){toast("Ответ получен, но чат не сохранился")}
   busy=false;renderList();
 }
