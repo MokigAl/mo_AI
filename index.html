@@ -362,6 +362,24 @@ const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefr
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
 let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null,openChatSequence=0,allowChatData=false,globalCooldownUntil=0,agentCooldownUntil={},cooldownTimer=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
+/* Поле ввода растёт вместе с текстом */
+(function(){
+const wrap=document.getElementById("input-wrap");
+const st=document.createElement("style");
+st.textContent='#input-wrap{display:grid!important;grid-template-columns:minmax(0,1fr);height:auto!important;min-height:42px;max-height:146px;overflow-x:hidden!important;overflow-y:auto!important;scrollbar-width:none;overscroll-behavior:contain}#input-wrap::-webkit-scrollbar{display:none}#input-preview{grid-area:1/1;position:static!important;height:auto!important;white-space:pre-wrap!important;overflow-wrap:anywhere;overflow:visible!important}#input-preview::after{content:"\\200b"}#inp-multi{grid-area:1/1;z-index:2;display:block;width:100%;height:100%;min-height:0;margin:0;padding:8px 4px;border:0;border-radius:0;background:transparent;resize:none;overflow:hidden;box-sizing:border-box;font:inherit;font-size:17px;line-height:26px;letter-spacing:normal;white-space:pre-wrap;overflow-wrap:anywhere;color:transparent;-webkit-text-fill-color:transparent;caret-color:var(--tx);outline:none}#inp-multi::placeholder{color:var(--mut);-webkit-text-fill-color:var(--mut);opacity:1}#inp-multi::selection{background:rgba(10,132,255,.32)}.bar{border-radius:28px}.bar>.sm{align-self:flex-end}#ag{bottom:calc(146px + var(--bar-extra,0px) + env(safe-area-inset-bottom,0px))!important}#am{bottom:calc(84px + var(--bar-extra,0px) + env(safe-area-inset-bottom,0px))!important}#toast{bottom:calc(110px + var(--bar-extra,0px) + env(safe-area-inset-bottom,0px))!important}';
+document.head.appendChild(st);
+const ta=document.createElement("textarea");
+ta.id="inp-multi";ta.rows=1;ta.placeholder=inp.placeholder;ta.setAttribute("enterkeyhint","send");ta.setAttribute("autocomplete","off");ta.setAttribute("aria-label","Сообщение");
+wrap.appendChild(ta);inp.style.display="none";
+Object.defineProperty(inp,"value",{get(){return ta.value},set(v){ta.value=v}});
+Object.defineProperty(inp,"placeholder",{get(){return ta.placeholder},set(v){ta.placeholder=v}});
+Object.defineProperty(inp,"disabled",{get(){return ta.disabled},set(v){ta.disabled=v}});
+inp.focus=()=>ta.focus();
+ta.addEventListener("input",()=>inp.dispatchEvent(new Event("input")));
+ta.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();go()}});
+const bar=document.querySelector(".bar");
+if(bar&&"ResizeObserver"in window)new ResizeObserver(()=>document.documentElement.style.setProperty("--bar-extra",Math.max(0,bar.offsetHeight-56)+"px")).observe(bar);
+})();
 function updateChatBottom(){
  const footerEl=document.querySelector("footer");
  if(footerEl){const footerTop=footerEl.getBoundingClientRect().top;chatBottom.style.bottom=Math.max(footerEl.getBoundingClientRect().height+10,window.innerHeight-footerTop+10)+"px"}
