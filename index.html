@@ -484,7 +484,7 @@ function addAnswerTools(d,m,index){
   const exportBtn=document.createElement("button");exportBtn.type="button";exportBtn.title="Сохранить ответ в файл";exportBtn.setAttribute("aria-label","Сохранить ответ в файл");exportBtn.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 19h14"/></svg>';
   const exportMenu=document.createElement("div");exportMenu.className="file-export-menu";exportMenu.hidden=true;
   [["Word (.docx)","docx"],["Excel (.xlsx)","xlsx"],["Текст (.txt)","txt"],["Markdown (.md)","md"],["HTML (.html)","html"],["CSV (.csv)","csv"],["JSON (.json)","json"]].forEach(([label,ext])=>{const option=document.createElement("button");option.type="button";option.textContent=label;option.onclick=async()=>{exportMenu.hidden=true;await exportAnswerFile(m.content,ext)};exportMenu.appendChild(option)});
-  exportBtn.onclick=e=>{e.stopPropagation();document.querySelectorAll(".file-export-menu").forEach(x=>{if(x!==exportMenu)x.hidden=true});exportMenu.hidden=!exportMenu.hidden};tools.append(exportBtn,exportMenu);
+  exportBtn.onclick=e=>{e.stopPropagation();document.querySelectorAll(".file-export-menu").forEach(x=>{if(x!==exportMenu)x.hidden=true});exportMenu.hidden=!exportMenu.hidden};if(S.agent!=="mark")tools.append(exportBtn,exportMenu);
   make("copy","Скопировать ответ",'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>');
   make("up","Полезный ответ",'<path d="M7 10v11H3V10z"/><path d="M7 10l5-7a2 2 0 0 1 2 2l-1 5h6a2 2 0 0 1 2 2l-1 7a2 2 0 0 1-2 2H7"/>');
   make("down","Неполезный ответ",'<path d="M7 14V3H3v11z"/><path d="M7 14l5 7a2 2 0 0 0 2-2l-1-5h6a2 2 0 0 0 2-2l-1-7a2 2 0 0 0-2-2H7"/>');
@@ -991,7 +991,7 @@ const attachmentOptions=[["Фото","Выбрать из галереи","#fImg
 function renderAttachments(){
   am.replaceChildren();
   $("#plus").style.display="";
-  attachmentOptions.filter(([name])=>S.agent!=="mark"||name!=="Файл").forEach(([n,d,s])=>{
+  attachmentOptions.filter(([name,d,selector])=>S.agent!=="mark"||selector!=="#fDoc").forEach(([n,d,s])=>{
     const b=document.createElement("button");b.className="ag";b.setAttribute("role","menuitem");
     const x=document.createElement("b");x.textContent=n;const y=document.createElement("span");y.textContent=d;
     b.append(x,y);b.onclick=()=>{am.classList.remove("open");$(s).click()};am.appendChild(b);
@@ -1104,12 +1104,12 @@ async function addFiles(fileList){
  }
  showAtt();if(added)toast("Добавлено файлов: "+added);
 }
-function pick(e){const files=e.target.files;e.target.value="";addFiles(files)}
+function pick(e){const files=e.target.files;e.target.value="";if(S.agent==="mark"&&e.target.id==="fDoc"){toast("Марк не работает с документами и файлами. Выбери Анну.");return}addFiles(files)}
 renderAttachments();
 ["#fImg","#fCam","#fDoc"].forEach(s=>$(s).addEventListener("change",pick));
 document.addEventListener("dragover",e=>{if(e.dataTransfer?.types?.includes("Files")){e.preventDefault();document.body.classList.add("file-drag")}});
 document.addEventListener("dragleave",e=>{if(e.relatedTarget===null)document.body.classList.remove("file-drag")});
-document.addEventListener("drop",e=>{if(e.dataTransfer?.files?.length){e.preventDefault();document.body.classList.remove("file-drag");addFiles(e.dataTransfer.files)}});
+document.addEventListener("drop",e=>{if(e.dataTransfer?.files?.length){e.preventDefault();document.body.classList.remove("file-drag");if(S.agent==="mark"&&Array.from(e.dataTransfer.files).some(file=>!file.type.startsWith("image/"))){toast("Марк не работает с документами и файлами. Выбери Анну.");return}addFiles(e.dataTransfer.files)}});
 
 /* голосовой ввод */
 let recognition=null,listening=false,voiceRequested=false,micBase="",restartTimer=null;
