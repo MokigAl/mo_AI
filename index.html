@@ -1014,7 +1014,7 @@ async function extractOfficeText(file,ext){
  }
  const mod=await loadOfficeZip(),JSZip=mod.default||mod,zip=await JSZip.loadAsync(await file.arrayBuffer());
  if(ext==="pptx"){
-  const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\\d+)/)[1]));
+  const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\d+)/)[1])-Number(b.match(/slide(\d+)/)[1]));
   const parts=[];
   for(const name of names){const xml=await zip.file(name).async("string");const text=xmlText(xml);if(text)parts.push(name.split("/").pop()+": "+text)}
   return parts.join("\n\n");
