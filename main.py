@@ -1280,6 +1280,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="moAI", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+app.mount("/react-ui", StaticFiles(directory=STATIC / "react-ui", check_dir=False), name="react-ui")
 
 
 class PostgresAdapter:
@@ -2020,6 +2021,12 @@ def public_config():
         "vapid_public_key": VAPID_PUBLIC_KEY if emergency_vapid_ready() else "",
         "supported_languages": sorted(SUPPORTED_LANGUAGE_CODES),
     }
+
+
+@app.get("/redesign")
+def react_redesign():
+    """Serve the separately built React interface without replacing the stable legacy entry point."""
+    return FileResponse(STATIC / "react-ui" / "index.html")
 
 
 @app.get("/privacy")
