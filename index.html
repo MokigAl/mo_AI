@@ -72,6 +72,22 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .answer-tools svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .answer-tools button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 @media(hover:hover){.answer-tools button:hover{color:var(--tx);opacity:1}.answer-tools button.selected:hover{color:var(--ac)}}
+/* Карточки поиска — единый стиль moAI */
+.sources-row{display:flex;flex-direction:column;gap:10px;width:100%;max-width:100%;margin:14px 0 4px;min-width:0}
+.sources-heading{font-size:11px;font-weight:800;letter-spacing:.045em;color:var(--mut);margin:2px 0 0}
+.src-card{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px 13px;border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);border-radius:14px;background:color-mix(in srgb,var(--bar) 66%,transparent);box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
+.src-card a{color:var(--ac);font-size:13px;font-weight:700;line-height:1.4;text-decoration:none;overflow-wrap:anywhere}
+.src-card a:active{opacity:.7}
+.src-domain{font-size:10px;color:var(--mut);overflow-wrap:anywhere}
+.src-card p{margin:0;color:color-mix(in srgb,var(--tx) 76%,var(--mut));font-size:11px;line-height:1.5}
+.sources-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;width:100%;min-width:0}
+.img-card{overflow:hidden;min-width:0;border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);border-radius:14px;background:color-mix(in srgb,var(--bar) 66%,transparent)}
+.img-card>a{display:block;aspect-ratio:4/3;background:var(--in);overflow:hidden}
+.img-card img{display:block;width:100%;height:100%;object-fit:cover}
+.img-meta{display:flex;flex-direction:column;gap:4px;padding:8px 9px;color:var(--mut);font-size:10px;line-height:1.4;overflow-wrap:anywhere}
+.img-meta b{color:var(--tx);font-size:11px;font-weight:700}
+@media(min-width:560px){.sources-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.src-card a{transition:none}}
 footer{padding:8px 12px 14px}
 .quick-actions{display:flex;gap:7px;overflow-x:auto;margin-top:12px;padding:2px 2px 9px;scrollbar-width:none}
 .quick-actions::-webkit-scrollbar{display:none}
