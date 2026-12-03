@@ -234,7 +234,7 @@ chatBottom.addEventListener("click",scrollChatToBottom);
 const fresh=()=>({id:null,title:"Новый чат",msgs:[],agent:S.agent});
 function updateChatContext(){const c=S.cur;$("#chat-context").textContent=(AG[S.agent]?.n||"moAI")+" · "+(c?.title||"Новый чат")}
 function toast(t){const e=$("#toast");e.textContent=t;e.classList.add("show");clearTimeout(tt);tt=setTimeout(()=>e.classList.remove("show"),2600)}
-const upd=()=>{send.classList.toggle("ready",!!(inp.value.trim()||att));renderInputPreview()};
+const upd=()=>{send.classList.toggle("ready",!!(inp.value.trim()||att.length));renderInputPreview()};
 function ratingKey(index){return "moai_rating:"+U.id+":"+(S.cur.id||"draft")+":"+index}
 function addAnswerTools(d,m,index){
   if(m.role!=="assistant"||!m.content)return;
@@ -390,7 +390,7 @@ async function go(){
     const r=await sb.functions.invoke("chat",{body:{messages:hist,agent:S.agent,character:S.char,images}});
     if(r.error||!r.data||!r.data.text)throw 0;text=r.data.text;
   }catch(e){c.msgs.splice(-2);render();inp.value=t;att=A;showAtt();toast("Не получилось получить ответ. Попробуй ещё раз.");busy=false;return}
-  a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
+  A.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||(A[0]&&A[0].name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent,pinned,archived,updated_at").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;c.pinned=!!r.data.pinned;c.archived=!!r.data.archived;c.updated_at=r.data.updated_at;S.chats.unshift(c);updateChatContext()}
     const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]);if(r2.error)throw 0;
@@ -535,7 +535,7 @@ const mic=$("#mic");
 const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
 let voiceLanguage="ru-RU";
 const voiceLangButton=$("#voice-lang");
-voiceLangButton.onclick=()=>{voiceLanguage=voiceLanguage==="ru-RU"?"en-US":"ru-RU";voiceLangButton.textContent=voiceLanguage==="ru-RU"?"RU":"EN";voiceLangButton.setAttribute("aria-label","Язык диктовки: "+(voiceLanguage==="ru-RU"?"русский":"английский"));if(recognition){const resume=voiceRequested;stopVoice();recognition.lang=voiceLanguage;if(resume){micBase=inp.value.trim();voiceRequested=true;try{recognition.start()}catch(e){voiceRequested=false}}}toast("Язык диктовки: "+(voiceLanguage==="ru-RU"?"русский":"английский"))};
+voiceLangButton.onclick=()=>{voiceLanguage=voiceLanguage==="ru-RU"?"en-US":"ru-RU";voiceLangButton.textContent=voiceLanguage==="ru-RU"?"RU":"EN";voiceLangButton.setAttribute("aria-label","Язык диктовки: "+(voiceLanguage==="ru-RU"?"русский":"английский"));if(recognition){const resume=voiceRequested;clearTimeout(restartTimer);recognition.lang=voiceLanguage;if(resume){micBase=inp.value.trim();try{recognition.stop()}catch(e){setMicState(false);voiceRequested=false}}}toast("Язык диктовки: "+(voiceLanguage==="ru-RU"?"русский":"английский"))};
 function normalizeSpokenNumbers(text){
   const units={"ноль":0,"один":1,"одна":1,"одно":1,"одну":1,"два":2,"две":2,"три":3,"четыре":4,"пять":5,"шесть":6,"семь":7,"восемь":8,"девять":9};
   const teens={"десять":10,"одиннадцать":11,"двенадцать":12,"тринадцать":13,"четырнадцать":14,"пятнадцать":15,"шестнадцать":16,"семнадцать":17,"восемнадцать":18,"девятнадцать":19};
