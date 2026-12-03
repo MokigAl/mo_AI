@@ -414,7 +414,6 @@ inp.addEventListener("scroll",renderInputPreview);
 inp.addEventListener("keydown",e=>{if(e.key==="Enter")go()});
 send.addEventListener("click",e=>{
  e.preventDefault();
- if(!U){toast("Войди в moAI, чтобы отправлять сообщения");return}
  if(busy){toast("Подожди, moAI ещё отвечает");return}
  if(!inp.value.trim()&&!att.length){inp.focus();toast("Напиши сообщение или добавь файл");return}
  go();
@@ -423,8 +422,21 @@ const b64=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.re
 async function optimizeImage(blob){try{const bitmap=await createImageBitmap(blob);const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));const canvas=document.createElement("canvas");canvas.width=Math.max(1,Math.round(bitmap.width*scale));canvas.height=Math.max(1,Math.round(bitmap.height*scale));const ctx=canvas.getContext("2d");ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);const out=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",.78));bitmap.close?.();return out||blob}catch(e){return blob}}
 async function go(){
   stopVoice();
-  const t=inp.value.trim();if((!t&&!att.length)||busy||!U)return;
-  const c=S.cur,A=att.slice();busy=true;inp.value="";att=[];showAtt();
+  const t=inp.value.trim();if((!t&&!att.length)||busy)return;
+  busy=true;
+  let session=null;
+  try{
+    const authResult=await sb.auth.getSession();
+    if(authResult.error)throw authResult.error;
+    session=authResult.data?.session||null;
+    if(!session?.access_token||!session.user?.id){
+      U=null;busy=false;toast("Сессия не найдена. Обнови страницу и войди снова.");return;
+    }
+    U=session.user;
+  }catch(authError){
+    busy=false;toast("Не удалось проверить вход: "+(authError.message||"ошибка авторизации"));return;
+  }
+  const c=S.cur,A=att.slice();inp.value="";att=[];showAtt();
   const shown=(A.length?"📎 "+A.map(x=>x.name).join(", ")+(t?"\n":""):"")+t,extra=A.filter(x=>x.text).map(x=>"Содержимое файла «"+x.name+"»:\n"+x.text).join("\n\n");
   c.msgs.push({role:"user",content:shown});
   const hist=c.msgs.map((m,i)=>({role:m.role,content:i===c.msgs.length-1?extra+(t||"Посмотри вложение и расскажи, что в нём."):m.content}));
@@ -434,7 +446,7 @@ async function go(){
   let text="",requestTimeout=null;
   try{
     for(const item of A.filter(x=>x.img)){const optimized=await optimizeImage(item.blob);payload.images.push({mimeType:optimized.type||"image/jpeg",data:await b64(optimized)});}
-    const sr=await sb.auth.getSession(),session=sr.data?.session;if(!session?.access_token)throw new Error("Сессия истекла. Войди в moAI заново.");
+    if(!session?.access_token)throw new Error("Сессия истекла. Обнови страницу и войди снова.");
     const requestController=new AbortController();requestTimeout=setTimeout(()=>requestController.abort(),65000);
     const response=await fetch(SB_URL+"/functions/v1/chat",{method:"POST",headers:{"Authorization":"Bearer "+session.access_token,"apikey":SB_KEY,"Content-Type":"application/json","Accept":"text/event-stream"},body:JSON.stringify(payload),signal:requestController.signal});
     if(!response.ok){const err=await response.json().catch(()=>({}));throw new Error(err.error||"Не удалось получить ответ (HTTP "+response.status+")")}
