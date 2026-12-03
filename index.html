@@ -213,6 +213,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 #forgot-password{margin-top:-7px}
 #panel .btn.danger{background:color-mix(in srgb,#ff4545 12%,var(--btn));color:#ff9b9b;border:1px solid color-mix(in srgb,#ff4545 16%,transparent)}
 @media(max-width:390px){.account-card{padding:17px;border-radius:19px}.account-actions{display:grid;grid-template-columns:1fr 1fr}.account-actions .btn{min-width:0;text-align:center}.account-actions .btn.main,.account-actions .btn.danger{grid-column:1/-1}}
+#amsg.success{color:#8bd6a7}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}}
 </style>
 </head>
@@ -459,7 +460,7 @@ function render(){
  chatEl.scrollTop=chatEl.scrollHeight;
 }
 /* вход и регистрация */
-const say=t=>{$("#amsg").textContent=t};
+const say=(t,success=false)=>{$("#amsg").textContent=t;$("#amsg").classList.toggle("success",!!success)};
 async function auth(kind){
   const email=$("#em").value.trim(),password=$("#pw").value;
   if(!email||password.length<6){say("Введи почту и пароль от 6 символов");return}
@@ -480,7 +481,7 @@ $("#forgot-password").onclick=async()=>{
  say("Отправляем письмо…");
  const {error}=await sb.auth.resetPasswordForEmail(email,{redirectTo:window.location.origin+window.location.pathname});
  if(error){say("Не удалось отправить письмо: "+error.message);return}
- say("Если аккаунт с этой почтой существует, письмо для восстановления уже отправлено.");
+ say("Если аккаунт с этой почтой существует, письмо для восстановления уже отправлено.",true);
 };
 $("#change-password-open").onclick=()=>{["current-password","new-password","confirm-password"].forEach(id=>$("#"+id).value="");$("#change-password-error").textContent="";openAccountModal("change-password-modal")};
 $("#change-password-cancel").onclick=()=>closeAccountModal("change-password-modal");
