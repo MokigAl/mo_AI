@@ -322,7 +322,7 @@ button:not(:disabled):active{transform:scale(.975)}
 <div id="am" role="menu" aria-label="Вложения"></div>
 <input type="file" id="fImg" accept="image/*" multiple hidden>
 <input type="file" id="fCam" accept="image/*" capture="environment" hidden>
-<input type="file" id="fDoc" accept=".txt,.md,.csv,.json,.pdf,text/*,application/pdf" multiple hidden>
+<input type="file" id="fDoc" accept=".txt,.md,.csv,.tsv,.json,.xml,.html,.htm,.rtf,.pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,text/*,application/pdf,application/rtf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.presentationml.presentation" multiple hidden>
 <div id="dr"><div id="panel">
   <div class="sub" id="acc"></div>
   <h2>Аккаунт</h2>
@@ -955,7 +955,7 @@ function drawAg(){ag.replaceChildren();Object.keys(AG).forEach(k=>{const left=co
 $("#study").onclick=e=>{e.stopPropagation();am.classList.remove("open");const o=!ag.classList.contains("open");drawAg();ag.classList.toggle("open",o);$("#study").setAttribute("aria-expanded",o)};
 document.addEventListener("click",e=>{if(!ag.contains(e.target)){ag.classList.remove("open");$("#study").setAttribute("aria-expanded","false")}if(!am.contains(e.target))am.classList.remove("open")});
 /* вложения */
-const attachmentOptions=[["Фото","Выбрать из галереи","#fImg"],["Камера","Сделать снимок","#fCam"],["Файл","Фото, PDF и текстовые документы","#fDoc"]];
+const attachmentOptions=[["Фото","Выбрать из галереи","#fImg"],["Камера","Сделать снимок","#fCam"],["Документы","PDF, Word, Excel, PowerPoint и другие","#fDoc"]];
 function renderAttachments(){
   am.replaceChildren();
   $("#plus").style.display="";
@@ -983,27 +983,92 @@ async function extractPdfText(file){
  for(let i=1;i<=Math.min(doc.numPages,80);i++){const page=await doc.getPage(i),content=await page.getTextContent();const line=content.items.map(x=>x.str||"").join(" ");if(line.trim())pages.push("Страница "+i+": "+line)}
  const result=pages.join("\n\n").slice(0,30000);if(!result.trim())throw new Error("PDF_NO_TEXT");return result;
 }
+let officeZipPromise=null, mammothPromise=null, xlsxPromise=null;
+async function loadOfficeZip(){
+ if(!officeZipPromise)officeZipPromise=import("https://cdn.jsdelivr.net/npm/jszip@3.10.1/+esm");
+ return officeZipPromise;
+}
+async function loadMammoth(){
+ if(!mammothPromise)mammothPromise=import("https://cdn.jsdelivr.net/npm/mammoth@1.9.0/+esm");
+ return mammothPromise;
+}
+async function loadXlsx(){
+ if(!xlsxPromise)xlsxPromise=import("https://cdn.jsdelivr.net/npm/xlsx@0.18.5/+esm");
+ return xlsxPromise;
+}
+function xmlText(xml){
+ const doc=new DOMParser().parseFromString(xml,"application/xml");
+ if(doc.querySelector("parsererror"))throw new Error("DOC_PARSE");
+ return Array.from(doc.getElementsByTagName("*")).filter(n=>/^(t|p|v)$/i.test(n.localName)).map(n=>n.textContent.trim()).filter(Boolean).join(" ");
+}
+async function extractOfficeText(file,ext){
+ if(ext==="docx"){
+  const mammoth=await loadMammoth(),api=mammoth.default||mammoth;
+  const result=await api.extractRawText({arrayBuffer:await file.arrayBuffer()});
+  return result.value||"";
+ }
+ if(ext==="xlsx"){
+  const mod=await loadXlsx(),XLSX=mod.default||mod;
+  const wb=XLSX.read(await file.arrayBuffer(),{type:"array"});
+  return wb.SheetNames.map(name=>"Лист: "+name+"\n"+XLSX.utils.sheet_to_csv(wb.Sheets[name])).join("\n\n");
+ }
+ const mod=await loadOfficeZip(),JSZip=mod.default||mod,zip=await JSZip.loadAsync(await file.arrayBuffer());
+ if(ext==="pptx"){
+  const names=Object.keys(zip.files).filter(n=>/^ppt\/slides\/slide\\d+\.xml$/.test(n)).sort((a,b)=>Number(a.match(/slide(\\d+)/)[1])-Number(b.match(/slide(\\d+)/)[1]));
+  const parts=[];
+  for(const name of names){const xml=await zip.file(name).async("string");const text=xmlText(xml);if(text)parts.push(name.split("/").pop()+": "+text)}
+  return parts.join("\n\n");
+ }
+ const content=zip.file("content.xml");
+ if(!content)throw new Error("DOC_PARSE");
+ const xml=await content.async("string");
+ if(ext==="ods"){
+  const doc=new DOMParser().parseFromString(xml,"application/xml");
+  const rows=Array.from(doc.getElementsByTagNameNS("*","table-row"));
+  return rows.map(row=>Array.from(row.getElementsByTagNameNS("*","table-cell")).map(cell=>Array.from(cell.getElementsByTagNameNS("*","p")).map(p=>p.textContent.trim()).join(" ")).join("\t")).filter(Boolean).join("\n");
+ }
+ return xmlText(xml);
+}
+async function extractDocumentText(file){
+ const name=file.name||"Документ",ext=(name.split(".").pop()||"").toLowerCase();
+ if(ext==="pdf")return await extractPdfText(file);
+ if(["docx","xlsx","pptx","odt","ods","odp"].includes(ext))return await extractOfficeText(file,ext);
+ if(ext==="doc")throw new Error("DOC_LEGACY");
+ if(ext==="rtf"){
+  const raw=await file.text();
+  return raw.replace(/\\'[0-9a-f]{2}/gi," ").replace(/\\u-?\\d+\\??/g," ").replace(/\\[a-z]+-?\\d* ?/gi," ").replace(/[{}]/g," ").replace(/\\\\/g,"\\").replace(/\\s+/g," ").trim();
+ }
+ if(["html","htm","xml"].includes(ext)){
+  const raw=await file.text(),doc=new DOMParser().parseFromString(raw,ext==="xml"?"application/xml":"text/html");
+  return (doc.body?.textContent||doc.documentElement?.textContent||"").replace(/\\s+/g," ").trim();
+ }
+ return await file.text();
+}
 async function addFiles(fileList){
  const files=Array.from(fileList||[]);if(!files.length)return;
  let added=0;
+ const documentExts=["txt","md","csv","tsv","json","xml","html","htm","rtf","pdf","docx","xlsx","pptx","odt","ods","odp"];
  for(const f of files){
   if(att.length>=5){toast("Можно прикрепить не больше 5 файлов");break}
-  const isImage=f.type.startsWith("image/"),isPdf=f.type==="application/pdf"||f.name.toLowerCase().endsWith(".pdf");
+  const isImage=f.type.startsWith("image/"),ext=(f.name.split(".").pop()||"").toLowerCase();
   if(S.agent==="mark"&&!isImage){toast("Марк принимает только изображения");continue}
   if(isImage){
    if(att.filter(x=>x.img).length>=3){toast("Можно прикрепить не больше 3 изображений за раз");continue}
    if(f.size>8e6){toast("Изображение больше 8 МБ: "+f.name);continue}
    att.push({name:f.name||"Фото",blob:f,img:true});added++;continue;
   }
-  if(isPdf){
-   if(f.size>10e6){toast("PDF больше 10 МБ: "+f.name);continue}
-   try{toast("Читаю PDF: "+f.name);const content=await extractPdfText(f);att.push({name:f.name,text:content,pdf:true});added++}
-   catch(err){toast(err.message==="PDF_NO_TEXT"?"В PDF нет текстового слоя. Сканированные PDF пока не распознаются.":"Не удалось прочитать PDF: "+f.name)}
-   continue;
+  if(!documentExts.includes(ext)){toast("Формат пока не поддерживается: "+f.name);continue}
+  if(ext==="doc"){toast("Старый формат .doc не поддерживается. Сохрани документ как .docx.");continue}
+  if(f.size>15e6){toast("Документ больше 15 МБ: "+f.name);continue}
+  try{
+   toast("Читаю документ: "+f.name);
+   const content=(await extractDocumentText(f)).slice(0,30000);
+   if(!content.trim())throw new Error("DOC_EMPTY");
+   att.push({name:f.name,text:content,document:true,format:ext});added++;
+  }catch(err){
+   const msg=err.message==="DOC_LEGACY"?"Сохрани старый Word-файл в формате .docx.":err.message==="DOC_EMPTY"?"В документе не найден текст. Возможно, это скан или пустой файл.":err.message==="DOC_PARSE"?"Не удалось разобрать структуру документа.":"Не удалось прочитать документ.";
+   toast(msg+" "+f.name);
   }
-  if(f.size>1e6){toast("Текстовый файл больше 1 МБ: "+f.name);continue}
-  try{const content=(await f.text()).slice(0,30000);att.push({name:f.name,text:content});added++}
-  catch(e){toast("Не удалось прочитать файл: "+f.name)}
  }
  showAtt();if(added)toast("Добавлено файлов: "+added);
 }
