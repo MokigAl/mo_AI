@@ -63,6 +63,18 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .answer-tools button:focus-visible{outline:2px solid var(--ac);outline-offset:1px}
 @media(hover:hover){.answer-tools button:hover{color:var(--tx);opacity:1}.answer-tools button.selected:hover{color:var(--ac)}}
 footer{padding:8px 12px 14px}
+.quick-actions{display:flex;gap:7px;overflow-x:auto;padding:2px 2px 9px;scrollbar-width:none}
+.quick-actions::-webkit-scrollbar{display:none}
+.quick-action{flex:none;padding:8px 12px;border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);border-radius:999px;background:color-mix(in srgb,var(--bar) 78%,transparent);color:var(--tx);font-size:12px;font-weight:700;white-space:nowrap}
+.quick-action:active{background:var(--btn);border-color:color-mix(in srgb,var(--ac) 32%,transparent)}
+.user-tools{display:flex;justify-content:flex-end;margin-top:5px}
+.user-tools button{padding:5px 9px;border-radius:9px;background:color-mix(in srgb,var(--in) 65%,transparent);color:var(--mut);font-size:11px}
+.user-edit{width:min(88vw,420px);display:flex;flex-direction:column;gap:8px}
+.user-edit textarea{min-height:74px;background:var(--in);border:1px solid color-mix(in srgb,var(--tx) 10%,transparent);border-radius:13px;color:var(--tx);font:inherit;font-size:14px}
+.user-edit-actions{display:flex;justify-content:flex-end;gap:7px}
+.user-edit-actions button{padding:7px 11px;border-radius:9px;background:var(--in);font-size:12px}
+.user-edit-actions .save{background:var(--tx);color:var(--bg);font-weight:800}
+
 #study{width:52px;height:52px;margin-bottom:10px}
 #mic.on{background:var(--ac);box-shadow:0 0 0 4px rgba(10,132,255,.2)}
 #mic:disabled{opacity:.5;cursor:default}
@@ -180,6 +192,12 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
     <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11.5V16c0 1.5 2.7 3 6 3s6-1.5 6-3v-4.5"/><path d="M22 9v6"/></svg>
   </button>
   <div id="att"></div>
+  <div class="quick-actions" id="quick-actions">
+    <button type="button" class="quick-action" data-quick="summary">Суммаризируй</button>
+    <button type="button" class="quick-action" data-quick="simple">Объясни проще</button>
+    <button type="button" class="quick-action" data-quick="continue">Продолжи</button>
+    <button type="button" class="quick-action" data-quick="translate">Переведи</button>
+  </div>
   <div class="bar">
     <button class="sm" id="plus" aria-label="Добавить"><svg width="22" height="22" viewBox="0 0 24 24" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M12 4v16M4 12h16"/></svg></button>
     <div id="input-wrap"><div id="input-preview" aria-hidden="true"></div><input id="inp" placeholder="Спросить moAI" autocomplete="off" enterkeyhint="send" aria-label="Сообщение"></div>
@@ -210,18 +228,12 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   </div>
   <div id="chat-search-meta" class="chat-search-meta" aria-live="polite"></div>
   <div class="list" id="list"></div>
-  <h2>Память агентов</h2>
+  <h2>Общая память moAI</h2>
   <div id="memory-box">
-    <div class="chips" id="memory-agents">
-      <button class="btn active" data-memory-agent="anna">Анна</button>
-      <button class="btn" data-memory-agent="mark">Марк</button>
-    </div>
-    <textarea id="memory-text" placeholder="Здесь появятся важные факты, которые агент запомнил о пользователе."></textarea>
+    <div class="sub">Одно досье для Анны и Марка. Добавляй, исправляй и удаляй факты — изменения сохранятся для обоих агентов.</div>
+    <textarea id="memory-text" placeholder="Здесь хранятся важные факты о пользователе. Ты можешь редактировать их вручную."></textarea>
     <div id="memory-meta">Память обновляется автоматически после диалогов</div>
-    <div class="memory-actions">
-      <button class="btn main" id="memory-save">Сохранить</button>
-      <button class="btn" id="memory-clear">Очистить</button>
-    </div>
+    <div class="memory-actions"><button class="btn main" id="memory-save">Сохранить</button><button class="btn" id="memory-clear">Очистить</button></div>
   </div>
   <h2>Характер moAI</h2>
   <textarea id="char" placeholder="Опиши, как moAI должен общаться: тон, стиль, роль"></textarea>
@@ -234,7 +246,7 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
 const SB_URL="https://ovnmvqzjrhlwbcclkugh.supabase.co",SB_KEY="sb_publishable_tXsZ5FTFPOKaiWPLCSL8Lw_KsnoljiU";
 const sb=supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true,storage:window.localStorage}}),$=s=>document.querySelector(s);
 const AG={anna:{n:"Анна",d:"Сильный агент для сложных задач"},mark:{n:"Марк",d:"Для повседневных задач"}};
-let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="anna",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null;
+let U=null,S={chats:[],cur:null,char:"",agent:"anna"},busy=false,att=[],tt,memoryAgent="shared",allChatsVisible=false,archivedVisible=false,chatSearchText="",renameTarget=null;
 const chatEl=$("#chat"),inp=$("#inp"),send=$("#send"),dr=$("#dr"),ag=$("#ag"),am=$("#am"),chatBottom=$("#chat-bottom");
 function updateChatBottom(){const distance=chatEl.scrollHeight-chatEl.scrollTop-chatEl.clientHeight;chatBottom.classList.toggle("visible",chatEl.scrollHeight>chatEl.clientHeight+40&&distance>100)}
 function scrollChatToBottom(){chatEl.scrollTo({top:chatEl.scrollHeight,behavior:window.matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"})}
@@ -343,12 +355,29 @@ function renderInputPreview(){
   const preview=$("#input-preview"),value=inp.value;preview.replaceChildren();appendLinkedText(value,preview,true);
   preview.style.transform="translateX("+(-inp.scrollLeft)+"px)";
 }
-function bubble(m,index){
-  const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");
-  if(m.role==="assistant")formatAnswer(m.content,d);else appendLinkedText(m.content,d,false);
-  addAnswerTools(d,m,index);chatEl.appendChild(d);
+function addUserTools(d,m,index){
+ if(m.role!=="user"||!m.content)return;
+ const tools=document.createElement("div");tools.className="user-tools";
+ const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";edit.onclick=()=>editUserMessage(index,m);tools.appendChild(edit);d.appendChild(tools);
 }
-function render(){updateChatContext();chatEl.replaceChildren();S.cur.msgs.forEach((m,i)=>bubble(m,i));chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom()}
+function editUserMessage(index,m){
+ if(busy||!S.cur)return;
+ const d=chatEl.children[index],editor=document.createElement("div");editor.className="user-edit";
+ const area=document.createElement("textarea");area.value=m.content;
+ const actions=document.createElement("div");actions.className="user-edit-actions";
+ const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>render();
+ const save=document.createElement("button");save.type="button";save.className="save";save.textContent="Сохранить и повторить";
+ save.onclick=async()=>{const value=area.value.trim();if(!value){toast("Сообщение не может быть пустым");return}save.disabled=true;
+  if(S.cur.id&&m.id){const {error}=await sb.from("messages").delete().eq("chat_id",S.cur.id).gte("id",m.id);if(error){save.disabled=false;toast("Не удалось обновить историю");return}}
+  S.cur.msgs.splice(index);inp.value=value;upd();await go();
+ };
+ actions.append(cancel,save);editor.append(area,actions);d.replaceChildren(editor);area.focus();
+}
+function bubble(m,index){
+ const d=document.createElement("div");d.className="m "+(m.role==="user"?"u":"a");
+ if(m.role==="assistant")formatAnswer(m.content,d);else{appendLinkedText(m.content,d,false);addUserTools(d,m,index)}
+ addAnswerTools(d,m,index);chatEl.appendChild(d);
+}
 /* вход и регистрация */
 const say=t=>{$("#amsg").textContent=t};
 async function auth(kind){
@@ -402,11 +431,16 @@ async function go(){
   A.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));a.content=text;node.replaceChildren();formatAnswer(text,node);addAnswerTools(node,a,c.msgs.length-1);chatEl.scrollTop=chatEl.scrollHeight;updateChatBottom();
   try{
     if(!c.id){const r=await sb.from("chats").insert({title:(t||(A[0]&&A[0].name)||"Новый чат").slice(0,40),agent:S.agent}).select("id,title,agent,pinned,archived,updated_at").single();if(r.error)throw 0;c.id=r.data.id;c.title=r.data.title;c.agent=r.data.agent;c.pinned=!!r.data.pinned;c.archived=!!r.data.archived;c.updated_at=r.data.updated_at;S.chats.unshift(c);updateChatContext()}
-    const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]);if(r2.error)throw 0;
+    const r2=await sb.from("messages").insert([{chat_id:c.id,role:"user",content:shown},{chat_id:c.id,role:"assistant",content:text}]).select("id,role");if(r2.error)throw 0;if(r2.data?.length===2){c.msgs[c.msgs.length-2].id=r2.data[0].id;c.msgs[c.msgs.length-1].id=r2.data[1].id;}
     const stamp=new Date().toISOString();const meta=await sb.from("chats").update({updated_at:stamp}).eq("id",c.id);if(meta.error)throw meta.error;c.updated_at=stamp;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));
   }catch(e){toast("Ответ получен, но чат не сохранился")}
   busy=false;renderList();
 }
+document.querySelectorAll("[data-quick]").forEach(button=>button.onclick=()=>{
+ if(busy)return;if(!S.cur?.msgs?.length){toast("Сначала начни диалог");return}
+ const prompts={summary:"Суммаризируй наш диалог: выдели главные выводы и важные детали.",simple:"Объясни свой последний ответ проще, понятными словами и на примере.",continue:"Продолжи с того места, где остановился, не повторяя уже сказанное.",translate:"Переведи свой последний ответ на английский, сохранив смысл и структуру."};
+ inp.value=prompts[button.dataset.quick]||"";upd();go();
+});
 /* меню */
 function renderList(){
  const l=$("#list");l.replaceChildren();const q=chatSearchText.trim().toLocaleLowerCase("ru-RU"),matches=c=>!q||c.title.toLocaleLowerCase("ru-RU").includes(q);
@@ -434,8 +468,8 @@ function renderList(){
  if(q&&!active.length&&!archived.length){const empty=document.createElement("div");empty.className="sub";empty.textContent="Чаты не найдены";l.appendChild(empty)}
 }
 async function changeChatField(c,field,value){const {error}=await sb.from("chats").update({[field]:value}).eq("id",c.id);if(error){toast("Не удалось изменить чат");return}c[field]=value;if(field==="archived"&&value)archivedVisible=false;S.chats.sort((a,b)=>new Date(b.updated_at||0)-new Date(a.updated_at||0));renderList();toast(field==="pinned"?(value?"Чат закреплён":"Чат откреплён"):(value?"Чат перемещён в архив":"Чат возвращён из архива"))}
-async function openChat(c){dr.classList.remove("open");if(c.msgs===null){const r=await sb.from("messages").select("role,content").eq("chat_id",c.id).order("id");c.msgs=r.data||[]}S.cur=c;S.agent=c.agent||"anna";allChatsVisible=false;saveProfile();drawAg();renderAttachments();render();renderList()}
-$("#menu").onclick=()=>{$("#char").value=S.char;allChatsVisible=false;renderList();dr.classList.add("open");loadMemory(S.agent)};
+async function openChat(c){dr.classList.remove("open");if(c.msgs===null){const r=await sb.from("messages").select("id,role,content").eq("chat_id",c.id).order("id");c.msgs=r.data||[]}S.cur=c;S.agent=c.agent||"anna";allChatsVisible=false;saveProfile();drawAg();renderAttachments();render();renderList()}
+$("#menu").onclick=()=>{$("#char").value=S.char;allChatsVisible=false;renderList();dr.classList.add("open");loadMemory()};
 function showRename(c){renameTarget=c;$("#rename-input").value=c.title;$("#rename-modal").classList.add("open");$("#rename-modal").setAttribute("aria-hidden","false");setTimeout(()=>{$("#rename-input").focus();$("#rename-input").select()},0)}
 function closeRename(){renameTarget=null;$("#rename-modal").classList.remove("open");$("#rename-modal").setAttribute("aria-hidden","true")}
 $("#rename-cancel").onclick=closeRename;
@@ -446,32 +480,21 @@ $("#rename-input").addEventListener("keydown",e=>{if(e.key==="Enter")$("#rename-
  function updateChatSearch(){const q=chatSearch.value.trim(),low=q.toLocaleLowerCase("ru-RU");chatSearchClear.hidden=!q;chatSearchMeta.textContent=q?(()=>{const n=S.chats.filter(c=>c.title.toLocaleLowerCase("ru-RU").includes(low)).length;return n+" "+(n===1?"чат найден":n>=2&&n<=4?"чата найдено":"чатов найдено")})():"";chatSearchText=chatSearch.value;renderList()}
  chatSearch.addEventListener("input",updateChatSearch);
  chatSearchClear.onclick=()=>{chatSearch.value="";updateChatSearch();chatSearch.focus()};
-async function loadMemory(agent){
-  memoryAgent=agent;
-  document.querySelectorAll("[data-memory-agent]").forEach(b=>b.classList.toggle("active",b.dataset.memoryAgent===agent));
-  const field=$("#memory-text"),meta=$("#memory-meta");
-  field.value="";field.disabled=true;meta.textContent="Загружаем память…";
-  const {data,error}=await sb.from("agent_memories").select("content,updated_at").eq("agent",agent).eq("user_id",U.id).maybeSingle();
-  if(memoryAgent!==agent)return;
-  field.disabled=false;
-  if(error){meta.textContent="Не удалось загрузить память";toast("Ошибка загрузки памяти");return}
-  field.value=data?.content||"";
-  meta.textContent=data?.updated_at?"Обновлено: "+new Date(data.updated_at).toLocaleString("ru-RU"):"Пока нет сохранённых воспоминаний";
+async function loadMemory(){
+ memoryAgent="shared";const field=$("#memory-text"),meta=$("#memory-meta");field.value="";field.disabled=true;meta.textContent="Загружаем общую память…";
+ const {data,error}=await sb.from("agent_memories").select("content,updated_at").eq("agent","shared").eq("user_id",U.id).maybeSingle();
+ field.disabled=false;if(error){meta.textContent="Не удалось загрузить память";toast("Ошибка загрузки памяти");return}
+ field.value=data?.content||"";meta.textContent=data?.updated_at?"Обновлено: "+new Date(data.updated_at).toLocaleString("ru-RU"):"Пока нет сохранённых воспоминаний";
 }
-document.querySelectorAll("[data-memory-agent]").forEach(b=>b.onclick=()=>loadMemory(b.dataset.memoryAgent));
 $("#memory-save").onclick=async()=>{
-  const content=$("#memory-text").value.trim();
-  if(content.length>6000){toast("Память не должна превышать 6000 символов");return}
-  const {error}=await sb.from("agent_memories").upsert({user_id:U.id,agent:memoryAgent,content,updated_at:new Date().toISOString()},{onConflict:"user_id,agent"});
-  if(error){toast("Не удалось сохранить память");return}
-  $("#memory-meta").textContent="Сохранено только для агента "+AG[memoryAgent].n;
-  toast("Память сохранена");
+ const content=$("#memory-text").value.trim();if(content.length>6000){toast("Память не должна превышать 6000 символов");return}
+ const {error}=await sb.from("agent_memories").upsert({user_id:U.id,agent:"shared",content,updated_at:new Date().toISOString()},{onConflict:"user_id,agent"});
+ if(error){toast("Не удалось сохранить память");return}$("#memory-meta").textContent="Общая память сохранена для Анны и Марка";toast("Общая память сохранена");
 };
 $("#memory-clear").onclick=async()=>{
-  if(!confirm("Удалить всю память агента "+AG[memoryAgent].n+"?"))return;
-  const {error}=await sb.from("agent_memories").delete().eq("user_id",U.id).eq("agent",memoryAgent);
-  if(error){toast("Не удалось удалить память");return}
-  $("#memory-text").value="";$("#memory-meta").textContent="Память очищена";toast("Память удалена");
+ if(!confirm("Удалить общую память? Анна и Марк перестанут использовать сохранённые факты."))return;
+ const {error}=await sb.from("agent_memories").delete().eq("user_id",U.id).eq("agent","shared");
+ if(error){toast("Не удалось удалить память");return}$("#memory-text").value="";$("#memory-meta").textContent="Общая память очищена";toast("Общая память удалена");
 };
 dr.onclick=e=>{if(e.target===dr)dr.classList.remove("open")};
 $("#new").onclick=()=>{S.cur=fresh();allChatsVisible=false;archivedVisible=false;inp.value="";att.forEach(x=>x.previewUrl&&URL.revokeObjectURL(x.previewUrl));att=[];showAtt();render();renderList();dr.classList.remove("open")};
