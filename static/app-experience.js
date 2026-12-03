@@ -189,10 +189,10 @@ const Router={
     const allowed=['chat','history','memory','settings','profile'];if(!allowed.includes(view))view='chat';
     $('settingsOverlay')?.classList.add('hidden');$('profileOverlay')?.classList.add('hidden');$('memoryOverlay')?.classList.add('hidden');$('memoryEditOverlay')?.classList.add('hidden');
     $('agentMenu')?.classList.add('hidden');$('mediaMenu')?.classList.add('hidden');$('agentBadge')?.setAttribute('aria-expanded','false');$('photoAttachBtn')?.setAttribute('aria-expanded','false');
-    if(view==='settings'){this.current='settings';if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
+    if(view==='settings'){this.current='settings';if(typeof window.openFullSettings==='function')window.openFullSettings();else if(typeof window.openSettings==='function')window.openSettings();this.setActive('settings');return}
     if(view==='profile'){this.current='profile';if(typeof window.openProfile==='function')window.openProfile();this.setActive('profile');return}
     if(view==='memory'){this.current='memory';if(typeof window.showMemory==='function')window.showMemory();this.setActive('settings');return}
-    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('chat');return}
+    if(view==='history'){this.current='history';if(typeof window.toggleHistory==='function')window.toggleHistory(true);this.setActive('archive');return}
     this.current='chat';if(typeof window.toggleHistory==='function')window.toggleHistory(false);
     $('messages')?.classList.remove('experience-hidden');$('chatForm')?.classList.remove('experience-hidden');$('imagePreview')?.classList.remove('experience-hidden');
     this.setActive('chat');
