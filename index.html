@@ -502,7 +502,15 @@ pushBtn.addEventListener("click",async()=>{
       const place=geoEnabled?geoContext.split(",").map(x=>x.trim()):[];
       const {error}=await sb.from("push_subscriptions").upsert({user_id:U.id,endpoint:value.endpoint,p256dh:keys.p256dh,auth:keys.auth,city:place[0]||null,region:place[1]||null,mchs_enabled:mchsEnabled,lat:null,lon:null,updated_at:new Date().toISOString()},{onConflict:"endpoint"});
       if(error){await subscription.unsubscribe();throw error}
-      pushEnabled=true;toast("Push-подписка сохранена на этом устройстве");
+      pushEnabled=true;
+      const {data:sessionData}=await sb.auth.getSession();
+      if(sessionData?.session?.access_token){
+        const testResponse=await fetch(SB_URL+"/functions/v1/push-test",{method:"POST",headers:{apikey:SB_KEY,Authorization:"Bearer "+sessionData.session.access_token,"Content-Type":"application/json"}});
+        const testResult=await testResponse.json().catch(()=>({}));
+        if(testResponse.ok&&testResult.ok)toast("Push включён. Тестовое уведомление отправлено.");
+        else if(testResponse.status===503)toast("Подписка сохранена. Осталось настроить VAPID-секреты в Supabase.");
+        else toast("Подписка сохранена, но тестовое уведомление пока не отправлено.");
+      }else toast("Push-подписка сохранена на этом устройстве");
     }
   }catch(error){toast(error.message||"Не удалось изменить push-подписку")}
   finally{pushBtn.disabled=false;renderPushState()}
@@ -1343,56 +1351,3 @@ function setMicState(on){
   mic.title=on?"Остановить запись":"Голосовой ввод";
 }
 function stopVoice(){
-  voiceRequested=false;clearTimeout(restartTimer);
-  if(recognition){try{recognition.stop()}catch(e){}}
-  setMicState(false);
-}
-if(SpeechRecognition){
-  recognition=new SpeechRecognition();
-  recognition.lang=voiceLanguage;recognition.continuous=true;recognition.interimResults=true;recognition.maxAlternatives=3;
-  recognition.onstart=()=>{setMicState(true);toast(voiceLanguage==="ru-RU"?"Слушаю… Говори по-русски":"Listening… Speak in English")};
-  recognition.onresult=e=>{
-    let finalText="",interimText="";
-    for(let i=0;i<e.results.length;i++){
-      const result=e.results[i],part=result[0].transcript;
-      if(result.isFinal)finalText+=part+" ";else interimText+=part;
-    }
-    const spoken=normalizeSpokenNumbers((finalText+interimText).trim());
-    inp.value=[micBase,spoken].filter(Boolean).join(micBase&&spoken?" ":"");
-    upd();
-  };
-  recognition.onerror=e=>{
-    if(e.error==="not-allowed"||e.error==="service-not-allowed"||e.error==="audio-capture"||e.error==="network"){
-      voiceRequested=false;setMicState(false);
-      const messages={"not-allowed":"Разреши доступ к микрофону в настройках браузера.","service-not-allowed":"Голосовой ввод заблокирован браузером.","audio-capture":"Микрофон не найден.","network":"Проблема с интернетом при распознавании."};
-      toast(messages[e.error]||"Не удалось распознать речь.");
-    }
-  };
-  recognition.onend=()=>{
-    if(voiceRequested){
-      micBase=inp.value.trim();
-      clearTimeout(restartTimer);
-      restartTimer=setTimeout(()=>{if(voiceRequested){try{recognition.start()}catch(e){setMicState(false)}}},300);
-    }else setMicState(false);
-  };
-  mic.onclick=()=>{
-    if(voiceRequested){stopVoice();return}
-    if(!window.isSecureContext){toast("Голосовой ввод работает только на защищённом HTTPS-сайте.");return}
-    micBase=inp.value.trim();recognition.lang=voiceLanguage;voiceRequested=true;
-    try{recognition.start()}catch(e){voiceRequested=false;toast("Не удалось запустить микрофон. Попробуй ещё раз.")}
-  };
-}else{
-  mic.onclick=()=>toast("Этот браузер не поддерживает голосовой ввод. Открой moAI в Safari или Chrome и проверь обновления браузера.");
-}
-
-/* кнопка «Новый чат» в шапке */
-(function(){
-const st=document.createElement("style");st.textContent="#new-chat-top{width:44px;height:44px;margin-left:auto}";document.head.appendChild(st);
-const b=document.createElement("button");b.type="button";b.className="round";b.id="new-chat-top";
-b.setAttribute("aria-label","Новый чат");b.title="Новый чат";
-b.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h5.5"/><path d="M4.5 8.5l7.5 5 3-2"/><circle cx="18" cy="6" r="3.6"/><path d="M18 4.4v3.2M16.4 6h3.2"/></svg>';
-b.onclick=()=>$("#new").click();
-document.querySelector("header").appendChild(b);
-})();</script>
-</body>
-</html>
