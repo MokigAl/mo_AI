@@ -106,9 +106,15 @@ body.file-drag:after{content:"Перетащи файлы сюда";position:fix
 .btn{background:var(--btn);padding:12px 14px;border-radius:14px;text-align:left;font-size:15px}
 .btn.main{background:#fff;color:#111;font-weight:800;text-align:center}
 .list{display:flex;flex-direction:column;gap:6px}
-.chat-search{width:100%;height:42px;padding:0 13px;border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);border-radius:13px;background:var(--in);color:var(--tx);font:inherit;font-size:14px;outline:none}
-.chat-search::placeholder{color:var(--mut)}
-.chat-search:focus{border-color:color-mix(in srgb,var(--ac) 55%,transparent)}
+.chat-search-wrap{height:46px;display:flex;align-items:center;gap:9px;padding:0 10px 0 13px;border:1px solid color-mix(in srgb,var(--tx) 8%,transparent);border-radius:15px;background:var(--in);transition:border-color .18s ease,box-shadow .18s ease}
+.chat-search-wrap:focus-within{border-color:color-mix(in srgb,var(--ac) 48%,transparent);box-shadow:0 0 0 3px color-mix(in srgb,var(--ac) 9%,transparent)}
+.chat-search-icon{width:17px;height:17px;flex:none;color:var(--mut);opacity:.8}
+.chat-search{width:100%;height:100%;min-width:0;padding:0;border:0!important;background:transparent!important;color:var(--tx);font:inherit;font-size:13px;outline:none!important;box-shadow:none!important;-webkit-appearance:none;appearance:none}
+.chat-search::placeholder{color:var(--mut);opacity:.85}
+.chat-search::-webkit-search-cancel-button{-webkit-appearance:none;appearance:none}
+.chat-search-clear{width:25px;height:25px;flex:none;display:grid;place-items:center;border-radius:8px;background:color-mix(in srgb,var(--tx) 7%,transparent);color:var(--mut);font-size:17px;line-height:1}
+.chat-search-clear[hidden]{display:none}
+.chat-search-meta{min-height:14px;padding:0 4px;color:var(--mut);font-size:11px;letter-spacing:.01em}
 .list-group{display:flex;flex-direction:column;gap:4px}
 .chat-row{position:relative;display:flex;align-items:center;gap:4px;min-width:0;border-radius:13px}
 .chat-open{flex:1;min-width:0;background:transparent;padding:10px;text-align:left;font-size:14px;border-radius:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
@@ -197,7 +203,12 @@ textarea{width:100%;min-height:96px;background:var(--in);color:var(--tx);border:
   <div class="sub" id="acc"></div>
   <button class="btn main" id="new">Новый чат</button>
   <h2>Чаты</h2>
-  <input id="chat-search" class="chat-search" type="search" placeholder="Поиск по чатам" autocomplete="off" aria-label="Поиск по чатам">
+  <div class="chat-search-wrap">
+    <svg class="chat-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.2 4.2"></path></svg>
+    <input id="chat-search" class="chat-search" type="search" placeholder="Найти чат..." autocomplete="off" aria-label="Поиск по чатам">
+    <button id="chat-search-clear" class="chat-search-clear" type="button" aria-label="Очистить поиск" hidden>×</button>
+  </div>
+  <div id="chat-search-meta" class="chat-search-meta" aria-live="polite"></div>
   <div class="list" id="list"></div>
   <h2>Память агентов</h2>
   <div id="memory-box">
@@ -415,8 +426,8 @@ function renderList(){
  };
  const group=(title,items,emptyText)=>{const section=document.createElement("section");section.className="list-group";const heading=document.createElement("div");heading.className="list-group-title";heading.textContent=title;section.appendChild(heading);if(!items.length){const empty=document.createElement("div");empty.className="sub";empty.textContent=emptyText;section.appendChild(empty)}items.forEach(c=>section.appendChild(makeRow(c)));l.appendChild(section)};
  const active=S.chats.filter(c=>!c.archived&&matches(c));
- ["anna","mark"].forEach(agent=>{const chats=active.filter(c=>(c.agent||"anna")===agent),pinned=chats.filter(c=>c.pinned),ordinary=chats.filter(c=>!c.pinned),recent=ordinary.slice(0,5);if(S.cur?.id&&S.cur.agent===agent&&!recent.includes(S.cur)&&!S.cur.archived&&!S.cur.pinned)recent.push(S.cur);const visible=q||allChatsVisible?ordinary:recent;if(pinned.length)group(AG[agent].n.toLocaleUpperCase("ru-RU")+" · ЗАКРЕПЛЁННЫЕ",pinned,"");group(AG[agent].n.toLocaleUpperCase("ru-RU"),visible,chats.length?"Нет совпадений":"Пока нет чатов")});
- const hidden=active.filter(c=>!c.pinned).length-["anna","mark"].reduce((n,a)=>{const z=active.filter(c=>(c.agent||"anna")===a&&!c.pinned);return n+(q||allChatsVisible?z.length:Math.min(5,z.length))},0);
+ ["anna","mark"].forEach(agent=>{const chats=active.filter(c=>(c.agent||"anna")===agent),pinned=chats.filter(c=>c.pinned),ordinary=chats.filter(c=>!c.pinned),recent=ordinary.slice(0,3);if(S.cur?.id&&S.cur.agent===agent&&!recent.includes(S.cur)&&!S.cur.archived&&!S.cur.pinned)recent.push(S.cur);const visible=q||allChatsVisible?ordinary:recent;if(pinned.length)group(AG[agent].n.toLocaleUpperCase("ru-RU")+" · ЗАКРЕПЛЁННЫЕ",pinned,"");group(AG[agent].n.toLocaleUpperCase("ru-RU"),visible,chats.length?"Нет совпадений":"Пока нет чатов")});
+ const hidden=active.filter(c=>!c.pinned).length-["anna","mark"].reduce((n,a)=>{const z=active.filter(c=>(c.agent||"anna")===a&&!c.pinned);return n+(q||allChatsVisible?z.length:Math.min(3,z.length))},0);
  if(!q&&(hidden>0||allChatsVisible)){const b=document.createElement("button");b.type="button";b.className="list-more";b.textContent=allChatsVisible?"Свернуть список":"Показать все чаты";b.setAttribute("aria-expanded",String(allChatsVisible));b.onclick=()=>{allChatsVisible=!allChatsVisible;renderList()};l.appendChild(b)}
  const archived=S.chats.filter(c=>c.archived&&matches(c));
  if(archived.length||archivedVisible){const b=document.createElement("button");b.type="button";b.className="list-more archive-toggle";b.textContent=(archivedVisible?"Скрыть архив":"Архив")+" · "+S.chats.filter(c=>c.archived).length;b.setAttribute("aria-expanded",String(archivedVisible));b.onclick=()=>{archivedVisible=!archivedVisible;renderList()};l.appendChild(b);if(archivedVisible||q)group("АРХИВ",archived,"В архиве пока пусто")}
@@ -431,7 +442,10 @@ $("#rename-cancel").onclick=closeRename;
 $("#rename-modal").addEventListener("click",e=>{if(e.target.id==="rename-modal")closeRename()});
 $("#rename-save").onclick=async()=>{if(!renameTarget)return;const c=renameTarget,title=$("#rename-input").value.trim().slice(0,80);if(!title){toast("Название не может быть пустым");return}const {error}=await sb.from("chats").update({title}).eq("id",c.id);if(error){toast("Не удалось переименовать чат");return}c.title=title;if(S.cur?.id===c.id)updateChatContext();closeRename();renderList();toast("Название изменено")};
 $("#rename-input").addEventListener("keydown",e=>{if(e.key==="Enter")$("#rename-save").click();if(e.key==="Escape")closeRename()});
-$("#chat-search").addEventListener("input",e=>{chatSearchText=e.target.value;renderList()});
+ const chatSearch=$("#chat-search"),chatSearchClear=$("#chat-search-clear"),chatSearchMeta=$("#chat-search-meta");
+ function updateChatSearch(){const q=chatSearch.value.trim(),low=q.toLocaleLowerCase("ru-RU");chatSearchClear.hidden=!q;chatSearchMeta.textContent=q?(()=>{const n=S.chats.filter(c=>c.title.toLocaleLowerCase("ru-RU").includes(low)).length;return n+" "+(n===1?"чат найден":n>=2&&n<=4?"чата найдено":"чатов найдено")})():"";chatSearchText=chatSearch.value;renderList()}
+ chatSearch.addEventListener("input",updateChatSearch);
+ chatSearchClear.onclick=()=>{chatSearch.value="";updateChatSearch();chatSearch.focus()};
 async function loadMemory(agent){
   memoryAgent=agent;
   document.querySelectorAll("[data-memory-agent]").forEach(b=>b.classList.toggle("active",b.dataset.memoryAgent===agent));
