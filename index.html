@@ -30,6 +30,14 @@ h1{margin:0;font-size:26px;font-weight:800;letter-spacing:-.02em}
 .a .md-list{margin:7px 0 13px;padding-left:22px}
 .a .md-list li{padding-left:4px;margin:6px 0}
 .a .md-list li::marker{color:var(--ac);font-weight:700}
+.a ol.md-list{list-style-type:decimal;padding-left:25px}
+.a ul.md-list{list-style-type:disc;padding-left:22px}
+.a .md-table-wrap{max-width:100%;overflow-x:auto;margin:12px 0 15px;border:1px solid color-mix(in srgb,var(--tx) 9%,transparent);border-radius:13px;background:color-mix(in srgb,var(--in) 45%,transparent)}
+.a .md-table{width:100%;border-collapse:separate;border-spacing:0;font-size:.9em;line-height:1.5}
+.a .md-table th,.a .md-table td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid color-mix(in srgb,var(--tx) 8%,transparent)}
+.a .md-table th{font-weight:700;color:var(--tx);background:color-mix(in srgb,var(--bar) 72%,transparent)}
+.a .md-table tr:last-child td{border-bottom:0}
+.a .md-table td{color:color-mix(in srgb,var(--tx) 90%,var(--mut))}
 .a .md-quote{margin:12px 0;padding:11px 14px;border:1px solid color-mix(in srgb,var(--ac) 14%,transparent);border-left:2px solid var(--ac);background:color-mix(in srgb,var(--ac) 5%,var(--bar));border-radius:4px 13px 13px 4px;color:var(--mut)}
 .a .md-inline-code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.86em;background:color-mix(in srgb,var(--ac) 9%,var(--bar));border:1px solid color-mix(in srgb,var(--ac) 15%,transparent);padding:2px 6px;border-radius:7px;color:var(--tx)}
 .a .md-code{position:relative;margin:12px 0 14px;padding:14px 15px;background:color-mix(in srgb,var(--in) 88%,var(--bar));border:1px solid color-mix(in srgb,var(--tx) 10%,transparent);border-radius:14px;overflow:auto;box-shadow:inset 0 1px 0 rgba(255,255,255,.025)}
@@ -219,16 +227,32 @@ function inlineFormat(text,parent){
   if(last<text.length)parent.appendChild(document.createTextNode(text.slice(last)));
 }
 function formatAnswer(content,root){
-  const lines=String(content||"").replace(/\r/g,"").split("\n");let paragraph=[],list=null,quote=[];
+  const normalized=String(content||"").replace(/\r/g,"").replace(/([0-9])\uFE0F?\u20E3/g,"$1.");
+  const lines=normalized.split("\n");let paragraph=[],list=null,quote=[];
   const flushP=()=>{if(paragraph.length){const p=document.createElement("p");p.className="md-p";inlineFormat(paragraph.join(" "),p);root.appendChild(p);paragraph=[]}};
   const flushList=()=>{if(list){root.appendChild(list);list=null}};
   const flushQ=()=>{if(quote.length){const q=document.createElement("blockquote");q.className="md-quote";inlineFormat(quote.join(" "),q);root.appendChild(q);quote=[]}};
+  const cells=line=>line.trim().replace(/^\|/,"").replace(/\|$/,"").split("|").map(x=>x.trim());
+  const isTableRule=line=>/^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?$/.test(line.trim());
   for(let i=0;i<lines.length;i++){
     const line=lines[i],trim=line.trim();
     if(trim.startsWith("```")){
       flushP();flushList();flushQ();const code=[];i++;
       while(i<lines.length&&!lines[i].trim().startsWith("```")){code.push(lines[i]);i++}
       const pre=document.createElement("pre");pre.className="md-code";const c=document.createElement("code");c.textContent=code.join("\n");pre.appendChild(c);root.appendChild(pre);continue;
+    }
+    if(trim.includes("|")&&i+1<lines.length&&isTableRule(lines[i+1])){
+      flushP();flushList();flushQ();
+      const headers=cells(trim),wrap=document.createElement("div"),table=document.createElement("table"),thead=document.createElement("thead"),headRow=document.createElement("tr"),tbody=document.createElement("tbody");
+      wrap.className="md-table-wrap";table.className="md-table";
+      headers.forEach(value=>{const th=document.createElement("th");inlineFormat(value,th);headRow.appendChild(th)});
+      thead.appendChild(headRow);i+=2;
+      while(i<lines.length&&lines[i].trim().includes("|")&&lines[i].trim()){
+        const values=cells(lines[i]),row=document.createElement("tr");
+        headers.forEach((_,index)=>{const td=document.createElement("td");inlineFormat(values[index]||"",td);row.appendChild(td)});
+        tbody.appendChild(row);i++;
+      }
+      i--;table.append(thead,tbody);wrap.appendChild(table);root.appendChild(wrap);continue;
     }
     if(!trim){flushP();flushList();flushQ();continue}
     if(/^---+$/.test(trim)){flushP();flushList();flushQ();const hr=document.createElement("hr");hr.className="md-hr";root.appendChild(hr);continue}
